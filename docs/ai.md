@@ -129,10 +129,13 @@ InsertMode에서 타이핑을 멈추면 AI가 다음 코드를 회색 ghost text
 
 ### 동작 방식
 
-1. 타이핑 후 `suggest_delay` ms 경과 → API 요청
-2. 응답 도착 → 커서 뒤에 회색 ghost text 표시
-3. 설정한 수락 키(기본값 없음) → 제안 수락 (전체 또는 단어 단위)
-4. 다른 키 / `<Esc>` → 제안 취소
+1. 타이핑 후 `suggest_delay` ms 경과 → API 요청 (LSP 자동완성 팝업이 열린 상태의 입력도 포함)
+2. 응답 도착 → 커서 뒤에 회색 ghost text 표시. 요청 중에 계속 입력했더라도 입력이 제안의 앞부분과 같으면 남은 부분을 표시
+3. 제안과 같은 글자를 계속 입력하면 제안이 유지되며 남은 부분만 표시 (type-through, 재요청 없음)
+4. 설정한 수락 키(기본값 없음) → 제안 수락 (전체 또는 단어 단위). 텍스트를 직접 삽입하므로 autoindent로 들여쓰기가 중복되지 않음
+5. 제안과 다른 입력 / `<Esc>` → 제안 취소
+
+커서 바로 뒤가 식별자 문자(단어 중간)이거나 주석 안이면 요청하지 않습니다. 한 줄 제안이 커서 뒤에 이미 있는 닫는 문자(`)`, `;` 등)로 끝나면 중복을 제거합니다.
 
 ### 수락 키 설정
 
@@ -158,8 +161,8 @@ inoremap <C-e> <Cmd>WaiDismissSuggest<CR>
 ```vim
 let g:wplus_ai_suggest_enabled       = 1     " 활성화
 let g:wplus_ai_suggest_delay         = 500   " 제안 지연 (ms)
-let g:wplus_ai_suggest_context_lines = 50    " 커서 앞 컨텍스트 줄 수
-let g:wplus_ai_suggest_suffix_lines  = 20    " 커서 뒤 컨텍스트 줄 수
+let g:wplus_ai_suggest_context_lines = 100   " 커서 앞 컨텍스트 줄 수
+let g:wplus_ai_suggest_suffix_lines  = 30    " 커서 뒤 컨텍스트 줄 수
 let g:wplus_ai_suggest_max_tokens    = 256   " 제안 최대 토큰 (3줄 UI에 맞춘 빠른 기본값)
 let g:wplus_ai_suggest_max_lines     = 3     " 제안 최대 줄 수
 let g:wplus_ai_suggest_temperature   = 0.2   " 코드 완성 온도 (낮을수록 정확)
@@ -190,9 +193,9 @@ let g:wplus_ai_ollama_fim = 0     " chat 방식 (클라우드/chat 완성 모델
 - 완성 요청이 로컬에서 저지연 처리되고, 커맨드는 큰 클라우드 모델로 품질을 유지합니다.
 - `g:wplus_ai_completion_model`이 FIM을 지원하면 `g:wplus_ai_ollama_fim = 1`일 때 자동으로 FIM 방식이 적용됩니다.
 
-### Adaptive Delay
+### Delay
 
-빠르게 타이핑할 때 불필요한 API 호출을 줄이기 위해 연속 입력 중에는 `delay`가 자동으로 2배로 늘어납니다. 입력을 잠시 멈추거나 Insert 모드를 다시 시작하면 카운터가 초기화됩니다.
+요청은 마지막 입력 후 `suggest_delay` ms가 지나면 한 번만 보냅니다(debounce). 연속 입력 뒤 지연을 늘리지 않습니다. 늘리면 사용자가 멈춘 바로 그 순간의 제안만 늦어집니다. `g:wplus_ai_suggest_debug = 1`이면 응답 시간(ms)을 메시지로 보여줍니다.
 
 ### FIM (Fill-In-Middle) — Ollama 전용
 
@@ -220,10 +223,12 @@ let g:wplus_ai_suggest_timeout  = 10  " 자동완성 타임아웃 (초)
 
 Ghost Text와 명령어는 다음 컨텍스트를 자동으로 수집합니다:
 
-- **prefix** — 커서 앞 `suggest_context_lines` 줄
+- **prefix** — 커서 앞 `suggest_context_lines` 줄 (함수 경계에서 자르지 않음)
 - **suffix** — 커서 뒤 `suggest_suffix_lines` 줄
 - **scope** — 현재 함수/클래스 선언부
-- **symbols** — 열린 동일 언어 버퍼의 주요 심볼 (ctags 연동)
+- **symbols** — 현재 버퍼와 열린 동일 언어 버퍼의 주요 심볼 (tags 파일 전체 스캔은 입력을 막을 수 있어 사용하지 않음)
+
+chat 방식 프롬프트는 prefix와 suffix 사이에 `<CURSOR>` 마커를 줄바꿈 없이 넣어, 줄 중간 완성(`if user.|`)을 새 줄 완성으로 오해하지 않게 합니다.
 
 지원 언어: Go, Python, TypeScript, JavaScript, Rust, Java, Kotlin, Ruby, Lua, C/C++
 

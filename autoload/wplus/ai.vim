@@ -31,8 +31,10 @@ let g:wplus_ai_suggest_temperature = get(g:, 'wplus_ai_suggest_temperature', 0.2
 " Ghost Text auto-suggestion settings
 let g:wplus_ai_suggest_enabled = get(g:, 'wplus_ai_suggest_enabled', 1)
 let g:wplus_ai_suggest_delay = get(g:, 'wplus_ai_suggest_delay', 500)
-let g:wplus_ai_suggest_context_lines = get(g:, 'wplus_ai_suggest_context_lines', 50)
-let g:wplus_ai_suggest_suffix_lines = get(g:, 'wplus_ai_suggest_suffix_lines', 20)
+" Prompt tokens are cheap compared to generation; a wider window keeps
+" imports, types and sibling helpers visible to the model.
+let g:wplus_ai_suggest_context_lines = get(g:, 'wplus_ai_suggest_context_lines', 100)
+let g:wplus_ai_suggest_suffix_lines = get(g:, 'wplus_ai_suggest_suffix_lines', 30)
 " Three displayed lines rarely need a large generation budget. A smaller
 " default keeps local/chat completion responsive and leaves truncation as a
 " final safety net for providers that ignore the instruction.

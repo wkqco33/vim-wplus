@@ -122,19 +122,28 @@ function! wplus#ai#provider#build_suggest_payload(prefix, suffix) abort
     let l:max_lines = get(g:, 'wplus_ai_suggest_max_lines', 3)
 
     let l:language = empty(&filetype) ? 'plain text' : &filetype
-    let l:prompt = "Complete the code at the cursor.\n"
+    let l:filename = expand('%:t')
+    let l:prompt = "Complete the code at <CURSOR>.\n"
         \ . "Language: " . l:language . "\n"
-        \ . "Keep the insertion short (at most " . l:max_lines . " lines).\n\n"
+    if !empty(l:filename)
+        let l:prompt .= "File: " . l:filename . "\n"
+    endif
     if !empty(l:scope)
-        let l:prompt .= "You are currently inside: " . l:scope . "\n\n"
+        let l:prompt .= "Enclosing scope: " . l:scope . "\n"
     endif
     if !empty(l:symbols)
-        let l:prompt .= "Relevant symbols available in the workspace: " . join(l:symbols, ', ') . "\n\n"
+        let l:prompt .= "Symbols defined nearby: " . join(l:symbols[:39], ', ') . "\n"
     endif
-    let l:prompt .= "Insert between these exact markers; do not output either marker:\n"
-        \ . "<PREFIX>\n" . a:prefix . "\n<CURSOR>\n"
-        \ . a:suffix . "\n</PREFIX>\n\n"
-        \ . "Return ONLY the text to insert at <CURSOR>. Do not repeat the prefix, suffix, markers, explanations, or markdown.\n"
+    " The marker is placed inline, exactly between prefix and suffix. Putting
+    " it on its own line told the model the cursor was at the start of a new
+    " line, so mid-line completions (`if user.|`) were answered as new lines.
+    let l:prompt .= "\n<CODE>\n" . a:prefix . '<CURSOR>' . a:suffix . "\n</CODE>\n\n"
+        \ . "Rules:\n"
+        \ . "- Output ONLY the text that replaces <CURSOR>; it is inserted verbatim.\n"
+        \ . "- If <CURSOR> is in the middle of a line, continue that line from the exact cursor position.\n"
+        \ . "- The text after <CURSOR> already exists. Do not repeat the prefix or the suffix.\n"
+        \ . "- At most " . l:max_lines . " lines. Keep indentation consistent with the surrounding code.\n"
+        \ . "- No markdown fences, no explanations, no markers.\n"
 
     let l:spec = {
         \ 'system': 'You are a precise code completion engine for ' . l:language . '. Return only a short insertion at the cursor. Never explain your answer.',

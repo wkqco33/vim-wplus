@@ -251,8 +251,8 @@ let g:wplus_ai_commit_max_tokens = 2048       " 커밋 메시지 최대 토큰 �
 " Ghost Text 인라인 자동완성 및 보안 설정
 let g:wplus_ai_suggest_enabled = 1          " 자동완성 활성화
 let g:wplus_ai_suggest_delay = 400          " 입력 후 대기시간 (ms)
-let g:wplus_ai_suggest_context_lines = 50   " 상단 prefix 라인 수
-let g:wplus_ai_suggest_suffix_lines = 20    " 하단 suffix 라인 수
+let g:wplus_ai_suggest_context_lines = 100  " 상단 prefix 라인 수
+let g:wplus_ai_suggest_suffix_lines = 30    " 하단 suffix 라인 수
 let g:wplus_ai_suggest_max_lines = 3        " 표시할 최대 제안 라인 수
 let g:wplus_ai_suggest_max_tokens = 256  " 3줄 UI에 맞춘 빠른 기본값
 let g:wplus_ai_suggest_temperature = 0.2

@@ -1,11 +1,5 @@
 " test_ai_suggest.vim — Ghost Text context and output quality.
 
-function! Test_ai_suggest_rapid_window_accepts_float_calculation() abort
-    " Regression: max([0.5, ...]) passed a Float to Vim's Number-only max().
-    call assert_equal(0.5, wplus#ai#suggest#_test_rapid_window(100))
-    call assert_equal(0.8, wplus#ai#suggest#_test_rapid_window(400))
-endfunction
-
 function! Test_ai_suggest_prompt_has_language_and_cursor_contract() abort
     call wplus#ai#setup()
     let g:wplus_ai_provider = 'openai'
@@ -72,26 +66,15 @@ function! Test_ai_suggest_accepts_float_delay() abort
     " A Float delay (e.g. 500.0) must be normalized to a Number so that
     " timer_start() never raises E805 "Using a Float as a Number".
     let g:wplus_ai_suggest_delay = 500.0
-    call assert_equal(500, wplus#ai#suggest#_test_compute_delay(0), 'Float delay must be normalized to integer ms')
-    call assert_equal(v:t_number, type(wplus#ai#suggest#_test_compute_delay(0)), 'Normalized delay must be a Number')
+    call assert_equal(500, wplus#ai#suggest#_test_compute_delay(), 'Float delay must be normalized to integer ms')
+    call assert_equal(v:t_number, type(wplus#ai#suggest#_test_compute_delay()), 'Normalized delay must be a Number')
     " A numeric String config must also coerce safely.
     let g:wplus_ai_suggest_delay = '300'
-    call assert_equal(300, wplus#ai#suggest#_test_compute_delay(0), 'Numeric string delay must coerce to integer ms')
-    " Doubling on rapid typing must stay an integer.
+    call assert_equal(300, wplus#ai#suggest#_test_compute_delay(), 'Numeric string delay must coerce to integer ms')
+    " Rapid typing must not double the delay: that only postpones the
+    " suggestion at the moment the user pauses.
     let g:wplus_ai_suggest_delay = 200.0
-    call assert_equal(400, wplus#ai#suggest#_test_compute_delay(6), 'Doubled float delay must stay an integer')
-endfunction
-
-function! Test_ai_suggest_rapid_window_accepts_number_delay() abort
-    call wplus#ai#setup()
-    let g:wplus_ai_suggest_enabled = 1
-    " The rapid window was computed via max([0.5, delay/1000.0*2.0]); this
-    " Vim's max() rejects Floats and raises E805 "Using a Float as a Number",
-    " which fired on every TextChangedI. It must be computed float-safely.
-    let g:wplus_ai_suggest_delay = 450
-    call assert_equal(0.9, wplus#ai#suggest#_test_rapid_window(), 'delay 450 must map to a 0.9s rapid window')
-    let g:wplus_ai_suggest_delay = 100
-    call assert_equal(0.5, wplus#ai#suggest#_test_rapid_window(), 'sub-0.5s window must be floored at 0.5s')
+    call assert_equal(200, wplus#ai#suggest#_test_compute_delay(), 'Delay must not grow after rapid typing')
 endfunction
 
 function! Test_ai_completion_model_controls_token_parameter() abort
@@ -104,4 +87,134 @@ function! Test_ai_completion_model_controls_token_parameter() abort
     call assert_true(has_key(l:data, 'max_completion_tokens'), 'Completion model token parameter should be selected independently')
     call assert_false(has_key(l:data, 'max_tokens'), 'Completion payload must not use legacy token parameter for gpt-5')
     let g:wplus_ai_completion_model = ''
+endfunction
+
+" ── Quality regressions (ghost text overhaul) ────────────────────────────────
+
+function! s:openai_suggest_env() abort
+    call wplus#ai#setup()
+    let g:wplus_ai_provider = 'openai'
+    let g:wplus_ai_model = 'test-model'
+    let g:wplus_ai_api_key = 'dummy-key'
+    let g:wplus_ai_completion_model = ''
+    let g:wplus_ai_ollama_fim = 0
+endfunction
+
+function! Test_ai_suggest_prompt_places_cursor_marker_inline() abort
+    call s:openai_suggest_env()
+    enew
+    setlocal buftype=nofile bufhidden=wipe noswapfile filetype=python
+    let l:data = json_decode(wplus#ai#_test_build_suggest_payload("def f(user):\n    if user.", "\n    return 1"))
+    let l:user = l:data.messages[1].content
+    " The marker must sit exactly between prefix and suffix. A newline before
+    " the marker tells the model the cursor is at the start of a new line.
+    call assert_match('if user\.<CURSOR>\n    return 1', l:user)
+    call assert_notmatch('</PREFIX>', l:user, 'Closing tag must match the opening tag')
+    bwipeout!
+endfunction
+
+function! Test_ai_suggest_context_uses_byte_columns_for_multibyte() abort
+    call wplus#ai#setup()
+    enew
+    setlocal buftype=nofile bufhidden=wipe noswapfile filetype=python
+    call setline(1, 'msg = "한글" + name')
+    " col('.') is a byte index: cursor right after '+ '.
+    let l:col = stridx(getline(1), '+ ') + 3
+    call assert_equal('msg = "한글" + ', wplus#ai#context#get_prefix(1, l:col, 50))
+    call assert_equal('name', wplus#ai#context#get_suffix(1, l:col, 0))
+    bwipeout!
+endfunction
+
+function! Test_ai_suggest_prefix_is_not_cut_at_function_boundary() abort
+    call wplus#ai#setup()
+    enew
+    setlocal buftype=nofile bufhidden=wipe noswapfile filetype=python
+    let l:lines = ['import os', '']
+    for l:i in range(1, 30)
+        call add(l:lines, 'def helper' . l:i . '():')
+        call add(l:lines, '    return ' . l:i)
+    endfor
+    call add(l:lines, 'x = ')
+    call setline(1, l:lines)
+    let l:prefix = wplus#ai#context#get_prefix(len(l:lines), 5, 100)
+    call assert_match('import os', l:prefix, 'Imports within the line budget must stay in the prompt')
+    bwipeout!
+endfunction
+
+function! Test_ai_suggest_trims_overlap_with_current_line_suffix() abort
+    call wplus#ai#setup()
+    call assert_equal('a, b', wplus#ai#security#trim_suggest_content('a, b)', ')', 'foo('))
+    call assert_equal('x', wplus#ai#security#trim_suggest_content('x]);', "]);\nnext()", 'call([')) 
+    " A balanced insertion owns its closer; the suffix closer is a different one.
+    call assert_equal('len(users)', wplus#ai#security#trim_suggest_content('len(users)', ')', 'str('))
+    call assert_equal('hello', wplus#ai#security#trim_suggest_content('hello";', '";', 'print("'))
+    " Multi-line insertions are left alone: their last line does not touch the suffix.
+    call assert_equal("a,\n  b", wplus#ai#security#trim_suggest_content("a,\n  b", ')', 'foo('))
+endfunction
+
+function! Test_ai_suggest_advance_matches_typed_text() abort
+    call assert_equal('e >= 18:', wplus#ai#suggest#_test_advance('age >= 18:', 'ag'))
+    call assert_equal('', wplus#ai#suggest#_test_advance('age', 'age'))
+    call assert_equal(v:null, wplus#ai#suggest#_test_advance('age', 'ax'))
+endfunction
+
+function! Test_ai_suggest_type_through_keeps_suggestion() abort
+    call wplus#ai#setup()
+    let g:wplus_ai_suggest_enabled = 1
+    enew
+    setlocal buftype=nofile bufhidden=wipe noswapfile
+    " Normal mode clamps the cursor to the last character; onemore mirrors
+    " the insert-mode cursor sitting after the end of the line.
+    let l:save_ve = &virtualedit
+    set virtualedit=onemore
+    call setline(1, '    if user.')
+    call cursor(1, 13)
+    call wplus#ai#suggest#set_test_content('age >= 18:')
+    call setline(1, '    if user.ag')
+    call cursor(1, 15)
+    call wplus#ai#suggest#_test_on_text_changed()
+    call assert_true(wplus#ai#suggest#has_suggestion(), 'Typing the suggested text must not discard the suggestion')
+    call assert_equal('e >= 18:', wplus#ai#suggest#_test_content())
+
+    call setline(1, '    if user.agx')
+    call cursor(1, 16)
+    call wplus#ai#suggest#_test_on_text_changed()
+    call assert_false(wplus#ai#suggest#has_suggestion(), 'Diverging input must discard the suggestion')
+    call wplus#ai#suggest#dismiss()
+    let &virtualedit = l:save_ve
+    bwipeout!
+endfunction
+
+function! Test_ai_suggest_accept_inserts_without_reindent() abort
+    call wplus#ai#setup()
+    enew
+    setlocal buftype=nofile bufhidden=wipe noswapfile autoindent shiftwidth=4 expandtab
+    call setline(1, ['def f(users):', '    for u in users:', '        if u.)'])
+    call cursor(3, 14)
+    call wplus#ai#suggest#set_test_content("ok:\n            return u")
+    let l:keys = wplus#ai#suggest#accept()
+    call assert_match("^\<Cmd>", l:keys, 'Accept must apply text directly instead of replaying <CR> keys')
+    call wplus#ai#suggest#apply_pending()
+    call assert_equal(['def f(users):', '    for u in users:', '        if u.ok:', '            return u)'], getline(1, '$'))
+    call assert_equal([4, 21], [line('.'), col('.')], 'Cursor must stop at the end of the inserted text, before the suffix')
+    call assert_false(wplus#ai#suggest#has_suggestion())
+    bwipeout!
+endfunction
+
+function! Test_ai_suggest_skips_mid_word_cursor() abort
+    call wplus#ai#setup()
+    enew
+    setlocal buftype=nofile bufhidden=wipe noswapfile
+    call setline(1, 'foo = barbaz')
+    call assert_true(wplus#ai#suggest#_test_mid_word(1, 10), 'Cursor inside an identifier should not request')
+    call assert_false(wplus#ai#suggest#_test_mid_word(1, 13), 'End of line is a valid request point')
+    call setline(1, 'foo(bar)')
+    call assert_false(wplus#ai#suggest#_test_mid_word(1, 8), 'Before a closing bracket is a valid request point')
+    bwipeout!
+endfunction
+
+function! Test_ai_suggest_listens_while_popup_visible() abort
+    let g:wplus_ai_suggest_enabled = 1
+    call wplus#ai#suggest#setup()
+    call assert_true(exists('#WplusAISuggest#TextChangedP'), 'Typing with the LSP popup open fires TextChangedP, not TextChangedI')
 endfunction

@@ -261,10 +261,15 @@ function! Test_ai_smart_tab_and_plug_mappings() abort
     call assert_equal("\<Tab>", wplus#ai#smart_tab(), 'smart_tab should return <Tab> when no suggestion')
 
     " Test smart_tab when suggestion exists
+    enew
+    setlocal buftype=nofile bufhidden=wipe noswapfile
     call wplus#ai#_test_set_suggestion('const answer = 42;')
     call assert_true(wplus#ai#has_suggestion(), 'Should have suggestion')
-    call assert_equal('const answer = 42;', wplus#ai#smart_tab(), 'smart_tab should return suggestion')
+    call assert_match("^\<Cmd>", wplus#ai#smart_tab(), 'smart_tab should accept through a <Cmd> call')
+    call wplus#ai#suggest#apply_pending('all')
+    call assert_equal('const answer = 42;', getline(1), 'Accepted suggestion should be inserted')
     call assert_false(wplus#ai#has_suggestion(), 'Suggestion should be consumed after accept')
+    bwipeout!
 
     " Test Plug mappings exist in insert mode
     call assert_true(!empty(maparg('<Plug>WaiAcceptSuggest', 'i')), '<Plug>WaiAcceptSuggest should be defined')
