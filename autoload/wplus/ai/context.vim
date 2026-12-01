@@ -74,15 +74,8 @@ function! s:collect_workspace_symbols(ft) abort
             endif
         endfor
     endfor
-    try
-        let l:tags = taglist('.*')
-        for l:t in l:tags[:29]
-            if has_key(l:t, 'name') && l:t.name =~# '^\w\+$'
-                call add(l:symbols, l:t.name)
-            endif
-        endfor
-    catch
-    endtry
+    " taglist('.*') is intentionally not used: it scans the whole tags file
+    " synchronously and can block insert mode for seconds on large projects.
     return l:symbols
 endfunction
 
@@ -285,55 +278,25 @@ function! s:compute_scope() abort
     return l:scope
 endfunction
 
-" Get prefix (code before cursor up to boundary)
+" Get prefix: up to max_lines whole lines before the cursor plus the current
+" line up to the cursor. The line budget is the only cut: truncating at the
+" nearest function boundary dropped imports, types and sibling helpers that
+" the model needs, while the extra tokens cost almost nothing in latency.
+" a:col is a byte column (col('.')), so strpart() must work on bytes.
 function! wplus#ai#context#get_prefix(line_nr, col, ...) abort
-    let l:min_lines = 20
-    let l:max_lines = a:0 >= 1 ? max([1, a:1]) : 80
-    let l:ft = &filetype
-    
-    let l:boundary_patterns = {
-          \ 'go':         '\v^\s*func\s',
-          \ 'python':     '\v^%(def|class)\s',
-          \ 'typescript': '\v^%(export\s+)?%(async\s+)?%(function|class)\s',
-          \ 'javascript': '\v^%(export\s+)?%(async\s+)?%(function|class)\s',
-          \ 'rust':       '\v^%(pub\s+)?%(fn|struct|impl|trait|enum)\s',
-          \ 'java':       '\v^\s*%(public|private|protected|class|interface)\s',
-          \ 'kotlin':     '\v^%(fun|class|object|interface)\s',
-          \ 'ruby':       '\v^%(def|class|module)\s',
-          \ 'lua':        '\v^%(function|local\s+function)\s',
-          \ 'c':          '\v^\s*%(class|struct|enum|namespace)\s|\v^\s*%(\w+%(::\w+)*\s+)+\w+\s*\(',
-          \ 'cpp':        '\v^\s*%(class|struct|enum\s+class|enum|namespace)\s|\v^\s*%(\w+%(::\w+)*\s+)+\w+\s*\(',
-          \ }
-    let l:pattern = get(l:boundary_patterns, l:ft, '')
-    
-    let l:hard_start = max([1, a:line_nr - l:max_lines])
-    let l:soft_start = max([1, a:line_nr - l:min_lines])
-    let l:boundary_line = l:hard_start
-    
-    if !empty(l:pattern)
-        for l:i in range(l:soft_start, l:hard_start, -1)
-            if getline(l:i) =~# l:pattern
-                let l:boundary_line = l:i
-                break
-            endif
-        endfor
-    endif
-    
-    " Keep the boundary declaration itself. Without it, a completion at the
-    " first body line loses the function signature and its parameter names.
-    let l:before_lines = getline(l:boundary_line, a:line_nr - 1)
-    let l:current_line_before = a:col > 1 ? strpart(getline(a:line_nr), 0, a:col - 1, 1) : ''
+    let l:max_lines = a:0 >= 1 ? max([1, a:1]) : 100
+    let l:start = max([1, a:line_nr - l:max_lines])
+    let l:before_lines = a:line_nr > 1 ? getline(l:start, a:line_nr - 1) : []
+    let l:current_line_before = strpart(getline(a:line_nr), 0, max([0, a:col - 1]))
     return join(l:before_lines + [l:current_line_before], "\n")
 endfunction
 
-" Get suffix (code after cursor)
+" Get suffix: the rest of the current line plus up to max_lines lines below.
 function! wplus#ai#context#get_suffix(line_nr, col, ...) abort
     let l:max_lines = a:0 >= 1 ? max([0, a:1]) : 30
-    let l:last_line = line('$')
-    let l:end_line = min([l:last_line, a:line_nr + l:max_lines])
-    let l:cur_line = getline(a:line_nr)
-    let l:current_line_after = strpart(l:cur_line, a:col - 1, strlen(l:cur_line) - (a:col - 1), 1)
-    let l:after_lines = getline(a:line_nr + 1, l:end_line)
+    let l:end_line = min([line('$'), a:line_nr + l:max_lines])
+    let l:current_line_after = strpart(getline(a:line_nr), max([0, a:col - 1]))
+    let l:after_lines = l:end_line > a:line_nr ? getline(a:line_nr + 1, l:end_line) : []
     return join([l:current_line_after] + l:after_lines, "\n")
 endfunction
 

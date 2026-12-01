@@ -26,6 +26,8 @@ function! wplus#ai#security#clean_suggest_content(content) abort
     " Remove markdown code blocks
     let l:txt = substitute(l:txt, '```.*\n', '', 'g')
     let l:txt = substitute(l:txt, '```', '', 'g')
+    " Chat models occasionally echo the prompt markers.
+    let l:txt = substitute(l:txt, '\C<CURSOR>\|</\=CODE>', '', 'g')
     " Keep all response whitespace. A leading newline is often the actual
     " insertion point (for example when completing the next indented line),
     " and indentation must survive acceptance. Use trim() only for checks.
@@ -80,7 +82,40 @@ function! wplus#ai#security#trim_suggest_content(content, suffix, prefix) abort
         endfor
         let l:txt = join(l:lines, "\n")
     endif
-    return l:txt
+    return s:trim_suffix_overlap(l:txt, get(l:suffix_lines, 0, ''))
+endfunction
+
+" A single-line insertion often ends with the closing text that already
+" follows the cursor (`foo(|)` -> `a, b)`). Accepting it would duplicate the
+" closer, so drop the longest tail of the insertion that is a prefix of the
+" rest of the current line.
+function! s:trim_suffix_overlap(txt, line_suffix) abort
+    if empty(a:line_suffix) || a:txt =~# '\n'
+        return a:txt
+    endif
+    let l:max = min([strlen(a:txt), strlen(a:line_suffix)])
+    let l:unbalanced = s:bracket_balance(a:txt) < 0
+    for l:n in range(l:max, 1, -1)
+        let l:tail = strpart(a:txt, strlen(a:txt) - l:n)
+        if l:tail !=# strpart(a:line_suffix, 0, l:n)
+            continue
+        endif
+        " `str(|)` + `len(users)`: the insertion's own `)` closes its own `(`,
+        " so a closing bracket is only a duplicate when the insertion has
+        " more closers than openers.
+        if l:tail =~# '\m[])}]' && !l:unbalanced
+            continue
+        endif
+        return strpart(a:txt, 0, strlen(a:txt) - l:n)
+    endfor
+    return a:txt
+endfunction
+
+" Openers minus closers over (), [] and {}.
+function! s:bracket_balance(text) abort
+    let l:opens = strlen(substitute(a:text, '\m[^([{]', '', 'g'))
+    let l:closes = strlen(substitute(a:text, '\m[^])}]', '', 'g'))
+    return l:opens - l:closes
 endfunction
 
 function! wplus#ai#security#clean_commit_message(content) abort

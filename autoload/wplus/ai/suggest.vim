@@ -9,8 +9,6 @@ let s:suggest_col = 0
 let s:suggest_bufnr = 0
 let s:suggest_timer = v:null
 let s:suggest_changedtick = 0
-let s:suggest_keystroke_count = 0
-let s:last_suggest_change_at = 0.0
 let s:last_suggest_error = ''
 let s:last_suggest_error_at = 0
 
@@ -27,13 +25,19 @@ function! wplus#ai#suggest#setup() abort
     endif
 
     if g:wplus_ai_suggest_enabled
-        augroup WplusAISuggest
-            autocmd!
-            autocmd InsertEnter * call s:on_insert_enter()
-            autocmd InsertLeave * call wplus#ai#suggest#dismiss()
-            autocmd TextChangedI * call s:on_text_changed()
-        augroup END
+        call s:enable_autocmds()
     endif
+endfunction
+
+" TextChangedP is required: while the LSP popup is open Vim fires it instead
+" of TextChangedI, so without it no suggestion was ever requested while the
+" user typed through an auto-completion menu.
+function! s:enable_autocmds() abort
+    augroup WplusAISuggest
+        autocmd!
+        autocmd InsertLeave * call wplus#ai#suggest#dismiss()
+        autocmd TextChangedI,TextChangedP * call s:on_text_changed()
+    augroup END
 endfunction
 
 function! wplus#ai#suggest#show() abort
@@ -92,21 +96,50 @@ function! wplus#ai#suggest#show() abort
 endfunction
 
 function! wplus#ai#suggest#dismiss() abort
+    call s:stop_timer()
+    call wplus#ai#http#cancel_suggest()
+    call s:clear_suggestion()
+endfunction
+
+" Drop the visible suggestion but keep any in-flight request alive: its
+" response can still be used if the user keeps typing the predicted text.
+function! s:clear_suggestion() abort
     let l:bufnr = s:suggest_bufnr
     let s:suggest_content = ''
     let s:suggest_line = 0
     let s:suggest_col = 0
     let s:suggest_bufnr = 0
+    if l:bufnr > 0 && bufloaded(l:bufnr)
+        silent! call prop_remove({'type': 'WplusAISuggest', 'all': 1, 'bufnr': l:bufnr})
+    endif
+endfunction
 
+function! s:stop_timer() abort
     if s:suggest_timer != v:null
         call timer_stop(s:suggest_timer)
         let s:suggest_timer = v:null
     endif
-    call wplus#ai#http#cancel_suggest()
+endfunction
 
-    if l:bufnr > 0 && bufloaded(l:bufnr)
-        call prop_remove({'type': 'WplusAISuggest', 'all': 1, 'bufnr': l:bufnr})
+" Return the part of a:content left after the user typed a:typed, '' when the
+" suggestion was typed completely, or v:null when the input diverged.
+function! s:advance(content, typed) abort
+    if empty(a:typed)
+        return a:content
     endif
+    if strpart(a:content, 0, strlen(a:typed)) !=# a:typed
+        return v:null
+    endif
+    return strpart(a:content, strlen(a:typed))
+endfunction
+
+" Text typed on the anchor line since (lnum, col), or v:null when the cursor
+" left the line or moved before the anchor.
+function! s:typed_since(lnum, col) abort
+    if line('.') != a:lnum || col('.') < a:col
+        return v:null
+    endif
+    return strpart(getline('.'), a:col - 1, col('.') - a:col)
 endfunction
 
 function! s:insert_text_at_cursor(content) abort
@@ -124,21 +157,82 @@ function! s:insert_text_at_cursor(content) abort
     if len(l:replacement) > 1
         call appendbufline(bufnr('%'), l:lnum, l:replacement[1:])
     endif
-    call cursor(l:lnum + len(l:replacement) - 1, strlen(l:replacement[-1]) + 1)
+    call cursor(l:lnum + len(l:replacement) - 1, strlen(l:replacement[-1]) - strlen(l:suffix) + 1)
+endfunction
+
+" Accepting returns a <Cmd> call instead of the text itself. Replaying the
+" text as typed keys ran autoindent on every <CR> (doubling indentation the
+" model already produced) and triggered indentkeys/textwidth/abbreviations.
+" The work happens in the <Cmd> call because, when keys arrive faster than
+" Vim processes them, characters typed just before the accept key are not in
+" the buffer yet while the <expr> mapping is evaluated.
+function! s:accept_keys(mode) abort
+    return "\<Cmd>call wplus#ai#suggest#apply_pending('" . a:mode . "')\<CR>"
+endfunction
+
+" Re-align the suggestion with the cursor. TextChangedI does not run for
+" every key of fast or queued input, so the suggestion may still be anchored
+" before text the user already typed. Returns 0 (and drops the suggestion)
+" when it no longer matches.
+function! s:sync_with_cursor() abort
+    if empty(s:suggest_content)
+        return 0
+    endif
+    if bufnr('%') != s:suggest_bufnr
+        call s:clear_suggestion()
+        return 0
+    endif
+    let l:typed = s:typed_since(s:suggest_line, s:suggest_col)
+    let l:rest = type(l:typed) == v:t_string ? s:advance(s:suggest_content, l:typed) : v:null
+    if type(l:rest) != v:t_string || empty(l:rest)
+        call s:clear_suggestion()
+        return 0
+    endif
+    let s:suggest_content = l:rest
+    let s:suggest_col = col('.')
+    return 1
 endfunction
 
 function! wplus#ai#suggest#accept() abort
     if empty(s:suggest_content)
         return "\<Tab>"
     endif
+    return s:accept_keys('all')
+endfunction
 
-    let l:content = wplus#ai#security#sanitize_text(s:suggest_content)
-    call wplus#ai#suggest#dismiss()
-    call s:suggest_debug('suggestion accepted')
-    return substitute(l:content, '\n', "\<CR>", 'g')
+" Insert the whole suggestion ('all') or its next word ('word'). Runs from
+" <Cmd>, where the buffer may be modified (an <expr> mapping is under
+" textlock) and all previously typed keys have been applied.
+function! wplus#ai#suggest#apply_pending(...) abort
+    let l:mode = a:0 >= 1 ? a:1 : 'all'
+    if !s:sync_with_cursor()
+        return
+    endif
+    if l:mode ==# 'word'
+        let l:text = s:take_word()
+    else
+        let l:text = wplus#ai#security#sanitize_text(s:suggest_content)
+        call wplus#ai#suggest#dismiss()
+        call s:suggest_debug('suggestion accepted')
+    endif
+    if empty(l:text)
+        return
+    endif
+    call s:insert_text_at_cursor(l:text)
+    if !empty(s:suggest_content)
+        " Word acceptance: re-anchor the remaining suggestion at the cursor.
+        let s:suggest_line = line('.')
+        let s:suggest_col = col('.')
+        let s:suggest_bufnr = bufnr('%')
+        let s:suggest_changedtick = b:changedtick
+        call wplus#ai#suggest#show()
+    endif
 endfunction
 
 function! wplus#ai#suggest#accept_insert() abort
+    if mode() =~# 'i' && !s:sync_with_cursor()
+        return
+    endif
     if empty(s:suggest_content)
         return
     endif
@@ -166,48 +260,44 @@ function! wplus#ai#suggest#has_suggestion() abort
     return !empty(s:suggest_content)
 endfunction
 
-function! wplus#ai#suggest#accept_word() abort
-    if empty(s:suggest_content)
-        return ''
-    endif
-    let l:content = s:suggest_content
-    let l:match = matchlist(l:content, '^\(\s*\S\+\)\(\s\?\)\(.*\)$')
+" Split off the next word (including leading whitespace/newlines) and keep
+" the rest as the active suggestion. Returns '' when nothing is left.
+function! s:take_word() abort
+    let l:match = matchlist(s:suggest_content, '\m^\(\_s*\S\+\)\(\s\?\)\(\_.*\)$')
     if empty(l:match)
         call wplus#ai#suggest#dismiss()
         return ''
     endif
-    let l:word = wplus#ai#security#sanitize_text(l:match[1])
-    let l:rest = wplus#ai#security#sanitize_text(l:match[3])
+    let l:word = wplus#ai#security#sanitize_text(l:match[1] . l:match[2])
+    let l:rest = l:match[3]
     if empty(l:rest)
         call wplus#ai#suggest#dismiss()
     else
         let s:suggest_content = l:rest
-        call wplus#ai#suggest#show()
     endif
     call s:suggest_debug('accepted word: ' . l:word)
-    return substitute(l:word, '\n', "\<CR>", 'g')
+    return l:word
+endfunction
+
+function! wplus#ai#suggest#accept_word() abort
+    if empty(s:suggest_content)
+        return ''
+    endif
+    return s:accept_keys('word')
 endfunction
 
 function! wplus#ai#suggest#accept_insert_word() abort
-    if empty(s:suggest_content)
+    if empty(s:suggest_content) || mode() !~# 'i'
         return
     endif
-    let l:word = wplus#ai#suggest#accept_word()
-    if !empty(l:word) && mode() =~# 'i'
-        call s:insert_text_at_cursor(l:word)
-    endif
+    call wplus#ai#suggest#apply_pending('word')
 endfunction
 
 function! wplus#ai#suggest#toggle() abort
     let g:wplus_ai_suggest_enabled = !g:wplus_ai_suggest_enabled
     if g:wplus_ai_suggest_enabled
         call wplus#util#info_msg('ai', 'Ghost Text suggestions enabled')
-        augroup WplusAISuggest
-            autocmd!
-            autocmd InsertEnter * call s:on_insert_enter()
-            autocmd InsertLeave * call wplus#ai#suggest#dismiss()
-            autocmd TextChangedI * call s:on_text_changed()
-        augroup END
+        call s:enable_autocmds()
     else
         call wplus#util#info_msg('ai', 'Ghost Text suggestions disabled')
         call wplus#ai#suggest#dismiss()
@@ -221,10 +311,14 @@ function! s:handoff_lsp_popup() abort
     if !pumvisible()
         return 1
     endif
-    " An automatically-triggered LSP popup is only a preview. If the user
-    " waits without typing, hand control to ghost text instead of keeping
-    " both completion UIs active at once.
-    if !get(b:, 'wplus_lsp_completion_auto', 0) || get(b:, 'wplus_lsp_completion_tick', -1) != b:changedtick
+    " A manually requested popup, or one where the user already selected an
+    " item, belongs to the user. An untouched auto-triggered popup is only a
+    " preview: when the user pauses, hand control to ghost text instead of
+    " keeping both completion UIs active at once.
+    if !get(b:, 'wplus_lsp_completion_auto', 0)
+        return 0
+    endif
+    if get(complete_info(['selected']), 'selected', -1) >= 0
         return 0
     endif
     call feedkeys("\<C-e>", 'nx')
@@ -235,6 +329,13 @@ function! s:handoff_lsp_popup() abort
     return 1
 endfunction
 
+" Completing from the middle of an identifier produces poor suggestions that
+" are then appended in front of the existing word.
+function! s:cursor_mid_word(text, col) abort
+    let l:next = matchstr(strpart(a:text, a:col - 1), '^.')
+    return !empty(l:next) && l:next =~# '\m\k'
+endfunction
+
 function! s:on_suggest_timer(timer) abort
     if mode() !~# '^i' || bufnr('%') != s:suggest_bufnr
         return
@@ -242,14 +343,17 @@ function! s:on_suggest_timer(timer) abort
     if b:changedtick != s:suggest_changedtick || line('.') != s:suggest_line || col('.') != s:suggest_col
         return
     endif
-    if !s:handoff_lsp_popup()
+    if s:cursor_mid_word(getline('.'), col('.'))
+        call s:suggest_debug('skipped: cursor inside a word')
         return
     endif
-    
     if wplus#ai#context#is_in_comment()
         return
     endif
-    
+    if !s:handoff_lsp_popup()
+        return
+    endif
+
     let l:prefix = wplus#ai#context#get_prefix(s:suggest_line, s:suggest_col, g:wplus_ai_suggest_context_lines)
     let l:suffix = wplus#ai#context#get_suffix(s:suggest_line, s:suggest_col, g:wplus_ai_suggest_suffix_lines)
 
@@ -262,21 +366,26 @@ function! s:on_suggest_timer(timer) abort
         return
     endif
 
+    let s:request_started_at = reltime()
     call wplus#ai#http#send_suggest_request(l:prefix, l:suffix, '', function('s:on_suggest_complete'))
 endfunction
+
+let s:request_started_at = []
 
 function! s:on_suggest_complete(request, json) abort
     if mode() !~# '^i' || bufnr('%') != get(a:request, 'bufnr', -1)
         return
     endif
-    if !s:handoff_lsp_popup()
-        return
+    if !empty(s:request_started_at)
+        call s:suggest_debug(printf('response in %dms', float2nr(reltimefloat(reltime(s:request_started_at)) * 1000)))
     endif
-    if b:changedtick != get(a:request, 'changedtick', -1)
+    " The user may have kept typing while the request was in flight. The
+    " response is still valid when the line before the anchor is unchanged
+    " and everything typed since matches the start of the suggestion.
+    let l:typed = s:typed_since(get(a:request, 'line', -1), get(a:request, 'col', -1))
+    if type(l:typed) != v:t_string
+        \ || strpart(getline('.'), 0, a:request.col - 1) !=# matchstr(get(a:request, 'prefix', ''), '[^\n]*$')
         call s:suggest_debug('dropped stale suggestion response')
-        return
-    endif
-    if line('.') != get(a:request, 'line', -1) || col('.') != get(a:request, 'col', -1)
         return
     endif
     if get(a:request, 'fim', 0)
@@ -318,40 +427,29 @@ function! s:on_suggest_complete(request, json) abort
         let l:content = join(l:lines[:l:max_lines - 1], "\n")
     endif
 
-    if line('.') == a:request.line && col('.') == a:request.col && bufnr('%') == a:request.bufnr
-        let s:suggest_content = l:content
-        let s:suggest_line = a:request.line
-        let s:suggest_col = a:request.col
-        let s:suggest_bufnr = a:request.bufnr
-        call wplus#ai#suggest#show()
-    else
-        call s:suggest_debug('dropped stale suggestion response')
+    let l:rest = s:advance(l:content, l:typed)
+    if type(l:rest) != v:t_string || empty(l:rest)
+        call s:suggest_debug('dropped suggestion that no longer matches the input')
+        return
     endif
+    if !s:handoff_lsp_popup()
+        return
+    endif
+    let s:suggest_content = l:rest
+    let s:suggest_line = line('.')
+    let s:suggest_col = col('.')
+    let s:suggest_bufnr = bufnr('%')
+    let s:suggest_changedtick = b:changedtick
+    call wplus#ai#suggest#show()
 endfunction
 
-" Normalize the configured suggest delay to the integer milliseconds that
-" timer_start() requires. A Float value (e.g. g:wplus_ai_suggest_delay = 500.0)
-" passed straight through would raise E805 "Using a Float as a Number"; a
-" numeric String is likewise coerced so the timer is scheduled reliably.
-function! s:rapid_window(...) abort
-    " This Vim's max() rejects Floats and raises E805 "Using a Float as a
-    " Number", so the window cannot be computed as max([0.5, ...]). Compute it
-    " with arithmetic and a comparison instead. The delay (ms) maps to seconds
-    " and is floored at 0.5s.
-    let l:delay = a:0 > 0 ? a:1 : g:wplus_ai_suggest_delay
-    let l:window = l:delay / 1000.0 * 2.0
-    return l:window < 0.5 ? 0.5 : l:window
-endfunction
-
-function! s:normalize_suggest_delay(keystroke_count) abort
+" timer_start() requires integer milliseconds. A Float value (e.g.
+" g:wplus_ai_suggest_delay = 500.0) would raise E805 "Using a Float as a
+" Number"; a numeric String is also coerced so the timer is always scheduled.
+" The delay is intentionally constant: growing it after fast typing only
+" postponed the suggestion at the exact moment the user paused.
+function! s:normalize_suggest_delay() abort
     let l:delay = g:wplus_ai_suggest_delay
-    if a:keystroke_count > 5
-        let l:delay = l:delay * 2
-    endif
-    " timer_start() requires integer milliseconds. A Float value (e.g.
-    " g:wplus_ai_suggest_delay = 500.0) passed straight through would raise
-    " E805 "Using a Float as a Number"; a numeric String is also coerced so
-    " the timer is scheduled reliably.
     if type(l:delay) == v:t_float
         return float2nr(l:delay)
     elseif type(l:delay) == v:t_number
@@ -364,33 +462,28 @@ function! s:on_text_changed() abort
     if !g:wplus_ai_suggest_enabled
         return
     endif
+    call s:stop_timer()
 
-    let l:now = reltimefloat(reltime())
-    let l:rapid_window = s:rapid_window(g:wplus_ai_suggest_delay)
-    if s:last_suggest_change_at <= 0.0 || l:now - s:last_suggest_change_at > l:rapid_window
-        let s:suggest_keystroke_count = 1
-    else
-        let s:suggest_keystroke_count += 1
+    " Type-through: keep the suggestion while the user types exactly what it
+    " predicts, instead of discarding it and waiting for a new round trip.
+    if !empty(s:suggest_content) && bufnr('%') == s:suggest_bufnr
+        let l:typed = s:typed_since(s:suggest_line, s:suggest_col)
+        let l:rest = type(l:typed) == v:t_string ? s:advance(s:suggest_content, l:typed) : v:null
+        if type(l:rest) == v:t_string && !empty(l:rest)
+            let s:suggest_content = l:rest
+            let s:suggest_col = col('.')
+            let s:suggest_changedtick = b:changedtick
+            call wplus#ai#suggest#show()
+            return
+        endif
     endif
-    let s:last_suggest_change_at = l:now
-    if get(b:, 'wplus_lsp_completion_auto', 0) && get(b:, 'wplus_lsp_completion_tick', -1) != b:changedtick
-        let b:wplus_lsp_completion_auto = 0
-    endif
-    call wplus#ai#suggest#dismiss()
+
+    call s:clear_suggestion()
     let s:suggest_line = line('.')
     let s:suggest_col = col('.')
     let s:suggest_bufnr = bufnr('%')
     let s:suggest_changedtick = b:changedtick
-    
-    let l:delay = s:normalize_suggest_delay(s:suggest_keystroke_count)
-
-    let s:suggest_timer = timer_start(l:delay, function('s:on_suggest_timer'))
-endfunction
-
-function! s:on_insert_enter() abort
-    let s:suggest_keystroke_count = 0
-    let s:last_suggest_change_at = 0.0
-    let s:suggest_changedtick = b:changedtick
+    let s:suggest_timer = timer_start(s:normalize_suggest_delay(), function('s:on_suggest_timer'))
 endfunction
 
 function! s:suggest_debug(message) abort
@@ -420,13 +513,18 @@ function! wplus#ai#suggest#_test_on_text_changed() abort
     call s:on_text_changed()
 endfunction
 
-function! wplus#ai#suggest#_test_compute_delay(keystroke_count) abort
-    return s:normalize_suggest_delay(a:keystroke_count)
+function! wplus#ai#suggest#_test_compute_delay() abort
+    return s:normalize_suggest_delay()
 endfunction
 
-function! wplus#ai#suggest#_test_rapid_window(...) abort
-    if a:0 > 0
-        return s:rapid_window(a:1)
-    endif
-    return s:rapid_window()
+function! wplus#ai#suggest#_test_advance(content, typed) abort
+    return s:advance(a:content, a:typed)
+endfunction
+
+function! wplus#ai#suggest#_test_content() abort
+    return s:suggest_content
+endfunction
+
+function! wplus#ai#suggest#_test_mid_word(lnum, col) abort
+    return s:cursor_mid_word(getline(a:lnum), a:col)
 endfunction

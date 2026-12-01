@@ -251,12 +251,13 @@ let g:wplus_ai_commit_max_tokens = 2048       " 커밋 메시지 최대 토큰 �
 " Ghost Text 인라인 자동완성 및 보안 설정
 let g:wplus_ai_suggest_enabled = 1          " 자동완성 활성화
 let g:wplus_ai_suggest_delay = 400          " 입력 후 대기시간 (ms)
-let g:wplus_ai_suggest_context_lines = 50   " 상단 prefix 라인 수
-let g:wplus_ai_suggest_suffix_lines = 20    " 하단 suffix 라인 수
+let g:wplus_ai_suggest_context_lines = 100  " 상단 prefix 라인 수
+let g:wplus_ai_suggest_suffix_lines = 30    " 하단 suffix 라인 수
 let g:wplus_ai_suggest_max_lines = 3        " 표시할 최대 제안 라인 수
 let g:wplus_ai_suggest_max_tokens = 256  " 3줄 UI에 맞춘 빠른 기본값
 let g:wplus_ai_suggest_temperature = 0.2
 let g:wplus_ai_suggest_timeout = 15
+let g:wplus_ai_suggest_debug = 0           " 1=제안 처리 과정·응답 시간(ms) 메시지 표시
 
 let g:wplus_ai_block_sensitive_context = 1   " 민감 파일/비밀 패턴 전송 차단
 let g:wplus_ai_sensitive_files = ['.env', '.env.*', '*.pem', '*.key', '*.p12', '*.pfx', '*credential*', '*secret*', '*password*', '*token*']
@@ -309,7 +310,9 @@ nnoremap <leader>fR :WgrepRx<CR>             " 정규표현식 검색
 
 " ── 4. AI Assistant & Health ──
 " ※ 기본 <Tab> 동작은 유지됩니다. 원할 때만 아래처럼 직접 매핑하세요.
+"   <Tab>: Ghost Text 수락 -> 팝업 메뉴 선택 -> 일반 탭 순으로 처리
 " imap <Tab> <Plug>WaiSmartTab
+" imap <C-Right> <Plug>WaiAcceptWord         " Ghost Text 단어 단위 수락
 nnoremap <leader>am :WaiCommitMsg<CR>        " AI Git 커밋 메시지 생성
 nnoremap <leader>ac :WaiCancel<CR>           " 진행 중인 AI 요청 취소
 nnoremap <leader>ai :WaiToggleSuggest<CR>    " Ghost Text 자동완성 온/오프

@@ -201,8 +201,8 @@ let g:wplus_ai_ollama_options    = {}     " 샘플링 옵션 오버라이드
 " ── Ghost Text ───────────────────────────────────────────────────────────
 let g:wplus_ai_suggest_enabled       = 1
 let g:wplus_ai_suggest_delay         = 500
-let g:wplus_ai_suggest_context_lines = 50
-let g:wplus_ai_suggest_suffix_lines  = 20
+let g:wplus_ai_suggest_context_lines = 100
+let g:wplus_ai_suggest_suffix_lines  = 30
 let g:wplus_ai_suggest_max_tokens    = 256    " 3줄 UI에 맞춘 빠른 기본값
 let g:wplus_ai_suggest_max_lines     = 3
 let g:wplus_ai_suggest_temperature   = 0.2
