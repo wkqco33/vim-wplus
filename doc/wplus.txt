@@ -733,32 +733,33 @@ Commands: >
 <
 
 ==============================================================================
-44. KEYMAP & FEATURE REFERENCE                               *wplus-keymaps*
+44. ACTIONS & KEYMAP REFERENCE                               *wplus-keymaps*
 
-Every keymap, command and module that is actually registered can be browsed
-from inside Vim. The list is rebuilt from maplist() and :command on every
-invocation, so it always matches the running configuration — including
-disabled modules, opted-in keymaps (g:wplus_vscode_keymaps,
-g:wplus_lsp_native_keymaps)
-and your own overrides.
+Use <leader>? to find and run an action in Normal mode. Search by label, alias,
+or Ex command name. For example, "이름 변경", "rename symbol", and "WlspRename"
+find the same action. Available direct Normal-mode shortcuts appear alongside
+actions. Disabled modules are omitted. Unavailable actions show the reason.
+
+The Keys, Commands, and Modules views read the running configuration,
+including opt-in mappings and user overrides, when you open each view.
 
 Commands: >
+    :WplusActions [query]   Open the command palette (actions view)
     :WplusKeys [filter]     Open the reference (keys view)
-    :WplusCommands [filter] Open at the command view
-    :WplusModules [filter]  Open at the module view
-    <leader>?               Same as :WplusKeys
+    :WplusCommands [filter] Open the command view
+    :WplusModules [filter]  Open the module view
+    <leader>?               Open the actions view
 <
 Popup keys: >
-    <Tab>           Cycle Keys → Commands → Modules
-    <CR>            Put the backing :command on the command line
-                    (module view: open |wplus-<module>|)
-    <C-n> / <C-p>   Next / previous entry (also <C-j>/<C-k>, arrows)
-    q / <Esc>       Close
-    type            Filter by case-insensitive substring
+    <Tab>           Cycle Actions → Keys → Commands → Modules
+    <CR>            Run an action, fill in an Ex command in the Keys or
+                    Commands view, or open help in the Modules view
+    <Down> / <Up>   Next / previous entry (also <C-n>/<C-p>, <C-j>/<C-k>)
+    <Esc>           Close (q also closes the reference views)
+    type            Fuzzy search in Actions, substring search in the reference
 <
-<CR> never executes a mapping — it only fills the command line so the request
-can be reviewed before it runs. On a Vim without +popupwin the same content is
-written to the __WplusKeys__ buffer instead.
+Actions use the existing command's prompts and confirmations. On a Vim
+without +popupwin, the __WplusKeys__ buffer lists the available Ex commands.
 
 The tables below document the defaults. |wplus-keymaps| is verified by
  test/test_keys.vim: every registered <leader> mapping must appear here.
@@ -858,7 +859,7 @@ KEYMAPS ~
 
   AI
     <leader>ac      Cancel in-flight AI requests
-    <leader>?       This reference
+    <leader>?       Open the command palette
 
 COMMANDS ~
 
@@ -881,7 +882,7 @@ COMMANDS ~
   harpoon      :WharpoonAdd  :WharpoonRemove  :WharpoonList
   health       :WplusHealth
   history      :Whistory  :WhistoryProject
-  keys         :WplusKeys  :WplusCommands  :WplusModules
+  keys         :WplusActions  :WplusKeys  :WplusCommands  :WplusModules
   lsp          :WlspHover  :WlspDefinition  :WlspTypeDefinition
                :WlspImplementation  :WlspReferences  :WlspRename
                :WlspCodeAction  :WlspOrganizeImports  :WlspOpenLink

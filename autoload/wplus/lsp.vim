@@ -160,8 +160,8 @@ endfunction
 
 function! s:supports(ft, method, ...) abort
     let l:silent = a:0 > 0 ? a:1 : 0
-    if !has_key(s:servers, a:ft) | return 0 | endif
-    let l:s = s:servers[a:ft]
+    let l:s = a:0 > 1 ? a:2 : get(s:servers, a:ft, {})
+    if empty(l:s) | return 0 | endif
     if !get(l:s, 'initialized', 0) | return 1 | endif
     let l:caps = get(l:s, 'caps', {})
     if empty(l:caps) | return 1 | endif
@@ -385,6 +385,20 @@ endfunction
 " Returns [] when nothing applies to the current root.
 function! s:server_key(ft, root) abort
     return a:ft . "\n" . a:root
+endfunction
+
+function! wplus#lsp#action_unavailable(method) abort
+    let l:server = get(s:root_servers, s:server_key(&filetype, s:project_root()), {})
+    if empty(l:server) || !s:job_running(l:server.job)
+        return 'LSP connection required'
+    endif
+    if empty(s:get_buf_uri(bufnr('%')))
+        return 'File required'
+    endif
+    if !get(l:server, 'initialized', 0)
+        return 'LSP server is starting'
+    endif
+    return s:supports(&filetype, a:method, 1, l:server) ? '' : 'LSP action unsupported'
 endfunction
 
 function! s:activate_server(ft) abort

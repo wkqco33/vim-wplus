@@ -12,7 +12,7 @@ let s:root = fnamemodify(resolve(expand('<sfile>:p')), ':h:h:h')
 let s:module_dir = s:root . '/autoload/wplus/'
 let s:core_script = s:root . '/plugin/wplus.vim'
 
-let s:views = ['keys', 'commands', 'modules']
+let s:views = ['actions', 'keys', 'commands', 'modules']
 
 " ── script/module attribution ─────────────────────────────────────────────
 
@@ -237,8 +237,33 @@ endfunction
 
 " ── public API ────────────────────────────────────────────────────────────
 
-" All runtime entries for a:kind ('keys' | 'commands' | 'modules').
+" Exact, effective Normal-mode mappings for action targets, including user maps.
+function! wplus#keys#action_shortcuts(targets) abort
+    let l:out = {}
+    let l:seen = {}
+    for l:map in maplist()
+        let l:lhs = l:map.lhs
+        if has_key(l:seen, l:lhs) || l:lhs =~? '\m^<\%(Plug\|SNR\)>' | continue | endif
+        let l:seen[l:lhs] = 1
+        let l:effective = maparg(l:lhs, 'n', 0, 1)
+        if empty(l:effective) || l:effective.expr | continue | endif
+        let l:target = matchstr(l:effective.rhs, '\m\c^\%(:\|<Cmd>\)\zs[^<>|]\+\ze<CR>$')
+        let l:name = get(a:targets, trim(l:target), '')
+        if empty(l:name) | continue | endif
+        if !has_key(l:out, l:name) | let l:out[l:name] = [] | endif
+        call add(l:out[l:name], s:normalize_lhs(l:lhs))
+    endfor
+    for l:keys in values(l:out)
+        call uniq(sort(l:keys))
+    endfor
+    return l:out
+endfunction
+
+" All runtime entries for a view.
 function! wplus#keys#entries(kind) abort
+    if a:kind ==# 'actions'
+        return wplus#keys#actions#entries()
+    endif
     let l:keys = s:collect_keys()
     if a:kind ==# 'keys'
         return l:keys
@@ -266,7 +291,10 @@ endfunction
 
 " Display lines for a:kind, optionally filtered by a:query.
 function! wplus#keys#render(kind, query) abort
-    let l:entries = wplus#keys#filter(wplus#keys#entries(a:kind), a:query)
+    let l:entries = wplus#keys#entries(a:kind)
+    let l:entries = a:kind ==# 'actions'
+        \ ? wplus#keys#actions#filter(l:entries, a:query)
+        \ : wplus#keys#filter(l:entries, a:query)
     if empty(l:entries)
         return ['  no match for: ' . a:query]
     endif
@@ -312,10 +340,11 @@ endfunction
 
 function! wplus#keys#setup() abort
     " nargs=*: the filter is free text and may contain spaces.
+    command! -nargs=* WplusActions     call wplus#keys#open('actions', <q-args>)
     command! -nargs=* -bar WplusKeys     call wplus#keys#open('keys', <q-args>)
     command! -nargs=* -bar WplusCommands call wplus#keys#open('commands', <q-args>)
     command! -nargs=* -bar WplusModules  call wplus#keys#open('modules', <q-args>)
-    nnoremap <silent> <leader>? :WplusKeys<CR>
+    nnoremap <silent> <leader>? :WplusActions<CR>
 endfunction
 
 " ── test bridges (not part of the public API) ─────────────────────────────

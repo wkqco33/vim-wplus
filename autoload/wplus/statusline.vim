@@ -107,6 +107,11 @@ function! wplus#statusline#active() abort
     let sl .= s:fileflags()
     let sl .= s:ai_indicator()
     let sl .= '%='    " right-align from here
+    if get(g:, 'wplus_keys_enabled', 1) && exists(':WplusActions') == 2
+        let l:key = get(g:, 'mapleader', '\') . '?'
+        let l:hint = maparg(l:key, 'n') ==# ':WplusActions<CR>' ? keytrans(l:key) : ':WplusActions'
+        let sl .= ' ' . substitute(l:hint, '\V%', '%%', 'g') . ' Actions  '
+    endif
     let sl .= s:diagnostics()
     let sl .= '%#WplusSlRight# '
     let sl .= '%{&filetype!=""?&filetype:"no ft"}  '

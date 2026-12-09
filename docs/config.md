@@ -21,20 +21,19 @@ let g:wplus_fold_enabled          = 0
 ## 레퍼런스(`keys`)
 
 ```vim
-let g:wplus_keys_enabled = 1    " 0으로 두면 <leader>? 및 :WplusKeys/*Commands/*Modules 미등록
+let g:wplus_keys_enabled = 1    " 0은 명령 팔레트와 키맵·명령·모듈 참조 비활성화
 ```
 
-`<leader>?` (또는 `:WplusKeys [filter]`)는 **런타임에 실제 등록된** 키맵·명령·모듈을 보여줍니다.
+`<leader>?`로 열면 작업 화면부터 표시됩니다. `Tab`으로 화면을 전환합니다.
 
 | 명령 | 화면 |
 |------|------|
-| `:WplusKeys [filter]` | Keys (기본값) |
+| `:WplusActions [검색어]` | Actions (`Enter`로 선택한 작업 실행) |
+| `:WplusKeys [filter]` | Keys |
 | `:WplusCommands [filter]` | Commands |
 | `:WplusModules [filter]` | Modules |
 
-팝업 키: `Tab` 화면 전환 · `Enter` 해당 명령을 커맨드라인에 채움(모듈 화면은 `:help wplus-<module>`) · `C-n`/`C-p` 이동 · `q` 닫기 · 타이핑 필터.
-
-> `<leader>?` 는 매핑을 **실행하지 않습니다.** 부작용이 있는 명령을 목록에서 실수로 촉발하지 않도록 커맨드라인에 채우기만 합니다.
+키맵·명령 화면에서 `Enter`를 누르면 Ex 명령을 입력란에 채웁니다. 모듈 화면에서는 도움말을 엽니다. [화면별 조작법](keymaps.md)
 
 ---
 

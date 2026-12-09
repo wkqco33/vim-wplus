@@ -6,7 +6,7 @@
 if exists('g:autoloaded_wplus_keys_ui') | finish | endif
 let g:autoloaded_wplus_keys_ui = 1
 
-let s:view_titles = {'keys': 'Keys', 'commands': 'Commands', 'modules': 'Modules'}
+let s:view_titles = {'actions': 'Actions', 'keys': 'Keys', 'commands': 'Commands', 'modules': 'Modules'}
 
 " ── popup UI ──────────────────────────────────────────────────────────────
 
@@ -14,36 +14,36 @@ let s:state = {
     \ 'winid': -1,
     \ 'view': 'keys',
     \ 'query': '',
+    \ 'entries': [],
     \ 'filtered': [],
     \ 'selected': 0,
     \ 'height': 20,
+    \ 'width': 80,
+    \ 'source_win': -1,
+    \ 'source_buf': -1,
     \ }
 
 function! wplus#keys#ui#open(view, query) abort
     let l:view = empty(a:view) ? 'keys' : a:view
     let l:query = a:query
     if index(wplus#keys#views(), l:view) < 0 | let l:view = 'keys' | endif
-    if s:state.winid != -1 && !empty(popup_getpos(s:state.winid))
-        call popup_close(s:state.winid)
-    endif
-    let s:state.view = l:view
-    let s:state.query = l:query
-    let s:state.selected = 0
-
     if !exists('*popup_create')
         call s:open_buffer(l:view, l:query)
         return
     endif
 
-    let l:width = min([max([&columns - 8, 40]), 120])
-    let l:height = max([min([&lines - 6, 24]), 10])
-    let s:state.height = l:height
+    call wplus#keys#ui#close()
+    let s:state.source_win = win_getid()
+    let s:state.source_buf = bufnr('%')
+    let s:state.query = l:query
+    call s:set_view(l:view)
+    let s:state.width = min([max([&columns - 8, 1]), 120])
+    let s:state.height = min([max([&lines - 6, 5]), 24])
     let s:state.winid = popup_create([], {
-        \ 'title': ' wplus Reference ',
-        \ 'line': (&lines - l:height) / 2,
-        \ 'col': (&columns - l:width) / 2,
-        \ 'minwidth': l:width, 'maxwidth': l:width,
-        \ 'minheight': l:height, 'maxheight': l:height,
+        \ 'title': ' wplus ',
+        \ 'pos': 'center',
+        \ 'minwidth': s:state.width, 'maxwidth': s:state.width,
+        \ 'minheight': s:state.height, 'maxheight': s:state.height,
         \ 'border': [1, 1, 1, 1],
         \ 'padding': [0, 1, 0, 1],
         \ 'filter': 'wplus#keys#ui#filter',
@@ -54,6 +54,12 @@ function! wplus#keys#ui#open(view, query) abort
     call s:refresh()
 endfunction
 
+function! s:set_view(view) abort
+    let s:state.view = a:view
+    let s:state.entries = wplus#keys#entries(a:view)
+    let s:state.selected = 0
+endfunction
+
 function! wplus#keys#ui#close() abort
     if s:state.winid != -1 && !empty(popup_getpos(s:state.winid))
         call popup_close(s:state.winid)
@@ -62,29 +68,54 @@ function! wplus#keys#ui#close() abort
 endfunction
 
 function! s:visible_height() abort
-    " Header (1) + hint (1) + borders (2).
-    return max([s:state.height - 4, 3])
+    return max([s:state.height - 2, 1])
+endfunction
+
+function! s:fit(text, width) abort
+    if strdisplaywidth(a:text) <= a:width | return a:text | endif
+    let l:text = a:text
+    while !empty(l:text) && strdisplaywidth(l:text . '…') > a:width
+        let l:text = strcharpart(l:text, 0, strchars(l:text) - 1)
+    endwhile
+    return l:text . (a:width > 0 ? '…' : '')
+endfunction
+
+function! s:action_line(entry, selected, width) abort
+    let l:prefix = a:selected ? '> ' : '  '
+    let l:detail = empty(a:entry.reason) ? join(a:entry.keys, ' ') : a:entry.reason
+    if empty(l:detail)
+        return l:prefix . s:fit(a:entry.label, a:width - 2)
+    endif
+    let l:detail = s:fit(l:detail, max([a:width - 8, 0]))
+    let l:left = l:prefix . s:fit(a:entry.label, a:width - strdisplaywidth(l:detail) - 4)
+    return l:left . repeat(' ', max([a:width - strdisplaywidth(l:left . l:detail), 2])) . l:detail
 endfunction
 
 function! s:refresh() abort
-    if s:state.winid == -1 || empty(popup_getpos(s:state.winid))
-        return
-    endif
-    let s:state.filtered = wplus#keys#filter(
-        \ wplus#keys#entries(s:state.view), s:state.query)
+    let l:pos = s:state.winid == -1 ? {} : popup_getpos(s:state.winid)
+    if empty(l:pos) | return | endif
+    let l:actions = s:state.view ==# 'actions'
+    let s:state.filtered = l:actions
+        \ ? wplus#keys#actions#filter(s:state.entries, s:state.query)
+        \ : wplus#keys#filter(s:state.entries, s:state.query)
     let l:total = len(s:state.filtered)
     let l:max = s:visible_height()
     let s:state.selected = max([0, min([s:state.selected, l:total - 1])])
     let l:offset = l:total <= l:max ? 0
         \ : max([0, min([s:state.selected - l:max / 2, l:total - l:max])])
-    let l:window = l:total == 0
-        \ ? ['  no match for: ' . s:state.query]
-        \ : map(s:state.filtered[l:offset : l:offset + l:max - 1], 'v:val.text')
-    let l:shown = l:total == 0 ? 0 : l:offset + min([len(l:window), l:total])
-    let l:header = printf(' %s  [%d/%d]  query: %s',
+    let l:width = min([s:state.width, max([&columns - 4, 1])])
+    let l:window = []
+    for l:entry in s:state.filtered[l:offset : l:offset + l:max - 1]
+        call add(l:window, l:actions
+            \ ? s:action_line(l:entry, l:offset + len(l:window) == s:state.selected, l:width)
+            \ : l:entry.text)
+    endfor
+    if l:total == 0 | let l:window = ['  no matching entries'] | endif
+    let l:shown = l:total == 0 ? 0 : s:state.selected + 1
+    let l:header = printf(' %s [%d/%d] query: %s',
         \ s:view_titles[s:state.view], l:shown, l:total,
         \ empty(s:state.query) ? '-' : s:state.query)
-    let l:hint = ' <Tab> view   <CR> open   <C-n>/<C-p> move   q close'
+    let l:hint = l:actions ? ' ↑↓ move  Enter run  Esc  Tab' : ' Tab view  Enter open  ↑↓ move  q close'
     call popup_settext(s:state.winid, [l:header] + l:window + [l:hint])
     call win_execute(s:state.winid, 'call cursor(' . (2 + s:state.selected - l:offset) . ', 1)')
 endfunction
@@ -115,18 +146,33 @@ function! s:open_selected() abort
     endtry
 endfunction
 
+function! s:run_selected() abort
+    let l:entry = s:selected_entry()
+    if empty(l:entry) || !empty(l:entry.reason) | return | endif
+    let l:call = printf(':call wplus#keys#actions#run(%s, %d, %d)',
+        \ string(l:entry.name), s:state.source_win, s:state.source_buf)
+    call wplus#keys#ui#close()
+    " Execute outside the popup filter, where commands can edit or open windows.
+    call feedkeys(l:call . "\<CR>", 'ni')
+endfunction
+
 function! wplus#keys#ui#filter(winid, key) abort
-    if a:key ==# "\<Esc>" || a:key ==# 'q' || a:key ==# "\<C-c>"
+    if a:winid != s:state.winid | return 0 | endif
+    let l:actions = s:state.view ==# 'actions'
+    if a:key ==# "\<Esc>" || (!l:actions && a:key ==# 'q') || a:key ==# "\<C-c>"
         call wplus#keys#ui#close()
         return 1
     elseif a:key ==# "\<CR>"
-        call s:open_selected()
+        if l:actions
+            call s:run_selected()
+        else
+            call s:open_selected()
+        endif
         return 1
     elseif a:key ==# "\<Tab>"
         let l:idx = index(wplus#keys#views(), s:state.view)
         let l:views = wplus#keys#views()
-        let s:state.view = l:views[(l:idx + 1) % len(l:views)]
-        let s:state.selected = 0
+        call s:set_view(l:views[(l:idx + 1) % len(l:views)])
     elseif a:key ==# "\<C-n>" || a:key ==# "\<Down>" || a:key ==# "\<C-j>"
         let s:state.selected += 1
     elseif a:key ==# "\<C-p>" || a:key ==# "\<Up>" || a:key ==# "\<C-k>"
@@ -150,7 +196,10 @@ endfunction
 
 function! s:open_buffer(view, query) abort
     let l:lines = []
-    for l:view in wplus#keys#views()
+    let l:views = wplus#keys#views()
+    call remove(l:views, index(l:views, a:view))
+    call insert(l:views, a:view)
+    for l:view in l:views
         call add(l:lines, repeat('─', 78))
         call add(l:lines, s:view_titles[l:view]
             \ . (l:view ==# a:view && !empty(a:query) ? ' (query: ' . a:query . ')' : ''))
@@ -164,15 +213,16 @@ function! s:open_buffer(view, query) abort
     if l:existing != -1 && bufexists(l:existing)
         execute 'buffer' l:existing
     else
-        enew
+        botright new
         silent! execute 'file __WplusKeys__'
     endif
     setlocal buftype=nofile bufhidden=wipe noswapfile nobuflisted
     setlocal modifiable
     silent %delete _
     call setline(1, l:lines)
+    call cursor(1, 1)
     setlocal nomodifiable
     setlocal filetype=wpluskeys
-    nnoremap <buffer> <silent> q :close<CR>
+    nnoremap <buffer> <silent> q :bwipeout<CR>
 endfunction
 

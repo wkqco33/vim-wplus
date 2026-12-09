@@ -1,4 +1,4 @@
-# 단축키 확인 가이드
+# 명령 팔레트와 단축키 가이드
 
 > [← README](../README.md) · [설정 레퍼런스](config.md) · [AI 가이드](ai.md)
 
@@ -9,22 +9,28 @@
 
 **정본은 두 곳입니다.**
 
-1. Vim 안에서 실행 중인 실제 상태 → `:WplusKeys` (또는 `<leader>?`)
+1. Vim 안에서 실행 중인 실제 상태 → `:WplusKeys`
 2. 오프라인 문서 → `:help wplus-keymaps`
 
 ---
 
-## 1. 실행 중인 키맵 보기 — `:WplusKeys`
+## 1. 작업 검색과 키맵 확인
+
+`<leader>?` 또는 `:WplusActions`로 명령 팔레트를 엽니다. 작업명, 별칭, Ex 명령명으로 검색할 수 있습니다.
+예를 들어 `이름 변경`, `rename symbol`, `WlspRename`은 같은 작업을 찾습니다.
+현재 Normal 모드에서 해당 작업을 직접 호출하는 단축키가 있으면 오른쪽에 표시합니다.
+선택한 작업은 `Enter`로 실행합니다. 프로젝트 검색은 정규식 입력을 열고, 이름 변경은 기존 LSP 입력·검토 절차를 따릅니다.
+작업을 사용할 수 없는 경우에는 항목 옆에 이유가 표시됩니다.
 
 ```vim
 :WplusKeys              " 전체 키맵
 :WplusKeys lsp          " 필터를 미리 적용해서 열기
+:WplusActions 파일 열기 " 작업 화면으로 검색해 열기
 :WplusCommands          " 명령 화면으로 바로 열기
 :WplusModules           " 모듈 화면으로 바로 열기
 ```
 
-`<leader>?` 를 눌러도 같은 팝업이 열립니다. 목록은 `maplist()`와 `:command`를
-매번 다시 읽어 만들기 때문에, 다음 항목까지 **현재 설정 그대로** 반영됩니다.
+키맵·명령 참조 목록은 해당 화면을 열 때 `maplist()`와 `:command`에서 만들며 현재 설정을 반영합니다.
 
 - 비활성화한 모듈(`g:wplus_<module>_enabled = 0`)
 - opt-in 키맵(`g:wplus_vscode_keymaps`, `g:wplus_lsp_native_keymaps`)
@@ -34,25 +40,24 @@
 
 | 키 | 동작 |
 | ---- | ------ |
-| `Tab` | Keys → Commands → Modules 화면 전환 |
-| `Enter` | 해당 항목의 명령을 커맨드라인에 채움 (모듈 화면: `:help wplus-<module>`) |
+| `Tab` | Actions → Keys → Commands → Modules 순으로 전환 |
+| `Enter` | Actions에서 작업 실행, Keys·Commands에서 명령줄 채우기, Modules에서 도움말 열기 |
 | `C-n` / `C-p` (`C-j`/`C-k`, 방향키) | 다음 / 이전 항목 |
-| 타이핑 | 대소문자 무시 부분 문자열 필터 |
-| `q` / `Esc` | 닫기 |
+| 타이핑 | Actions에서 퍼지 검색, 참조 화면에서 대소문자 무시 부분 문자열 검색 |
+| `Esc` | 닫기 (`q`는 Actions에서 검색 문자, 참조 화면에서 닫기) |
 
-`Enter`는 매핑을 **실행하지 않습니다.** `<leader>rr`처럼 부작용이 있는 명령을
-목록에서 실수로 촉발하지 않도록, 뒤에 있는 `:명령`을 커맨드라인에 채우기만
-합니다. 검토 후 직접 Enter를 누르세요.
+Keys·Commands 화면에서 명령줄에 채워진 Ex 명령을 검토한 뒤 `Enter`를 눌러 실행할 수 있습니다.
 
 ### 화면별 표시 내용
 
 | 화면 | 한 줄 형식 |
 | ---- | ---------- |
+| Actions | `파일 열기       <leader>ff` |
 | Keys | `모드  <leader>ld  :WlspDefinition  [lsp]` |
 | Commands | `:WlspHover  <leader>lh  [lsp]` — 어떤 키가 이 명령을 부르는지(역인덱스) |
 | Modules | `[on] lsp  12 keys  22 cmds  n` — 활성 상태와 키맵/명령 개수 |
 
-`+popupwin`이 없는 Vim에서는 같은 내용이 `__WplusKeys__` 버퍼에 기록됩니다.
+`+popupwin`이 없는 Vim에서는 `__WplusKeys__` 버퍼에서 작업명과 실행할 Ex 명령을 확인할 수 있습니다.
 
 ---
 

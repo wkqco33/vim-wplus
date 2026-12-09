@@ -120,7 +120,7 @@ function! Test_keys_ui_and_commands() abort
     endfor
 
     " The browser is reachable without typing a command.
-    call assert_match('WplusKeys', maparg(g:mapleader . '?', 'n'))
+    call assert_match('WplusActions', maparg(g:mapleader . '?', 'n'))
 
     " Rendering into a buffer is the no-popup fallback; it must never raise.
     call wplus#keys#open('keys', 'lsp')
