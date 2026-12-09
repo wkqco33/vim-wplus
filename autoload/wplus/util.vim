@@ -68,7 +68,10 @@ function! wplus#util#find_git_root(dir) abort
     let l:curr = a:dir
     let l:prev = ''
     while l:curr !=# l:prev
-        if isdirectory(l:curr . '/.git')
+        let l:marker = l:curr . '/.git'
+        " Worktrees and submodules use a gitfile instead of a .git directory.
+        if isdirectory(l:marker) || (filereadable(l:marker)
+            \ && get(readfile(l:marker, '', 1), 0, '') =~# '\m^gitdir: .')
             let s:git_root_cache[a:dir] = l:curr
             return l:curr
         endif

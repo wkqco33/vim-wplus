@@ -11,6 +11,7 @@ let g:autoloaded_wplus_diffview = 1
 let s:buf_name = '__WplusDiff__'
 let s:diff_buf = -1
 let s:job      = v:null
+let s:request  = {}
 
 " ── diff buffer rendering ─────────────────────────────────────────────────
 
@@ -109,60 +110,124 @@ endfunction
 
 " ── open diff (async) ─────────────────────────────────────────────────────
 
-function! wplus#diffview#open(...) abort
+function! s:finish_request(request) abort
+    " Git can exit before Vim has delivered all channel output.
+    if a:request isnot s:request || !a:request.closed || a:request.status is v:null
+        return
+    endif
+    let s:request = {}
+    let s:job = v:null
+    if bufwinid(s:diff_buf) != -1
+        call call(a:request.done, [a:request.status, a:request.lines, a:request.errors])
+    endif
+endfunction
+
+function! s:on_close(request, channel) abort
+    let a:request.closed = 1
+    call s:finish_request(a:request)
+endfunction
+
+function! s:on_exit(request, job, status) abort
+    let a:request.status = a:status
+    call s:finish_request(a:request)
+endfunction
+
+function! s:run_git(root, args, Done) abort
+    let l:previous = s:job
+    let l:request = {'lines': [], 'errors': [], 'closed': 0, 'status': v:null, 'done': a:Done}
+    let s:request = l:request
+    if l:previous isnot v:null && job_status(l:previous) ==# 'run'
+        call job_stop(l:previous)
+    endif
+    let s:job = job_start(['git', '-C', a:root] + a:args, {
+        \ 'in_io': 'null',
+        \ 'out_cb': {_, line -> add(l:request.lines, line)},
+        \ 'err_cb': {_, line -> add(l:request.errors, line)},
+        \ 'close_cb': function('s:on_close', [l:request]),
+        \ 'exit_cb': function('s:on_exit', [l:request]),
+        \ })
+    if job_status(s:job) ==# 'fail'
+        let s:job = v:null
+        let s:request = {}
+        call s:fill_buf(['Failed to start Git'])
+    endif
+endfunction
+
+function! s:show_result(status, lines, errors) abort
+    call s:fill_buf(a:status == 0 ? a:lines : ['Git diff failed (exit ' . a:status . ')'] + a:errors)
+endfunction
+
+function! s:diff_args(options, paths, base) abort
+    return ['diff', '--no-ext-diff'] + a:options + [a:base, '--'] + a:paths
+endfunction
+
+function! s:on_empty_tree(root, options, paths, failure, status, lines, errors) abort
+    let l:tree = get(a:lines, 0, '')
+    if a:status != 0 || l:tree !~# '\m^\x\+$'
+        call s:show_result(a:failure.status, [], a:failure.errors)
+        return
+    endif
+    call s:run_git(a:root, s:diff_args(a:options, a:paths, l:tree), function('s:show_result'))
+endfunction
+
+function! s:on_branch_refs(root, options, paths, failure, branch, status, lines, errors) abort
+    " A missing branch ref is normal. An invalid ref can emit a warning even
+    " when for-each-ref returns success, so preserve the original diff error.
+    if a:status != 0 || !empty(a:errors) || index(a:lines, a:branch) >= 0
+        call s:show_result(a:failure.status, [], a:failure.errors)
+        return
+    endif
+    " Hash the empty tree using the repository's object format without writing it.
+    call s:run_git(a:root, ['hash-object', '-t', 'tree', '--stdin'],
+        \ function('s:on_empty_tree', [a:root, a:options, a:paths, a:failure]))
+endfunction
+
+function! s:on_symbolic_head(root, options, paths, failure, status, lines, errors) abort
+    let l:branch = get(a:lines, 0, '')
+    if a:status != 0 || stridx(l:branch, 'refs/heads/') != 0
+        call s:show_result(a:failure.status, [], a:failure.errors)
+        return
+    endif
+    call s:run_git(a:root, ['for-each-ref', '--format=%(refname)', l:branch],
+        \ function('s:on_branch_refs', [a:root, a:options, a:paths, a:failure, l:branch]))
+endfunction
+
+function! s:on_head_diff(root, options, paths, status, lines, errors) abort
+    if a:status == 0
+        call s:show_result(a:status, a:lines, a:errors)
+        return
+    endif
+    let l:failure = {'status': a:status, 'errors': a:errors}
+    call s:run_git(a:root, ['symbolic-ref', '--quiet', 'HEAD'],
+        \ function('s:on_symbolic_head', [a:root, a:options, a:paths, l:failure]))
+endfunction
+
+function! s:open(mode) abort
     let l:file = expand('%:p')
     if empty(l:file) | call wplus#util#warn_msg('diffview', 'No file') | return | endif
 
     let l:root = wplus#util#find_git_root(fnamemodify(l:file, ':h'))
     if empty(l:root) | call wplus#util#warn_msg('diffview', 'Not a git repository') | return | endif
 
-    let l:rel  = wplus#util#relpath(l:root, l:file)
-    let l:args = get(a:, 1, '') ==# 'all'
-        \ ? ['git', '-C', l:root, 'diff', 'HEAD']
-        \ : ['git', '-C', l:root, 'diff', 'HEAD', '--', l:rel]
-
+    let l:options = a:mode ==# 'staged' ? ['--staged'] : []
+    let l:paths = a:mode ==# 'all' ? [] : [wplus#util#relpath(l:root, l:file)]
     call s:open_diff_buf()
     let b:wplus_diff_root = l:root
+    call s:fill_buf(['(loading diff...)'])
+    call s:run_git(l:root, s:diff_args(l:options, l:paths, 'HEAD'),
+        \ function('s:on_head_diff', [l:root, l:options, l:paths]))
+endfunction
 
-    if s:job isnot v:null
-        try | call job_stop(s:job) | catch | endtry
-    endif
-
-    let l:lines = []
-    let s:job = job_start(l:args, {
-        \ 'out_cb':   {_, l -> add(l:lines, l)},
-        \ 'close_cb': {_ -> s:fill_buf(l:lines)},
-        \ 'err_cb':   {_ch, _msg -> 0},
-        \ })
+function! wplus#diffview#open(...) abort
+    call s:open(get(a:, 1, '') ==# 'all' ? 'all' : 'file')
 endfunction
 
 function! wplus#diffview#open_all() abort
-    call wplus#diffview#open('all')
+    call s:open('all')
 endfunction
 
 function! wplus#diffview#open_staged() abort
-    let l:file = expand('%:p')
-    if empty(l:file) | call wplus#util#warn_msg('diffview', 'No file') | return | endif
-
-    let l:root = wplus#util#find_git_root(fnamemodify(l:file, ':h'))
-    if empty(l:root) | call wplus#util#warn_msg('diffview', 'Not a git repository') | return | endif
-
-    let l:rel  = wplus#util#relpath(l:root, l:file)
-    let l:args = ['git', '-C', l:root, 'diff', '--staged', 'HEAD', '--', l:rel]
-
-    call s:open_diff_buf()
-    let b:wplus_diff_root = l:root
-
-    if s:job isnot v:null
-        try | call job_stop(s:job) | catch | endtry
-    endif
-
-    let l:lines = []
-    let s:job = job_start(l:args, {
-        \ 'out_cb':   {_, l -> add(l:lines, l)},
-        \ 'close_cb': {_ -> s:fill_buf(l:lines)},
-        \ 'err_cb':   {_ch, _msg -> 0},
-        \ })
+    call s:open('staged')
 endfunction
 
 function! wplus#diffview#_test_parse_diff_location(lines, lnum) abort

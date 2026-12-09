@@ -14,7 +14,7 @@ git 변경사항을 sign 컬럼에 실시간 표시 (비동기).
 | `┃` (노란색) | 수정된 줄 |
 | `▁` (빨간색) | 삭제된 줄 |
 
-파일 저장 및 `CursorHold` 이벤트에 자동 갱신됩니다.
+파일을 읽거나 저장할 때, 삽입 모드를 종료할 때 비동기로 갱신됩니다.
 
 | 키 / 명령 | 동작 |
 | ----------- | ------ |
@@ -22,6 +22,8 @@ git 변경사항을 sign 컬럼에 실시간 표시 (비동기).
 | `<leader>hp` | 커서 위치 hunk 미리보기 |
 | `<leader>hs` | 커서 위치 hunk 스테이징 |
 | `<leader>hr` / `:WplusGitRevertHunk` | 커서 위치 hunk 원복 |
+
+스테이징과 원복은 파일에 저장된 변경 중 현재 인덱스와 차이가 있는 구간에 적용되며, 이미 스테이징한 내용은 유지됩니다.
 
 ```vim
 let g:wplus_gitgutter_sign_add    = '┃'
@@ -52,12 +54,13 @@ let g:wplus_blame_date_format = '%y/%m/%d'
 
 ## diffview — Git Diff 뷰어
 
-현재 파일 또는 저장소 전체의 Git 변경사항을 시각적으로 확인합니다.
+현재 파일 또는 저장소 전체의 Git 변경사항을 확인합니다. 첫 커밋 전에는 빈 트리와 비교해 Git이 추적하는 변경을 보여줍니다. Git 명령이 실패하면 뷰어에 오류가 표시됩니다.
 
 | 키 / 명령 | 동작 |
 | ----------- | ------ |
 | `<leader>gd` | 현재 파일의 Git Diff 열기 |
 | `<leader>gD` | 저장소 전체의 Git Diff 열기 |
+| `:WdiffviewStaged` | 현재 파일에서 스테이징한 변경사항 열기 |
 | `q` | Diff 뷰어 닫기 |
 
 > `]h` / `[h` hunk 이동은 gitgutter 모듈이 담당합니다 (diffview는 순수 뷰어).
