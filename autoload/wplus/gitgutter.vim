@@ -10,7 +10,6 @@ let g:wplus_gitgutter_sign_delete = get(g:, 'wplus_gitgutter_sign_delete', '▁'
 
 let s:sign_group = 'wplus_gitgutter'
 let s:pending    = {}   " bufnr → job handle
-let s:job_data   = {}   " job → {bufnr, lines}
 
 " ── sign definitions ──────────────────────────────────────────────────────
 
@@ -106,55 +105,51 @@ function! wplus#gitgutter#_test_parse_hunks(lines) abort
     return s:parse_hunks(a:lines)
 endfunction
 
+function! s:clear_diff(bufnr) abort
+    call sign_unplace(s:sign_group, {'buffer': a:bufnr})
+    call setbufvar(a:bufnr, 'wplus_gitgutter_hunks', [])
+    call setbufvar(a:bufnr, 'wplus_gitgutter_diff_header', [])
+endfunction
+
 function! wplus#gitgutter#refresh(bufnr) abort
     let bufnr = a:bufnr == 0 ? bufnr('%') : a:bufnr
-    let file  = bufname(bufnr)
-    if empty(file) || !filereadable(file) | return | endif
-    if get(g:, 'wplus_gitgutter_disable_on_large_files', 1)
-        if getfsize(file) > get(g:, 'wplus_gitgutter_file_size_limit', 500000) | return | endif
+    if !bufloaded(bufnr) | return | endif
+    if has_key(s:pending, bufnr)
+        call job_stop(remove(s:pending, bufnr))
+    endif
+    let file = bufname(bufnr)
+    let l:too_large = get(g:, 'wplus_gitgutter_disable_on_large_files', 1)
+        \ && getfsize(file) > get(g:, 'wplus_gitgutter_file_size_limit', 500000)
+    if empty(file) || !filereadable(file) || l:too_large
+        call s:clear_diff(bufnr)
+        return
     endif
     let root = wplus#util#find_git_root(fnamemodify(file, ':p:h'))
     if empty(root)
-        silent! call sign_unplace(s:sign_group, {'buffer': bufnr})
+        call s:clear_diff(bufnr)
         call setbufvar(bufnr, 'wplus_git_branch', '')
         return
     endif
     let relfile = wplus#util#relpath(root, fnamemodify(file, ':p'))
 
-    " Kill previous pending job for this buffer
-    if has_key(s:pending, bufnr)
-        try | call job_stop(s:pending[bufnr]) | catch | endtry
-        unlet s:pending[bufnr]
-    endif
-
     let lines  = []
-    let Cb = function('s:on_diff_complete')
     let job = job_start(['git', '-C', root, 'diff', '--unified=0', 'HEAD', '--', relfile], {
         \ 'out_cb':  {_, l -> add(lines, l)},
-        \ 'close_cb': Cb,
+        \ 'close_cb': function('s:on_diff_complete', [bufnr, lines]),
         \ 'err_cb':  {_ch, _msg -> 0},
         \ })
 
     let s:pending[bufnr] = job
-    " Store data for close_cb to access
-    let s:job_data[wplus#util#channel_key(job_getchannel(job))] = {'bufnr': bufnr, 'lines': lines}
     " Also capture branch name while we're here
     call s:update_branch(bufnr, root)
 endfunction
 
-function! s:on_diff_complete(channel) abort
-    " Find job data for this channel
-    let l:key = wplus#util#channel_key(a:channel)
-    if has_key(s:job_data, l:key)
-        let data = remove(s:job_data, l:key)
-        call s:on_diff_done(data.bufnr, data.lines, a:channel)
+function! s:on_diff_complete(bufnr, lines, channel) abort
+    let l:job = get(s:pending, a:bufnr, v:null)
+    if l:job is v:null || job_getchannel(l:job) isnot a:channel
+        return
     endif
-endfunction
-
-function! s:on_diff_done(bufnr, lines, job) abort
-    if has_key(s:pending, a:bufnr)
-        unlet s:pending[a:bufnr]
-    endif
+    call remove(s:pending, a:bufnr)
     if !bufloaded(a:bufnr) | return | endif
     " Clear old signs
     silent! call sign_unplace(s:sign_group, {'buffer': a:bufnr})
@@ -179,12 +174,7 @@ function! s:on_diff_done(bufnr, lines, job) abort
     " Store hunk data for navigation/preview/staging
     call setbufvar(a:bufnr, 'wplus_gitgutter_hunks', s:parse_hunks(a:lines))
     " Store file header lines (before first @@) for patch construction
-    let l:header = []
-    for l:line in a:lines
-        if l:line =~# '^@@' | break | endif
-        call add(l:header, l:line)
-    endfor
-    call setbufvar(a:bufnr, 'wplus_gitgutter_diff_header', l:header)
+    call setbufvar(a:bufnr, 'wplus_gitgutter_diff_header', s:diff_header(a:lines))
     " Trigger statusline refresh for diagnostic counts
     if exists('#User#WplusGitGutterUpdate')
         doautocmd User WplusGitGutterUpdate
@@ -213,8 +203,17 @@ endfunction
 
 " ── hunk helpers ──────────────────────────────────────────────────────────
 
-function! s:find_hunk_at(lnum) abort
-    let l:hunks = getbufvar(bufnr('%'), 'wplus_gitgutter_hunks', [])
+function! s:diff_header(lines) abort
+    let l:header = []
+    for l:line in a:lines
+        if l:line =~# '\m^@@' | break | endif
+        call add(l:header, l:line)
+    endfor
+    return l:header
+endfunction
+
+function! s:find_hunk_at(lnum, ...) abort
+    let l:hunks = a:0 ? a:1 : get(b:, 'wplus_gitgutter_hunks', [])
     for l:h in l:hunks
         let l:end = l:h.new_start + max([l:h.new_count - 1, 0])
         if a:lnum >= l:h.new_start && a:lnum <= l:end
@@ -270,11 +269,7 @@ function! wplus#gitgutter#preview_hunk() abort
         \ })
 endfunction
 
-" Apply the hunk under the cursor to the index ('stage') or to the working tree
-" in reverse ('revert').
-"
-" These were two ~28-line functions differing only in the git flag and two
-" message strings.
+" Apply only the displayed change that still matches the index-to-disk diff.
 function! s:apply_hunk(mode) abort
     let l:reverting = a:mode ==# 'revert'
     let l:label = l:reverting ? 'Revert' : 'Stage'
@@ -291,27 +286,29 @@ function! s:apply_hunk(mode) abort
         call wplus#util#error_msg('gitgutter', 'Not in a git repository')
         return
     endif
-    let l:header = getbufvar(l:bufnr, 'wplus_gitgutter_diff_header', [])
-    if empty(l:header)
-        call wplus#util#error_msg('gitgutter', 'No diff header available — save the file first')
+    if &modified
+        call wplus#util#error_msg('gitgutter', 'Buffer has unsaved changes — write or undo them before applying a hunk')
         return
     endif
-
-    " Reverting rewrites the file on disk, so refuse while the buffer has
-    " unsaved changes. This used to run `edit!` afterwards, which reloaded the
-    " buffer and silently discarded every unsaved change -- not just the hunk
-    " being reverted.
-    if l:reverting && getbufvar(l:bufnr, '&modified')
-        call wplus#util#error_msg('gitgutter',
-            \ 'Buffer has unsaved changes — write or undo them before reverting a hunk')
+    let l:relfile = wplus#util#relpath(l:root, l:file)
+    let l:git = 'git --literal-pathspecs -C ' . shellescape(l:root)
+    let l:diff = systemlist(l:git . ' diff --no-color --no-ext-diff --no-textconv --unified=0 -- ' . shellescape(l:relfile))
+    if v:shell_error != 0
+        call wplus#util#error_msg('gitgutter', 'Could not read unstaged changes: ' . join(l:diff, ' '))
         return
     endif
-
+    let l:fresh = s:find_hunk_at(line('.'), s:parse_hunks(l:diff))
+    if empty(l:fresh) || l:fresh.new_start != l:h.new_start || l:fresh.new_count != l:h.new_count
+        \ || l:fresh.lines[1:] !=# l:h.lines[1:]
+        call wplus#util#warn_msg('gitgutter', 'Hunk changed or already staged — check the current diff')
+        call wplus#gitgutter#refresh(l:bufnr)
+        return
+    endif
     let l:flag = l:reverting ? '--reverse' : '--cached'
-    let l:tmp = tempname()
-    call writefile(l:header + l:h.lines, l:tmp)
-    let l:out = system('git -C ' . shellescape(l:root) . ' apply ' . l:flag . ' ' . shellescape(l:tmp))
-    call delete(l:tmp)
+    let l:permissions = l:reverting && getftype(l:file) ==# 'file' ? getfperm(l:file) : ''
+    let l:header = filter(s:diff_header(l:diff), 'v:val !~# ''\m^\%(old\|new\) mode 100\%(644\|755\)$''')
+    let l:patch = l:header + l:fresh.lines + ['']
+    let l:out = system(l:git . ' apply --unidiff-zero ' . l:flag . ' -', l:patch)
 
     if v:shell_error != 0
         call wplus#util#error_msg('gitgutter', l:label . ' failed: ' . trim(l:out))
@@ -319,6 +316,11 @@ function! s:apply_hunk(mode) abort
     endif
 
     if l:reverting
+        if !empty(l:permissions) && getftype(l:file) ==# 'file' && getfperm(l:file) !=# l:permissions
+            if !setfperm(l:file, l:permissions)
+                call wplus#util#warn_msg('gitgutter', 'Could not restore file permissions after reverting the hunk')
+            endif
+        endif
         " Safe now: the buffer is unmodified, so this only picks up git's change.
         silent execute 'edit!'
     endif
@@ -341,7 +343,8 @@ function! wplus#gitgutter#setup() abort
 
     augroup wplus_gitgutter
         autocmd!
-        autocmd BufReadPost,BufWritePost,InsertLeave *
+        autocmd BufFilePost * call <SID>clear_diff(str2nr(expand('<abuf>')))
+        autocmd BufReadPost,BufWritePost,BufFilePost,InsertLeave *
             \ call wplus#gitgutter#refresh(bufnr('%'))
         autocmd BufDelete * call s:on_buf_delete()
         autocmd VimLeavePre * call s:cleanup_jobs()
@@ -360,20 +363,21 @@ endfunction
 function! s:on_buf_delete() abort
     let l:bufnr = str2nr(expand('<abuf>'))
     if has_key(s:pending, l:bufnr)
+        let l:job = remove(s:pending, l:bufnr)
         try
-            call job_stop(s:pending[l:bufnr])
+            call job_stop(l:job)
         catch
         endtry
-        unlet s:pending[l:bufnr]
     endif
 endfunction
 
 function! s:cleanup_jobs() abort
-    for l:bufnr in keys(s:pending)
+    let l:jobs = values(s:pending)
+    let s:pending = {}
+    for l:job in l:jobs
         try
-            call job_stop(s:pending[l:bufnr])
+            call job_stop(l:job)
         catch
         endtry
     endfor
-    let s:pending = {}
 endfunction
