@@ -50,11 +50,24 @@ let g:wplus_illuminate_ft_block = ['help', 'nerdtree']
 
 ---
 
-## theme — 테마 및 통합 하이라이트 관리
+## theme — 내장 전용 테마 및 통합 하이라이트 관리
 
-`&background` (dark/light)를 자동으로 감지하여 모든 `Wplus*` 하이라이트 그룹의 팔레트를 조율합니다.
-사용자가 정의한 `highlight` 설정 및 `:colorscheme` 변경 시에도 하이라이트가 안전하게 유지됩니다.
+외부 플러그인 없이 바로 쓸 수 있는 내장 컬러스킴 5종(`github-dark`, `gruvbox`, `tokyonight`, `catppuccin`, `nord`)을 제공합니다.
+선택한 테마 팔레트에 맞춰 Vim UI·구문 강조와 모든 `Wplus*` 전용 하이라이트(상태바, 탭라인, GitGutter, 진단, AI 제안 등)가 일관되게 조율됩니다.
 
 ```vim
+" 내장 테마 선택: 'default' | 'github-dark' | 'gruvbox' | 'tokyonight' | 'catppuccin' | 'nord'
+let g:wplus_theme      = 'github-dark'
 let g:wplus_theme_auto = 1
+```
+
+런타임에서 바로 전환할 수도 있습니다:
+
+```vim
+:WplusTheme github-dark     " 또는 :colorscheme wplus-github-dark
+:WplusTheme gruvbox
+:WplusTheme tokyonight
+:WplusTheme catppuccin
+:WplusTheme nord
+:WplusTheme                 " 현재 테마 및 사용 가능한 테마 목록 표시
 ```

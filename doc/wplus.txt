@@ -926,6 +926,7 @@ COMMANDS ~
   run          :Wrun  :Wbuild  :Wtest
   scratch      :WscratchToggle  :WscratchVertical
   session      :WsessionSave  :WsessionLoad  :WsessionDelete
+  theme        :WplusTheme
   update       :WplusUpdate  :WplusUpdateCheck
   terminal     :WterminalToggle  :WplusTerminalToggle
   todo         :WtodoFind  :WtodoQuickfix

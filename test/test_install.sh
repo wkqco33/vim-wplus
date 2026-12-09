@@ -17,7 +17,7 @@ fi
 # changes in install.sh and .vimrc.example are tested without touching git HEAD.
 src_repo="$tmp/src_repo"
 mkdir -p "$src_repo"
-cp -R "$repo/plugin" "$repo/autoload" "$repo/doc" "$repo/.vimrc.example" "$repo/install.sh" "$src_repo/"
+cp -R "$repo/plugin" "$repo/autoload" "$repo/colors" "$repo/doc" "$repo/.vimrc.example" "$repo/install.sh" "$src_repo/"
 git -C "$src_repo" init -q
 git -C "$src_repo" config user.email "test@example.com"
 git -C "$src_repo" config user.name "Test"

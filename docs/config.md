@@ -99,8 +99,10 @@ let g:wplus_indent_ft_exclude = ['help', 'nerdtree', 'undotree', 'tagbar']
 let g:wplus_illuminate_delay    = 200     " 하이라이트 지연 (ms)
 let g:wplus_illuminate_ft_block = ['help', 'nerdtree']
 
-" ── colorscheme ──────────────────────────────────────────────────────────
-let g:wplus_colorscheme_auto_detect = 1    " 배경 자동 감지 및 통합 색상 적용
+" ── theme / colorscheme ──────────────────────────────────────────────────
+let g:wplus_theme                   = 'default'  " 'default' | 'github-dark' | 'gruvbox' | 'tokyonight' | 'catppuccin' | 'nord'
+let g:wplus_theme_auto              = 1          " ColorScheme 변경 시 Wplus* 하이라이트 자동 동기화
+let g:wplus_colorscheme_auto_detect = 1          " (레거시 별칭) 배경 자동 감지 및 통합 색상 적용
 ```
 
 ---

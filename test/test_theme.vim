@@ -69,3 +69,60 @@ function! Test_theme_user_override_preserved() abort
     let l:fg = synIDattr(synIDtrans(hlID('WplusGGAdd')), 'fg')
     call assert_equal('#ff0000', l:fg)
 endfunction
+
+function! Test_theme_list_contains_builtin_themes() abort
+    let l:themes = wplus#theme#list()
+    for l:name in ['default', 'github-dark', 'gruvbox', 'tokyonight', 'catppuccin', 'nord']
+        call assert_true(index(l:themes, l:name) >= 0, 'Missing theme: ' . l:name)
+    endfor
+endfunction
+
+function! Test_theme_use_applies_colorscheme_and_wplus_groups() abort
+    set termguicolors
+    call wplus#theme#setup()
+    let l:expected_bg = {
+        \ 'github-dark': '#0d1117',
+        \ 'gruvbox': '#282828',
+        \ 'tokyonight': '#1a1b26',
+        \ 'catppuccin': '#1e1e2e',
+        \ 'nord': '#2e3440',
+        \ }
+    for [l:name, l:bg] in items(l:expected_bg)
+        call wplus#theme#use(l:name)
+        call assert_equal('wplus-' . l:name, get(g:, 'colors_name', ''), 'colors_name mismatch for ' . l:name)
+        call assert_equal(l:bg, tolower(synIDattr(synIDtrans(hlID('Normal')), 'bg#')), 'Normal bg mismatch for ' . l:name)
+        for l:syn in ['Comment', 'Keyword', 'String', 'Function', 'Type', 'Pmenu', 'Visual', 'Search']
+            call assert_true(hlexists(l:syn), l:name . ' missing syntax group: ' . l:syn)
+        endfor
+        for l:g in s:groups
+            call assert_true(hlexists(l:g), l:name . ' missing wplus group: ' . l:g)
+        endfor
+    endfor
+endfunction
+
+function! Test_theme_command_and_completion() abort
+    call wplus#theme#setup()
+    call assert_equal(2, exists(':WplusTheme'))
+    let l:cand = wplus#theme#complete('git', 'WplusTheme git', 14)
+    call assert_equal(['github-dark'], l:cand)
+endfunction
+
+function! Test_theme_setup_respects_g_wplus_theme() abort
+    set termguicolors
+    let l:saved = get(g:, 'wplus_theme', 'default')
+    try
+        let g:wplus_theme = 'github-dark'
+        call wplus#theme#setup()
+        call assert_equal('wplus-github-dark', get(g:, 'colors_name', ''))
+    finally
+        let g:wplus_theme = l:saved
+    endtry
+endfunction
+
+function! Test_theme_unknown_name_does_not_crash() abort
+    set termguicolors
+    call wplus#theme#use('github-dark')
+    let l:before = get(g:, 'colors_name', '')
+    call assert_false(wplus#theme#use('nonexistent-theme-xyz'))
+    call assert_equal(l:before, get(g:, 'colors_name', ''))
+endfunction

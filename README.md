@@ -101,7 +101,7 @@ Plug 'wkqco33/vim-wplus'
 | `tabline` | 버퍼 탭라인 | 자동 |
 | `indent` | 들여쓰기 가이드 | 자동 |
 | `illuminate` | 심볼 하이라이트 | 자동 |
-| `colorscheme` | 배경 자동 감지 및 하이라이트 통합 | 자동 |
+| `colorscheme` | 내장 전용 테마 5종(`github-dark`, `gruvbox`, `tokyonight`, `catppuccin`, `nord`) 및 하이라이트 통합 | `:WplusTheme` |
 
 ### 🛠 코드 도구
 
