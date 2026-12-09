@@ -742,6 +742,12 @@ actions. The popup shows a short Korean description of the selected action
 below the list. Disabled modules are omitted. Unavailable actions show the
 reason.
 
+With an empty query, the palette first recommends actions for diagnostics on
+the current line and Git changes in the current file. It then shows up to
+three actions run from the palette in this Vim session. Use "최근 파일 열기"
+for recent files, "파일 내 심볼" for the outline, and "프로젝트 변경사항"
+for the repository diff.
+
 The Keys, Commands, and Modules views read the running configuration,
 including opt-in mappings and user overrides, when you open each view.
 

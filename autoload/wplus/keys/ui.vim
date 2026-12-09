@@ -23,6 +23,15 @@ let s:state = {
     \ 'source_buf': -1,
     \ }
 
+function! s:size_options() abort
+    let s:state.width = min([max([&columns - 8, 1]), 120])
+    let s:state.height = min([max([&lines - 6, 5]), 24])
+    return {
+        \ 'minwidth': s:state.width, 'maxwidth': s:state.width,
+        \ 'minheight': s:state.height, 'maxheight': s:state.height,
+        \ }
+endfunction
+
 function! wplus#keys#ui#open(view, query) abort
     let l:view = empty(a:view) ? 'keys' : a:view
     let l:query = a:query
@@ -37,20 +46,16 @@ function! wplus#keys#ui#open(view, query) abort
     let s:state.source_buf = bufnr('%')
     let s:state.query = l:query
     call s:set_view(l:view)
-    let s:state.width = min([max([&columns - 8, 1]), 120])
-    let s:state.height = min([max([&lines - 6, 5]), 24])
-    let s:state.winid = popup_create([], {
+    let s:state.winid = popup_create([], extend(s:size_options(), {
         \ 'title': ' wplus ',
         \ 'pos': 'center',
-        \ 'minwidth': s:state.width, 'maxwidth': s:state.width,
-        \ 'minheight': s:state.height, 'maxheight': s:state.height,
         \ 'border': [1, 1, 1, 1],
         \ 'padding': [0, 1, 0, 1],
         \ 'filter': 'wplus#keys#ui#filter',
         \ 'mapping': 0,
         \ 'cursorline': 1,
         \ 'wrap': 0,
-        \ })
+        \ }))
     call s:refresh()
 endfunction
 
@@ -67,6 +72,21 @@ function! wplus#keys#ui#close() abort
     let s:state.winid = -1
 endfunction
 
+function! s:resize() abort
+    if s:state.winid == -1 | return | endif
+    if empty(popup_getpos(s:state.winid))
+        let s:state.winid = -1
+        return
+    endif
+    call popup_setoptions(s:state.winid, s:size_options())
+    call s:refresh()
+endfunction
+
+augroup wplus_keys_popup
+    autocmd!
+    autocmd VimResized * call <SID>resize()
+augroup END
+
 function! s:fit(text, width) abort
     if strdisplaywidth(a:text) <= a:width | return a:text | endif
     let l:text = a:text
@@ -79,6 +99,9 @@ endfunction
 function! s:action_line(entry, selected, width) abort
     let l:prefix = a:selected ? '> ' : '  '
     let l:detail = empty(a:entry.reason) ? join(a:entry.keys, ' ') : a:entry.reason
+    if empty(a:entry.reason) && empty(trim(s:state.query)) && !empty(a:entry.badge)
+        let l:detail = trim(a:entry.badge . ' ' . l:detail)
+    endif
     if empty(l:detail)
         return l:prefix . s:fit(a:entry.label, a:width - 2)
     endif
@@ -100,7 +123,7 @@ function! s:refresh() abort
     let s:state.selected = max([0, min([s:state.selected, l:total - 1])])
     let l:offset = l:total <= l:max ? 0
         \ : max([0, min([s:state.selected - l:max / 2, l:total - l:max])])
-    let l:width = min([s:state.width, max([&columns - 4, 1])])
+    let l:width = s:state.width
     let l:window = []
     for l:entry in s:state.filtered[l:offset : l:offset + l:max - 1]
         call add(l:window, l:actions
@@ -113,6 +136,9 @@ function! s:refresh() abort
         \ s:view_titles[s:state.view], l:shown, l:total,
         \ empty(s:state.query) ? '-' : s:state.query)
     let l:hint = l:actions ? ' ↑↓ move  Enter run  Esc  Tab' : ' Tab view  Enter open  ↑↓ move  q close'
+    if strdisplaywidth(l:hint) > l:width
+        let l:hint = l:actions ? ' ↑↓ Enter Esc Tab' : ' ↑↓ Enter q Tab'
+    endif
     if l:has_description
         call add(l:window, ' ' . s:fit(s:state.filtered[s:state.selected].description, l:width - 1))
     endif
@@ -148,7 +174,14 @@ endfunction
 
 function! s:run_selected() abort
     let l:entry = s:selected_entry()
-    if empty(l:entry) || !empty(l:entry.reason) | return | endif
+    if empty(l:entry) | return | endif
+    if win_getid() == s:state.source_win && bufnr('%') == s:state.source_buf
+        let l:entry.reason = wplus#keys#actions#unavailable(l:entry.name)
+        if !empty(l:entry.reason)
+            call s:refresh()
+            return
+        endif
+    endif
     let l:call = printf(':call wplus#keys#actions#run(%s, %d, %d)',
         \ string(l:entry.name), s:state.source_win, s:state.source_buf)
     call wplus#keys#ui#close()

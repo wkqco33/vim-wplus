@@ -115,6 +115,25 @@ function! Test_actions_tab_preserves_reference_and_query_is_data() abort
     endtry
 endfunction
 
+function! Test_actions_shows_priority_badges_only_when_browsing() abort
+    if !has('popupwin') | return | endif
+    new
+    let l:buf = bufnr('%')
+    try
+        let b:wplus_lsp_diags = {1: [{'sev': 1}]}
+        WplusActions
+        let l:popup = popup_list()[0]
+        call assert_match('\m> 진단 목록.\{-}추천', s:popup_text(l:popup))
+        WplusActions 진단 목록
+        let l:popup = popup_list()[0]
+        call assert_match('> 진단 목록', s:popup_text(l:popup))
+        call assert_notmatch('추천', s:popup_text(l:popup))
+    finally
+        call wplus#keys#close()
+        execute 'bwipeout!' l:buf
+    endtry
+endfunction
+
 function! Test_actions_statusline_shows_only_a_valid_entry_point() abort
     let l:leader = g:mapleader
     let l:enabled = g:wplus_keys_enabled
@@ -157,5 +176,76 @@ function! Test_actions_executes_only_the_selected_command_in_the_source_window()
         call wplus#keys#close()
         unlet! g:wplus_test_action_dispatch
         call wplus#run#setup()
+    endtry
+endfunction
+
+function! Test_actions_popup_rechecks_lsp_readiness_on_enter() abort
+    if !has('popupwin') || !executable('cat') | return | endif
+    let l:servers = g:wplus_lsp_servers
+    new
+    let l:buf = bufnr('%')
+    command! WlspCodeAction let g:wplus_test_live_action_dispatch = bufnr('%')
+    try
+        let g:wplus_lsp_servers = {'wpluspalettelive': ['cat']}
+        execute 'noautocmd file' fnameescape(tempname())
+        setfiletype wpluspalettelive
+        WplusActions WlspCodeAction
+        let l:popup = popup_list()[0]
+        call assert_match('LSP server is starting', s:popup_text(l:popup))
+
+        call wplus#lsp#_test_set_caps('wpluspalettelive', {'codeActionProvider': v:false})
+        call wplus#keys#ui#filter(l:popup, "\<CR>")
+        call assert_equal([l:popup], popup_list())
+        call assert_match('LSP action unsupported', s:popup_text(l:popup))
+        call assert_false(exists('g:wplus_test_live_action_dispatch'))
+
+        call wplus#lsp#_test_set_caps('wpluspalettelive', {'codeActionProvider': v:true})
+        call wplus#keys#ui#filter(l:popup, "\<CR>")
+        call feedkeys('', 'x')
+        call assert_equal(l:buf, get(g:, 'wplus_test_live_action_dispatch', -1))
+        call assert_equal([], popup_list())
+    finally
+        call wplus#keys#close()
+        call wplus#lsp#stop_all()
+        let g:wplus_lsp_servers = l:servers
+        command! WlspCodeAction call wplus#lsp#code_action()
+        unlet! g:wplus_test_live_action_dispatch
+        execute 'bwipeout!' l:buf
+    endtry
+endfunction
+
+function! Test_actions_popup_resize_keeps_selection_description_and_hint_visible() abort
+    if !has('popupwin') | return | endif
+    let l:columns = &columns
+    let l:lines = &lines
+    try
+        set columns=100 lines=40
+        WplusActions
+        let l:popup = popup_list()[0]
+        for l:index in range(8)
+            call wplus#keys#ui#filter(l:popup, "\<Down>")
+        endfor
+        let l:before = getbufline(winbufnr(l:popup), 1, '$')
+        let l:description = l:before[-2]
+
+        set columns=40 lines=12
+        doautocmd VimResized
+        redraw!
+        let l:after = getbufline(winbufnr(l:popup), 1, '$')
+        let l:pos = popup_getpos(l:popup)
+        call assert_equal([l:popup], popup_list())
+        call assert_true(len(l:after) < len(l:before), 'The result list should shrink')
+        call assert_true(len(l:after) <= l:pos.core_height, 'All content should fit the popup')
+        call assert_equal(l:before[0], l:after[0])
+        call assert_equal(strcharpart(l:description, 0, 10), strcharpart(l:after[-2], 0, 10))
+        call assert_match('Enter run', l:after[-1])
+
+        call wplus#keys#ui#filter(l:popup, "\<Esc>")
+        doautocmd VimResized
+        call assert_equal([], popup_list())
+    finally
+        call wplus#keys#close()
+        let &columns = l:columns
+        let &lines = l:lines
     endtry
 endfunction
