@@ -107,3 +107,34 @@ function! Test_session_save_writes_clean_file() abort
 
     bwipeout!
 endfunction
+
+function! Test_session_setup_excludes_options_from_sessionoptions() abort
+    call wplus#session#setup()
+    call assert_equal(-1, index(split(&sessionoptions, ','), 'options'),
+        \ 'sessionoptions must exclude options so mksession does not clobber global keymaps')
+endfunction
+
+function! Test_session_sanitize_preserves_ctrl_v_cr_in_mappings() abort
+    let l:file = tempname() . '.vim'
+    " mksession encodes <CR> in mappings as literal <C-v><CR> at EOL.
+    " Text-mode readfile() strips trailing <CR>, leaving a bare <C-v> that
+    " escapes the following newline and merges all subsequent mappings into one.
+    let l:raw = [
+        \ 'let SessionLoad = 1',
+        \ 'set runtimepath=/tmp/stale',
+        \ "nnoremap <silent> <Space>? :WplusActions\<C-v>\<CR>",
+        \ "nnoremap <silent> <Space>zo :WfoldCloseOthers\<C-v>\<CR>",
+        \ '',
+        \ ]
+    call writefile(l:raw, l:file, 'b')
+    try
+        let l:stripped = wplus#session#_test_sanitize_file(l:file)
+        call assert_equal(1, l:stripped)
+        let l:after = readfile(l:file, 'b')
+        call assert_equal(4, len(l:after))
+        call assert_equal("nnoremap <silent> <Space>? :WplusActions\<C-v>\<CR>", l:after[1])
+        call assert_equal("nnoremap <silent> <Space>zo :WfoldCloseOthers\<C-v>\<CR>", l:after[2])
+    finally
+        call delete(l:file)
+    endtry
+endfunction

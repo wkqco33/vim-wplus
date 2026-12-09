@@ -20,7 +20,11 @@ function! wplus#tabline#render() abort
             let hl = modified ? 'WplusTabModNorm' : 'WplusTabNormal'
         endif
         let out .= '%#' . hl . '#'
-        let out .= ' %' . bufnum . '@wplus#tabline#click@ '
+        if has('nvim')
+            let out .= ' %' . bufnum . '@wplus#tabline#click@ '
+        else
+            let out .= ' '
+        endif
         let out .= name
         if modified | let out .= ' ●' | endif
         let out .= ' '

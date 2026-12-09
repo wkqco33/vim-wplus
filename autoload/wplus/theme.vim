@@ -67,6 +67,7 @@ function! wplus#theme#load_colorscheme(name) abort
     call s:hl('NonText',       l:p.fg_subtle, [],            '')
     call s:hl('SpecialKey',    l:p.fg_subtle, [],            '')
     call s:hl('Whitespace',    l:p.fg_subtle, [],            '')
+    call s:hl('Conceal',       l:p.fg_subtle, [],            '')
     call s:hl('CursorLine',    [],            l:p.bg_alt,    '')
     call s:hl('CursorColumn',  [],            l:p.bg_alt,    '')
     call s:hl('ColorColumn',   [],            l:p.bg_alt,    '')

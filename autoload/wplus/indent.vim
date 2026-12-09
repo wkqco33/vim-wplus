@@ -19,21 +19,24 @@ function! wplus#indent#enable() abort
     " Build a pattern that matches a guide-column space.
     " e.g. shiftwidth=4: match a space at columns 1,5,9,... (1-indexed)
     " We use \%1v, \%5v, … up to 80 columns.
+    silent! syntax clear WplusIndentLead
     silent! syntax clear WplusIndentGuide
-    let cols = []
-    let col = sw  " first guide is at column sw+1 (0-indexed: sw)
-    while col <= 80
-        call add(cols, printf('\%%%dv ', col + 1))
-        let col += sw
+    let l:cols = []
+    let l:col = sw  " first guide is at column sw+1 (0-indexed: sw)
+    while l:col <= 80
+        call add(l:cols, printf('\%%%dv ', l:col + 1))
+        let l:col += sw
     endwhile
-    let pattern = '\(' . join(cols, '\|') . '\)'
-    execute 'syntax match WplusIndentGuide /' . pattern . '/ containedin=ALL conceal cchar=' . g:wplus_indent_char
+    let l:pattern = '\m\(' . join(l:cols, '\|') . '\)'
+    syntax match WplusIndentLead /\m^\s\+/ contains=WplusIndentGuide containedin=ALL
+    execute 'syntax match WplusIndentGuide /' . l:pattern . '/ contained conceal cchar=' . g:wplus_indent_char
     highlight default WplusIndentGuide ctermfg=238 guifg=#504945
     setlocal conceallevel=2
     setlocal concealcursor=niv
 endfunction
 
 function! wplus#indent#disable() abort
+    silent! syntax clear WplusIndentLead
     silent! syntax clear WplusIndentGuide
 endfunction
 

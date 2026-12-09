@@ -24,8 +24,11 @@ function! wplus#session#setup() abort
     elseif exists('*setfperm')
         call setfperm(s:session_dir, 'rwx------')
     endif
-    " Terminal buffers can cause hang on restore on Windows
+    " Terminal buffers can cause hang on restore on Windows.
+    " Exclude 'options' so mksession does not dump global keymaps/runtimepath
+    " into session files and clobber plugin mappings on restore.
     set sessionoptions-=terminal
+    set sessionoptions-=options
 
     if g:wplus_session_autoload
         augroup WplusSessionLoad
@@ -103,13 +106,15 @@ endfunction
 
 " Remove the load-path options from a session file in place. Returns the number
 " of stripped lines; keeps the file mode because sessions can hold registers.
+" Uses binary mode ('b') so literal <C-v><CR> bytes written by mksession at EOL
+" are preserved instead of having <CR> stripped and leaving a bare <C-v>.
 function! s:sanitize_file(path) abort
-    let l:lines = readfile(a:path)
+    let l:lines = readfile(a:path, 'b')
     let l:kept = s:strip_load_paths(l:lines)
     let l:stripped = len(l:lines) - len(l:kept)
     if l:stripped > 0
         let l:perm = getfperm(a:path)
-        call writefile(l:kept, a:path)
+        call writefile(l:kept, a:path, 'b')
         if !empty(l:perm) | call setfperm(a:path, l:perm) | endif
     endif
     return l:stripped
@@ -122,13 +127,13 @@ function! s:restore_file(path) abort
     if !filereadable(a:path)
         return ''
     endif
-    let l:lines = readfile(a:path)
+    let l:lines = readfile(a:path, 'b')
     let l:kept = s:strip_load_paths(l:lines)
     let l:file = a:path
     let l:temp = ''
     if len(l:kept) != len(l:lines)
         let l:temp = tempname()
-        call writefile(l:kept, l:temp)
+        call writefile(l:kept, l:temp, 'b')
         let l:file = l:temp
     endif
     try

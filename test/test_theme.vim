@@ -91,9 +91,11 @@ function! Test_theme_use_applies_colorscheme_and_wplus_groups() abort
         call wplus#theme#use(l:name)
         call assert_equal('wplus-' . l:name, get(g:, 'colors_name', ''), 'colors_name mismatch for ' . l:name)
         call assert_equal(l:bg, tolower(synIDattr(synIDtrans(hlID('Normal')), 'bg#')), 'Normal bg mismatch for ' . l:name)
-        for l:syn in ['Comment', 'Keyword', 'String', 'Function', 'Type', 'Pmenu', 'Visual', 'Search']
+        for l:syn in ['Comment', 'Keyword', 'String', 'Function', 'Type', 'Pmenu', 'Visual', 'Search', 'Conceal']
             call assert_true(hlexists(l:syn), l:name . ' missing syntax group: ' . l:syn)
         endfor
+        call assert_equal('', synIDattr(synIDtrans(hlID('Conceal')), 'bg#'),
+            \ l:name . ' Conceal must have transparent background')
         for l:g in s:groups
             call assert_true(hlexists(l:g), l:name . ' missing wplus group: ' . l:g)
         endfor
