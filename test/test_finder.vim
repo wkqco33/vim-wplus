@@ -1,9 +1,37 @@
 " test/test_finder.vim — Unit tests for wplus fuzzy finder
 
+let s:repo = fnamemodify(resolve(expand('<sfile>:p')), ':h:h')
+
+function! Test_finder_file_job_opens_with_collected_output() abort
+    if !has('popupwin') || !has('job') | return | endif
+    let l:cwd = getcwd()
+    try
+        execute 'lcd' fnameescape(s:repo)
+        WfindFiles
+        let l:start = reltime()
+        while empty(popup_list()) && reltimefloat(reltime(l:start)) < 2.0
+            sleep 10m
+        endwhile
+        let l:popups = popup_list()
+        call assert_equal(1, len(l:popups), 'WfindFiles should open the file list')
+        if empty(l:popups) | return | endif
+        let l:popup = l:popups[0]
+        for l:key in split('README.md', '\zs')
+            call wplus#finder#filter(l:popup, l:key)
+        endfor
+        call assert_true(index(getbufline(winbufnr(l:popup), 3, '$'), 'README.md') >= 0)
+    finally
+        for l:popup in popup_list()
+            call wplus#finder#filter(l:popup, "\<Esc>")
+        endfor
+        execute 'lcd' fnameescape(l:cwd)
+    endtry
+endfunction
+
 function! Test_finder_fuzzy_filtering() abort
     call wplus#finder#open(['apple', 'banana', 'apricot', 'cherry'], 'edit', 'TestFinder')
     
-    let l:winid = popup_findinfo() " check popup window exists
+    let l:winid = popup_list()[0]
     
     " Test filter handling C-j and C-k
     call wplus#finder#filter(0, 'a')
@@ -14,5 +42,5 @@ function! Test_finder_fuzzy_filtering() abort
     call wplus#finder#filter(0, "\<C-j>")
     
     " Close popup with Esc
-    call wplus#finder#filter(0, "\<Esc>")
+    call wplus#finder#filter(l:winid, "\<Esc>")
 endfunction

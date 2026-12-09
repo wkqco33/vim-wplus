@@ -78,14 +78,8 @@ function! s:coc_ready() abort
 endfunction
 
 function! s:try_lsp() abort
-    let l:ft = &filetype
-    if get(g:, 'wplus_lsp_enabled', 1) && !empty(l:ft)
-        " Try built-in wplus LSP formatter if available
-        try
-            call wplus#lsp#format(bufnr('%'))
-            return 1
-        catch
-        endtry
+    if get(g:, 'wplus_lsp_enabled', 1) && !empty(&filetype) && wplus#lsp#format(bufnr('%'))
+        return 1
     endif
     if s:coc_ready()
         call CocAction('format')

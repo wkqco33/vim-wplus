@@ -6,12 +6,12 @@ function! Test_format_fallback_to_indent() abort
     setlocal buftype= noswapfile
     setlocal modifiable
     setlocal filetype=unknownft
-    setlocal autoindent
-    
-    call setline(1, ['if true', '  x = 1', 'end'])
-    call wplus#format#run()
-    
-    " modifiable buffer with unknown ft should successfully run vim indent without crashing
-    call assert_equal(3, line('$'))
-    bwipeout!
+    setlocal expandtab shiftwidth=2 indentexpr=2
+    try
+        call setline(1, ['if true', 'x = 1', 'end'])
+        Wformat
+        call assert_equal('  x = 1', getline(2), 'Use Vim indent when LSP does not handle formatting')
+    finally
+        bwipeout!
+    endtry
 endfunction

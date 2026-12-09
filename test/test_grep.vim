@@ -42,3 +42,33 @@ function! Test_grep_respects_backend_and_ignore_vcs_options() abort
     let g:wplus_grep_backend = ''
     let g:wplus_grep_ignore_vcs = 1
 endfunction
+
+function! Test_grep_searches_project_files_with_ripgrep() abort
+    if !executable('rg') || !has('job') | return | endif
+    let l:dir = tempname()
+    let l:cwd = getcwd()
+    let l:backend = get(g:, 'wplus_grep_backend', '')
+    call mkdir(l:dir)
+    call writefile(['first line', 'palette needle'], l:dir . '/fixture.txt')
+    try
+        execute 'lcd' fnameescape(l:dir)
+        let g:wplus_grep_backend = 'rg'
+        Wgrep palette needle
+        let l:start = reltime()
+        while empty(getqflist()) && reltimefloat(reltime(l:start)) < 2.0
+            sleep 10m
+        endwhile
+        let l:matches = getqflist()
+        call assert_equal(1, len(l:matches))
+        if empty(l:matches) | return | endif
+        call assert_equal(2, l:matches[0].lnum)
+        call assert_equal(1, l:matches[0].valid)
+    finally
+        cclose
+        call setqflist([], 'r')
+        let g:wplus_grep_backend = l:backend
+        execute 'lcd' fnameescape(l:cwd)
+        call delete(l:dir . '/fixture.txt')
+        call delete(l:dir, 'd')
+    endtry
+endfunction

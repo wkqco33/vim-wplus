@@ -154,7 +154,8 @@ function! wplus#grep#search_async(args) abort
         if !get(g:, 'wplus_grep_ignore_vcs', 1)
             call add(l:cmd, '--no-ignore-vcs')
         endif
-        call extend(l:cmd, ['--', a:args])
+        " An explicit path keeps ripgrep from waiting on the job's stdin pipe.
+        call extend(l:cmd, ['--', a:args, '.'])
     elseif l:b.name ==# 'git'
         let l:cmd = ['git', 'grep', '-n', '--column', a:args]
     elseif l:b.name ==# 'grep'

@@ -8,8 +8,8 @@ let g:wplus_finder_height_ratio = get(g:, 'wplus_finder_height_ratio', 0.4)
 let g:wplus_finder_fuzzy_limit  = get(g:, 'wplus_finder_fuzzy_limit', 10000)
 
 let s:prompt = '> '
+let s:file_request = {}
 let s:file_job = v:null
-let s:file_job_items = []
 
 let s:state = {
     \ 'winid': -1,
@@ -145,30 +145,45 @@ endfunction
 
 " ── Sources ────────────────────────────────────────────────────────────────
 
-function! s:on_file_job_output(channel, lines) abort
+function! s:on_file_job_output(request, channel, lines) abort
     if type(a:lines) == v:t_list
-        call extend(s:file_job_items, a:lines)
+        call extend(a:request.items, a:lines)
     else
-        call add(s:file_job_items, a:lines)
+        call add(a:request.items, a:lines)
     endif
 endfunction
 
-function! s:on_file_job_close(job, status) abort
-    let l:items = filter(copy(s:file_job_items), '!empty(v:val)')
-    let s:file_job = v:null
-    let s:file_job_items = []
-    if a:status != 0
-        call wplus#util#warn_msg('finder', 'file search failed (exit ' . a:status . ')')
+function! s:finish_file_request(request) abort
+    " Exit may arrive before the channel has delivered all output.
+    if a:request isnot s:file_request || !a:request.closed || a:request.status is v:null
         return
     endif
-    call wplus#finder#open(l:items, 'edit', 'Find Files')
+    let s:file_request = {}
+    let s:file_job = v:null
+    if a:request.status != 0
+        call wplus#util#warn_msg('finder', 'file search failed (exit ' . a:request.status . ')')
+        return
+    endif
+    call wplus#finder#open(filter(a:request.items, '!empty(v:val)'), 'edit', 'Find Files')
+endfunction
+
+function! s:on_file_job_close(request, channel) abort
+    let a:request.closed = 1
+    call s:finish_file_request(a:request)
+endfunction
+
+function! s:on_file_job_exit(request, job, status) abort
+    let a:request.status = a:status
+    call s:finish_file_request(a:request)
 endfunction
 
 function! wplus#finder#files() abort
-    if type(s:file_job) == v:t_job && job_status(s:file_job) ==# 'run'
-        call job_stop(s:file_job)
+    let l:previous = s:file_job
+    let s:file_request = {}
+    let s:file_job = v:null
+    if type(l:previous) == v:t_job && job_status(l:previous) ==# 'run'
+        call job_stop(l:previous)
     endif
-    let s:file_job_items = []
     if executable('rg')
         let l:cmd = ['rg', '--files']
     elseif executable('git')
@@ -179,12 +194,16 @@ function! wplus#finder#files() abort
         call wplus#finder#open(l:items, 'edit', 'Find Files')
         return
     endif
+    let l:request = {'items': [], 'closed': 0, 'status': v:null}
+    let s:file_request = l:request
     let s:file_job = job_start(l:cmd, {
         \ 'out_mode': 'nl',
-        \ 'out_cb': function('s:on_file_job_output'),
-        \ 'close_cb': function('s:on_file_job_close'),
+        \ 'out_cb': function('s:on_file_job_output', [l:request]),
+        \ 'close_cb': function('s:on_file_job_close', [l:request]),
+        \ 'exit_cb': function('s:on_file_job_exit', [l:request]),
         \ })
-    if type(s:file_job) != v:t_job
+    if job_status(s:file_job) ==# 'fail'
+        let s:file_request = {}
         let s:file_job = v:null
         call wplus#util#error_msg('finder', 'failed to start file search')
     endif
