@@ -68,6 +68,32 @@ function! Test_actions_popup_accepts_q_and_cancels_in_place() abort
     endtry
 endfunction
 
+function! Test_actions_popup_describes_the_current_selection_in_korean() abort
+    if !has('popupwin') | return | endif
+    let l:columns = &columns
+    let l:lines = &lines
+    try
+        set columns=40 lines=15
+        WplusActions
+        let l:popup = popup_list()[0]
+        call assert_match('프로젝트에서 파일명 검색', s:popup_text(l:popup))
+        call wplus#keys#ui#filter(l:popup, "\<Down>")
+        call assert_match('열어 둔 버퍼를 찾아 전환', s:popup_text(l:popup))
+        call assert_notmatch('프로젝트에서 파일명 검색', s:popup_text(l:popup))
+
+        WplusActions 프로젝트 검색
+        let l:popup = popup_list()[0]
+        call assert_match('정규식 입력 후 파일 내용 검색', s:popup_text(l:popup))
+        call assert_match('Enter run', s:popup_text(l:popup))
+        call wplus#keys#ui#filter(l:popup, "\<Tab>")
+        call assert_notmatch('정규식 입력 후 파일 내용 검색', s:popup_text(l:popup))
+    finally
+        call wplus#keys#close()
+        let &columns = l:columns
+        let &lines = l:lines
+    endtry
+endfunction
+
 function! Test_actions_tab_preserves_reference_and_query_is_data() abort
     if !has('popupwin') | return | endif
     unlet! g:wplus_test_action_query

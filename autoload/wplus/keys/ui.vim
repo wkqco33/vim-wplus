@@ -67,10 +67,6 @@ function! wplus#keys#ui#close() abort
     let s:state.winid = -1
 endfunction
 
-function! s:visible_height() abort
-    return max([s:state.height - 2, 1])
-endfunction
-
 function! s:fit(text, width) abort
     if strdisplaywidth(a:text) <= a:width | return a:text | endif
     let l:text = a:text
@@ -99,7 +95,8 @@ function! s:refresh() abort
         \ ? wplus#keys#actions#filter(s:state.entries, s:state.query)
         \ : wplus#keys#filter(s:state.entries, s:state.query)
     let l:total = len(s:state.filtered)
-    let l:max = s:visible_height()
+    let l:has_description = l:actions && l:total > 0
+    let l:max = max([s:state.height - 2 - l:has_description, 1])
     let s:state.selected = max([0, min([s:state.selected, l:total - 1])])
     let l:offset = l:total <= l:max ? 0
         \ : max([0, min([s:state.selected - l:max / 2, l:total - l:max])])
@@ -116,6 +113,9 @@ function! s:refresh() abort
         \ s:view_titles[s:state.view], l:shown, l:total,
         \ empty(s:state.query) ? '-' : s:state.query)
     let l:hint = l:actions ? ' ↑↓ move  Enter run  Esc  Tab' : ' Tab view  Enter open  ↑↓ move  q close'
+    if l:has_description
+        call add(l:window, ' ' . s:fit(s:state.filtered[s:state.selected].description, l:width - 1))
+    endif
     call popup_settext(s:state.winid, [l:header] + l:window + [l:hint])
     call win_execute(s:state.winid, 'call cursor(' . (2 + s:state.selected - l:offset) . ', 1)')
 endfunction

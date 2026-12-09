@@ -738,7 +738,9 @@ Commands: >
 Use <leader>? to find and run an action in Normal mode. Search by label, alias,
 or Ex command name. For example, "이름 변경", "rename symbol", and "WlspRename"
 find the same action. Available direct Normal-mode shortcuts appear alongside
-actions. Disabled modules are omitted. Unavailable actions show the reason.
+actions. The popup shows a short Korean description of the selected action
+below the list. Disabled modules are omitted. Unavailable actions show the
+reason.
 
 The Keys, Commands, and Modules views read the running configuration,
 including opt-in mappings and user overrides, when you open each view.
