@@ -733,6 +733,25 @@ Commands: >
 <
 
 ==============================================================================
+43b. SELF-UPDATE                                              *wplus-update*
+
+Check for updates or fast-forward update the installed vim-wplus git
+repository asynchronously from inside Vim. Refuses to overwrite dirty working
+trees or diverged local branches, regenerates helptags, and prints a rollback
+command on completion.
+
+Commands: >
+    :WplusUpdateCheck   Check if remote has newer commits
+    :WplusUpdate        Fast-forward update vim-wplus and rebuild helptags
+<
+
+Options: >
+    let g:wplus_update_enabled        = 1
+    let g:wplus_update_auto_check     = 0      " opt-in startup check
+    let g:wplus_update_check_interval = 86400  " seconds between auto checks
+<
+
+==============================================================================
 44. ACTIONS & KEYMAP REFERENCE                               *wplus-keymaps*
 
 Use <leader>? to find and run an action in Normal mode. Search by label, alias,
@@ -907,6 +926,7 @@ COMMANDS ~
   run          :Wrun  :Wbuild  :Wtest
   scratch      :WscratchToggle  :WscratchVertical
   session      :WsessionSave  :WsessionLoad  :WsessionDelete
+  update       :WplusUpdate  :WplusUpdateCheck
   terminal     :WterminalToggle  :WplusTerminalToggle
   todo         :WtodoFind  :WtodoQuickfix
 

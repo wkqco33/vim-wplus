@@ -64,6 +64,7 @@ let s:known_options = [
     \ 'wplus_colorscheme_auto', 'wplus_colorscheme_auto_detect',
     \ 'wplus_pairs_map', 'wplus_project_trust_file',
     \ 'wplus_session_auto_restore', 'wplus_session_auto_save',
+    \ 'wplus_update_enabled', 'wplus_update_auto_check', 'wplus_update_check_interval',
     \ ]
 
 function! wplus#health#native_keys() abort

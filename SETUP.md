@@ -20,21 +20,24 @@ vim-wplus는 모듈형 구성로 구성된 의존성 없는 Vim 올인원 플러
 " Vim에서 1이 출력되어야 합니다
 ```
 
-### 방법 1 — curl 원라이너 (가장 간편, 매니저 불필요)
+### 방법 1 — curl 원라이너 (가장 간편, 플러그인 매니저 불필요)
 
-`install.sh` 스크립트를 다운로드하여 바로 실행합니다. Vim/NeoVim 을 자동 감지해
-내장 `pack/` 디렉토리에 설치하므로 플러그인 매니저가 전혀 필요 없습니다.
+`install.sh` 스크립트가 Vim을 우선 감지해 내장 `pack/user/start/` 디렉토리에 설치하므로
+`vim-plug` 같은 플러그인 매니저나 별도 `runtimepath` 설정이 전혀 필요 없습니다.
+`.vimrc.example`도 플러그인 매니저 없이 단독으로 동작합니다.
 
 ```bash
-# Vim/NeoVim 자동 감지 후 설치
+# 새 PC에서 한 번에 설치 + 기본 .vimrc 적용 (기존 .vimrc는 자동 백업)
+curl -fsSL https://raw.githubusercontent.com/wkqco33/vim-wplus/master/install.sh | bash -s -- --with-rc
+
+# 기존 .vimrc를 유지하고 플러그인만 설치
 curl -fsSL https://raw.githubusercontent.com/wkqco33/vim-wplus/master/install.sh | bash
 
-# 옵션 예시:
+# 기타 옵션:
 #   --vim       Vim 강제
 #   --nvim      NeoVim 강제
 #   --update    이미 설치된 것을 최신으로 업데이트(git pull)
 #   --with-rc   .vimrc.example 을 사용자 설정에 복사(기존 파일은 자동 백업)
-curl -fsSL https://raw.githubusercontent.com/wkqco33/vim-wplus/master/install.sh | bash -s -- --with-rc
 ```
 
 > ⚠ **보안**: `curl | bash` 는 원격 스크립트를 즉시 실행합니다. 실행 전에

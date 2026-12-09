@@ -160,6 +160,11 @@ let g:wplus_marks_sign_prefix = ''         " Sign 텍스트 앞 접두어
 
 " ── todo ─────────────────────────────────────────────────────────────────
 let g:wplus_todo_keywords = ['TODO', 'FIXME', 'HACK', 'BUG', 'XXX']
+
+" ── update ───────────────────────────────────────────────────────────────
+let g:wplus_update_enabled        = 1      " 자체 업데이트 모듈 활성화 (:WplusUpdate, :WplusUpdateCheck)
+let g:wplus_update_auto_check     = 0      " 1=Vim 시작 시 백그라운드로 업데이트 여부 확인 (opt-in)
+let g:wplus_update_check_interval = 86400  " 자동 업데이트 확인 최소 간격(초, 기본 24시간)
 ```
 
 ---

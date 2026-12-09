@@ -1,0 +1,118 @@
+#!/usr/bin/env bash
+# Integration test for standalone installation (install.sh + .vimrc.example)
+# without vim-plug or any external plugin manager.
+set -euo pipefail
+
+repo="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+tmp="$(mktemp -d)"
+trap 'rm -rf "$tmp"' EXIT
+
+VIM="${VIM_BIN:-vim}"
+if ! command -v "$VIM" >/dev/null 2>&1; then
+    echo "test_install.sh: '$VIM' not found on PATH" >&2
+    exit 2
+fi
+
+# Build a temporary git snapshot of the current working tree so uncommitted
+# changes in install.sh and .vimrc.example are tested without touching git HEAD.
+src_repo="$tmp/src_repo"
+mkdir -p "$src_repo"
+cp -R "$repo/plugin" "$repo/autoload" "$repo/doc" "$repo/.vimrc.example" "$repo/install.sh" "$src_repo/"
+git -C "$src_repo" init -q
+git -C "$src_repo" config user.email "test@example.com"
+git -C "$src_repo" config user.name "Test"
+git -C "$src_repo" add -A
+git -C "$src_repo" commit -q -m "snapshot"
+
+# ── 1. detect_editor prefers vim over nvim when both exist ────────────────
+fake_bin="$tmp/fake_bin"
+mkdir -p "$fake_bin"
+ln -s "$(command -v "$VIM")" "$fake_bin/vim"
+cat > "$fake_bin/nvim" <<'EOF'
+#!/usr/bin/env bash
+exit 0
+EOF
+chmod +x "$fake_bin/nvim"
+
+home1="$tmp/home1"
+mkdir -p "$home1"
+out1="$(
+    HOME="$home1" \
+    PATH="$fake_bin:$PATH" \
+    WPLUS_REPO_URL="$src_repo" \
+    bash "$repo/install.sh" --with-rc 2>&1
+)" || {
+    echo "FAIL: install.sh exited non-zero" >&2
+    echo "$out1" >&2
+    exit 1
+}
+
+if [[ ! -f "$home1/.vim/pack/user/start/vim-wplus/plugin/wplus.vim" ]]; then
+    echo "FAIL: install.sh did not prefer vim when both vim and nvim exist" >&2
+    echo "$out1" >&2
+    exit 1
+fi
+if [[ ! -f "$home1/.vim/pack/user/start/vim-wplus/doc/tags" ]]; then
+    echo "FAIL: helptags were not generated" >&2
+    exit 1
+fi
+if [[ ! -f "$home1/.vimrc" ]]; then
+    echo "FAIL: --with-rc did not create ~/.vimrc" >&2
+    exit 1
+fi
+if [[ "$out1" == *"set runtimepath+="* ]]; then
+    echo "FAIL: install.sh still prints unnecessary runtimepath instruction for pack/start" >&2
+    echo "$out1" >&2
+    exit 1
+fi
+echo "PASS: standalone install prefers vim and skips redundant runtimepath notice"
+
+# ── 2. clean Vim startup with copied .vimrc (no vim-plug) ─────────────────
+err_log="$tmp/vim_startup.err"
+loaded_flag="$tmp/loaded.txt"
+HOME="$home1" "$VIM" -u "$home1/.vimrc" -i NONE -n -es --cmd 'set verbose=1' \
+    -c "call writefile([string(get(g:, 'loaded_wplus', 0))], '$loaded_flag')" \
+    -c 'qa!' </dev/null >/dev/null 2>"$err_log" || true
+
+if grep -Eq '^(E[0-9]+:|Error detected)' "$err_log"; then
+    echo "FAIL: Vim reported errors on startup with standalone .vimrc:" >&2
+    grep -E '^(E[0-9]+:|Error detected)' "$err_log" >&2
+    exit 1
+fi
+if [[ ! -f "$loaded_flag" ]] || [[ "$(cat "$loaded_flag")" != "1" ]]; then
+    echo "FAIL: vim-wplus was not loaded via pack/user/start" >&2
+    exit 1
+fi
+echo "PASS: Vim loads vim-wplus cleanly with .vimrc.example and no vim-plug"
+
+# ── 2b. :WplusHealth finds no unknown options or shadowed keymaps ─────────
+health_out="$tmp/health.txt"
+HOME="$home1" "$VIM" -u "$home1/.vimrc" -i NONE -n -es \
+    -c "call writefile([string(len(wplus#health#unknown_options())), string(len(wplus#health#shadowed_maps()))], '$health_out')" \
+    -c 'qa!' </dev/null >/dev/null 2>&1
+
+if [[ "$(sed -n '1p' "$health_out")" != "0" ]]; then
+    echo "FAIL: .vimrc.example contains unknown wplus options" >&2
+    exit 1
+fi
+if [[ "$(sed -n '2p' "$health_out")" != "0" ]]; then
+    echo "FAIL: .vimrc.example introduces shadowed keymaps" >&2
+    exit 1
+fi
+echo "PASS: standalone .vimrc passes health checks (unknown options=0, shadowed maps=0)"
+
+# ── 3. existing .vimrc is backed up on --with-rc ──────────────────────────
+home2="$tmp/home2"
+mkdir -p "$home2"
+printf '" existing user vimrc\n' > "$home2/.vimrc"
+
+HOME="$home2" \
+WPLUS_REPO_URL="$repo" \
+bash "$repo/install.sh" --vim --with-rc >/dev/null 2>&1
+
+backup_count="$(find "$home2" -maxdepth 1 -name '.vimrc.wplus.bak.*' | wc -l | tr -d ' ')"
+if [[ "$backup_count" -lt 1 ]]; then
+    echo "FAIL: existing .vimrc was not backed up" >&2
+    exit 1
+fi
+echo "PASS: existing .vimrc is backed up before overwriting"

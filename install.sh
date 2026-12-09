@@ -35,7 +35,7 @@
 
 set -euo pipefail
 
-REPO_URL="https://github.com/wkqco33/vim-wplus.git"
+REPO_URL="${WPLUS_REPO_URL:-https://github.com/wkqco33/vim-wplus.git}"
 PLUGIN_NAME="vim-wplus"
 
 # ── 기본값 ────────────────────────────────────────────────────────────────
@@ -95,10 +95,10 @@ detect_editor() {
     if [[ -n "$TARGET" ]]; then
         return
     fi
-    if command -v nvim >/dev/null 2>&1; then
-        TARGET="nvim"
-    elif command -v vim >/dev/null 2>&1; then
+    if command -v vim >/dev/null 2>&1; then
         TARGET="vim"
+    elif command -v nvim >/dev/null 2>&1; then
+        TARGET="nvim"
     else
         die "Vim 과 NeoVim 을 모두 찾을 수 없습니다. --vim 또는 --nvim 으로 지정해 주세요."
     fi
@@ -162,6 +162,7 @@ copy_rc() {
     local src="$DEST/$RC_EXAMPLE"
     [[ -f "$src" ]] || die "예시 설정 파일을 찾을 수 없습니다: $src"
 
+    mkdir -p "$(dirname "$RC_FILE")"
     if [[ -f "$RC_FILE" ]]; then
         local backup="$RC_FILE.wplus.bak.$(date +%Y%m%d%H%M%S)"
         cp "$RC_FILE" "$backup"
@@ -169,7 +170,7 @@ copy_rc() {
     fi
     cp "$src" "$RC_FILE"
     info "예시 설정 복사 완료: $RC_FILE"
-    warn "기존 설정을 덮어썼습니다. 기존 .vimrc 의 설정이 사라질 수 있으니 확인하세요."
+    warn "기존 설정을 덮어썼습니다. 기존 설정이 필요하면 백업 파일을 확인하세요."
 }
 
 if [[ "$WITH_RC" == "1" ]]; then
@@ -183,15 +184,15 @@ info " 설치가 완료되었습니다!"
 info "  대상   : $TARGET"
 info "  경로   : $DEST"
 echo
-if [[ "$TARGET" == "vim" ]]; then
-    info "  다음 줄을 ~/.vimrc 에 추가하세요(이미 있으면 생략):"
-    info '    set runtimepath+=~/.vim/pack/user/start/vim-wplus'
-else
-    info "  다음 줄을 ~/.config/nvim/init.vim 에 추가하세요:"
-    info '    set runtimepath+=~/.local/share/nvim/site/pack/user/start/vim-wplus'
+info "  pack/user/start 경로에 설치되어 별도 플러그인 매니저나"
+info "  runtimepath 설정 없이 자동으로 로드됩니다."
+if [[ "$WITH_RC" != "1" ]]; then
+    echo
+    info "  기본 설정(.vimrc)까지 한 번에 적용하려면:"
+    info "    cp \"$DEST/$RC_EXAMPLE\" \"$RC_FILE\""
 fi
 echo
-info "  Vim 을 재시작한 뒤 확인:"
+info "  Vim 을 시작한 뒤 확인:"
 info "    :WplusHealth   (건강 검사 / 키맵 충돌 확인)"
 info "    :help wplus    (도움말)"
 info "────────────────────────────────────────────────────────"

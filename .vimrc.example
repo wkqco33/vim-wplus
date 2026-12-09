@@ -7,37 +7,17 @@ set nocompatible
 set encoding=utf-8
 let mapleader = " "
 
-" ── vim-plug 플러그인 관리 ──────────────────────────────────
-call plug#begin('~/.vim/plugged')
-
-" 메인 플러그인 (wplus)
-Plug 'wkqco33/vim-wplus'
-" 로컬 개발 시: Plug '/path/to/vim-wplus'
-
-" UI / 필수 도구 (선택)
-Plug 'morhetz/gruvbox'                  " 컬러 테마
-Plug 'tpope/vim-fugitive'               " Git 명령어 통합 (:Git)
-Plug 'preservim/tagbar'                 " 코드 구조 보기 (ctags 필요)
-
-" 마이그레이션 권장 플러그인 (선택)
-Plug 'tpope/vim-repeat'                 " '.'로 surround/commentary 등 복합 동작 반복 지원
-Plug 'mbbill/undotree'                  " 비주얼 실행 취소 히스토리 트리 탐색기 (:UndotreeToggle)
-
-" 언어별 Syntax (선택사항)
-Plug 'sheerun/vim-polyglot'
-
-" 참고: 아래 플러그인들은 wplus로 완전히 대체됨
-" - neoclide/coc.nvim         -> wplus LSP
-" - juneguun/fzf / fzf.vim    -> wplus finder/grep/history
-" - preservim/nerdtree        -> wplus explorer
-" - dense-analysis/ale        -> wplus LSP/format
-" - tpope/vim-commentary      -> wplus commentary
-" - airblade/vim-gitgutter     -> wplus gitgutter
-" - tpope/vim-surround        -> wplus surround
-" - ThePrimeagen/harpoon      -> wplus harpoon
-" - svermeulen/vim-easyclip   -> wplus register
-
-call plug#end()
+" ── 플러그인 로드 안내 ─────────────────────────────────────
+" vim-wplus는 Vim 9.1+ 내장 패키지 경로(~/.vim/pack/user/start/vim-wplus)에
+" 설치하면 별도 플러그인 매니저(vim-plug 등) 없이 자동으로 로드됩니다.
+"
+"   설치 및 설정 적용 (새 PC에서 한 번에):
+"   curl -fsSL https://raw.githubusercontent.com/wkqco33/vim-wplus/master/install.sh | bash -s -- --with-rc
+"
+" 참고: 기존 vim-plug를 계속 사용하는 경우에만 아래 블록을 활성화하세요.
+"   call plug#begin('~/.vim/plugged')
+"   Plug 'wkqco33/vim-wplus'
+"   call plug#end()
 
 " ── 기본 Vim 설정 ──────────────────────────────────────────
 syntax on
@@ -70,7 +50,8 @@ set colorcolumn=80,120
 " ── 컬러 테마 ──────────────────────────────────────────────
 set termguicolors
 set background=dark
-silent! colorscheme gruvbox
+" 원하는 내장/외부 컬러 테마가 있으면 아래 주석을 해제해 지정하세요.
+" silent! colorscheme habamax
 
 " ──────────────────────────────────────────────────────────
 " wplus 설정 가이드
@@ -206,6 +187,9 @@ let g:wplus_register_enabled = 1
 let g:wplus_outline_enabled = 1
 let g:wplus_quickfix_enabled = 1
 let g:wplus_theme = 'default'
+let g:wplus_update_enabled = 1
+let g:wplus_update_auto_check = 0           " 1=Vim 시작 시 백그라운드로 업데이트 여부 확인 (opt-in)
+let g:wplus_update_check_interval = 86400   " 자동 업데이트 확인 최소 간격(초, 기본 24시간)
 
 " ═ 6. AI Assistant (OpenAI, Claude, Azure, Ollama) ═
 " 제공자 선택: 'openai' | 'claude' | 'azure' | 'ollama'
@@ -371,8 +355,6 @@ nnoremap <leader>cb :WconflictBoth<CR>       " 둘 다 채택
 " ── 8. 버퍼 관리 및 창 이동 ──
 nnoremap <leader>bd :Bdelete<CR>             " 창 분할을 유지하며 버퍼 닫기
 nnoremap <leader>bD :Bwipeout<CR>            " 버퍼 완전 삭제
-nnoremap <leader>bt :TagbarToggle<CR>        " Tagbar 토글 (<leader>t 충돌 방지)
-nnoremap <leader>u  :UndotreeToggle<CR>      " Undotree 토글
 
 " 창 간 빠른 이동
 nnoremap <C-h> <C-w>h

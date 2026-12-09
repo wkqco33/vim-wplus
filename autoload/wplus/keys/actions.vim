@@ -31,6 +31,10 @@ let s:actions = [
     \     '저장 후 프로젝트 테스트 실행'],
     \ ['WterminalToggle', 'terminal', '터미널 열기/닫기', 'Toggle Terminal',
     \     '내장 터미널 창 표시 전환'],
+    \ ['WplusUpdateCheck', 'update', '업데이트 확인', 'Check Update Plugin Version',
+    \     '원격 저장소의 vim-wplus 새 커밋 여부 확인'],
+    \ ['WplusUpdate', 'update', '플러그인 업데이트', 'Update Plugin Self Update Upgrade',
+    \     'vim-wplus를 최신 버전으로 업데이트 (fast-forward)'],
     \ ]
 let s:recent = []
 
@@ -49,6 +53,9 @@ function! s:reason(action) abort
         if empty(wplus#util#find_git_root(fnamemodify(l:file, ':h')))
             return 'Git repository required'
         endif
+    endif
+    if a:action[1] ==# 'update'
+        return wplus#update#action_unavailable()
     endif
     return ''
 endfunction

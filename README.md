@@ -8,40 +8,32 @@
 
 ## 설치
 
-**curl 원라이너** (가장 간편, 플러그인 매니저 불필요):
+**새 PC 원커맨드 설치 (권장, 플러그인 매니저 불필요)**:
 
 ```bash
-# Vim/NeoVim 자동 감지 후 설치
-curl -fsSL https://raw.githubusercontent.com/wkqco33/vim-wplus/master/install.sh | bash
-
-# 예시 설정(.vimrc)까지 복사
+# 플러그인 설치 + 기본 설정(.vimrc)까지 한 번에 적용 (기존 .vimrc는 자동 백업)
 curl -fsSL https://raw.githubusercontent.com/wkqco33/vim-wplus/master/install.sh | bash -s -- --with-rc
 
-# NeoVim 강제
-curl -fsSL https://raw.githubusercontent.com/wkqco33/vim-wplus/master/install.sh | bash -s -- --nvim
+# 기존 .vimrc를 유지하고 플러그인만 설치
+curl -fsSL https://raw.githubusercontent.com/wkqco33/vim-wplus/master/install.sh | bash
 ```
 
 > ⚠ `curl | bash` 는 원격 스크립트를 즉시 실행합니다. 내용 검토는 `curl -fsSL … | less` 로 확인 후 실행하세요.
 >
-> 공식 지원 런타임은 Vim 9.1+입니다. `--nvim`은 설치 위치를 지정할 뿐이며, Vim 전용 팝업/텍스트 속성 기능 때문에 Neovim은 현재 완전 지원되지 않습니다.
-
-```vim
-" vim-plug
-Plug 'wkqco33/vim-wplus'
-```
+> 공식 지원 런타임은 Vim 9.1+입니다. Vim 내장 패키지 경로(`~/.vim/pack/user/start/vim-wplus`)에 설치되므로 `vim-plug` 같은 플러그인 매니저나 별도 `runtimepath` 설정 없이 자동 로드됩니다. (NeoVim 경로 지정은 `--nvim` 옵션을 사용하지만, Vim 전용 팝업/텍스트 속성 기능 때문에 Neovim은 완전 지원되지 않습니다.)
 
 ```bash
 # pack 직접 설치 (수동)
 git clone https://github.com/wkqco33/vim-wplus.git ~/.vim/pack/user/start/vim-wplus
+cp ~/.vim/pack/user/start/vim-wplus/.vimrc.example ~/.vimrc
 ```
 
 ```vim
-" 수동
-set runtimepath+=~/.vim/pack/user/start/vim-wplus
-source ~/.vim/pack/user/start/vim-wplus/plugin/wplus.vim
+" vim-plug를 이미 사용 중인 경우 (선택)
+Plug 'wkqco33/vim-wplus'
 ```
 
-**빠른 시작**: `.vimrc.example`을 `~/.vimrc`로 복사하면 기본 키 매핑이 모두 설정됩니다.
+**빠른 시작**: `.vimrc.example`은 플러그인 매니저 없이 단독으로 동작하며, `~/.vimrc`로 복사하면 기본 옵션과 키 매핑이 바로 적용됩니다.
 
 **명령 팔레트**. `<leader>?` 또는 `:WplusActions`로 열고, `파일 열기`나 `테스트 실행`처럼 작업 이름을 입력한 뒤 `Enter`를 누릅니다. `Tab`으로 키맵·명령·모듈 화면을 둘러보거나 `:WplusKeys`로 현재 키맵을 바로 확인할 수 있습니다.
 
@@ -128,6 +120,7 @@ source ~/.vim/pack/user/start/vim-wplus/plugin/wplus.vim
 | `marks` | 마크 시각화 | `<leader>ml` |
 | `todo` | TODO 관리 | `<leader>ft` |
 | `health` | 플러그인·환경 진단 보고서 | `:WplusHealth` |
+| `update` | 플러그인 자체 업데이트·확인 | `:WplusUpdate`, `:WplusUpdateCheck` |
 
 ### 🔎 레퍼런스
 
