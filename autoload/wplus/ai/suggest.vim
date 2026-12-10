@@ -36,6 +36,7 @@ function! s:enable_autocmds() abort
     augroup WplusAISuggest
         autocmd!
         autocmd InsertLeave * call wplus#ai#suggest#dismiss()
+        autocmd CursorMovedI * call s:on_cursor_moved()
         autocmd TextChangedI,TextChangedP * call s:on_text_changed()
     augroup END
 endfunction
@@ -486,6 +487,15 @@ function! s:on_text_changed() abort
     let s:suggest_timer = timer_start(s:normalize_suggest_delay(), function('s:on_suggest_timer'))
 endfunction
 
+function! s:on_cursor_moved() abort
+    if empty(s:suggest_content)
+        return
+    endif
+    if bufnr('%') != s:suggest_bufnr || line('.') != s:suggest_line || col('.') != s:suggest_col
+        call wplus#ai#suggest#dismiss()
+    endif
+endfunction
+
 function! s:suggest_debug(message) abort
     if g:wplus_ai_suggest_debug
         call wplus#util#info_msg('ai', '[suggest] ' . a:message)
@@ -511,6 +521,10 @@ endfunction
 
 function! wplus#ai#suggest#_test_on_text_changed() abort
     call s:on_text_changed()
+endfunction
+
+function! wplus#ai#suggest#_test_on_cursor_moved() abort
+    call s:on_cursor_moved()
 endfunction
 
 function! wplus#ai#suggest#_test_compute_delay() abort

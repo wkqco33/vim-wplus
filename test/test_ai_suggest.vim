@@ -218,3 +218,23 @@ function! Test_ai_suggest_listens_while_popup_visible() abort
     call wplus#ai#suggest#setup()
     call assert_true(exists('#WplusAISuggest#TextChangedP'), 'Typing with the LSP popup open fires TextChangedP, not TextChangedI')
 endfunction
+
+function! Test_ai_suggest_dismisses_on_cursor_moved_in_insert() abort
+    let g:wplus_ai_suggest_enabled = 1
+    call wplus#ai#suggest#setup()
+    call assert_true(exists('#WplusAISuggest#CursorMovedI'),
+        \ 'WplusAISuggest must listen to CursorMovedI to clear stale ghost text when cursor moves')
+
+    enew
+    setlocal buftype=nofile bufhidden=wipe noswapfile
+    call setline(1, ['hello world'])
+    call cursor(1, 6)
+    call wplus#ai#suggest#set_test_content('!')
+    call assert_true(wplus#ai#suggest#has_suggestion())
+
+    call cursor(1, 1)
+    call wplus#ai#suggest#_test_on_cursor_moved()
+    call assert_false(wplus#ai#suggest#has_suggestion(),
+        \ 'Moving cursor away from anchor in insert mode must dismiss ghost text')
+    bwipeout!
+endfunction
