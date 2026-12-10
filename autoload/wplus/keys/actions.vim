@@ -121,6 +121,12 @@ let s:actions = [
     \     '.wplus.vim 프로젝트별 설정 파일 열기'],
     \ ['WprojectReload', 'project', '프로젝트 설정 다시 읽기', 'Reload Project Config .wplus.vim',
     \     '.wplus.vim 설정 변경사항 즉시 반영'],
+    \ ['WmdPreview', 'markdown', 'Markdown 미리보기', 'Markdown Preview Browser HTML',
+    \     '현재 Markdown 문서를 웹 브라우저로 열기'],
+    \ ['WmdPreviewRefresh', 'markdown', 'Markdown 미리보기 새로고침', 'Markdown Preview Refresh Reload',
+    \     '열린 Markdown 미리보기 HTML 갱신'],
+    \ ['WmdPreviewStop', 'markdown', 'Markdown 미리보기 중지', 'Markdown Preview Stop Close',
+    \     '라이브 서버 중지 및 임시 파일 정리'],
     \ ['WplusUpdateCheck', 'update', '업데이트 확인', 'Check Update Plugin Version',
     \     '원격 저장소의 vim-wplus 새 커밋 여부 확인'],
     \ ['WplusUpdate', 'update', '플러그인 업데이트', 'Update Plugin Self Update Upgrade',
@@ -150,6 +156,12 @@ function! s:reason(action) abort
     if a:action[1] ==# 'gitstatus'
         return wplus#gitstatus#action_unavailable()
     endif
+    if a:action[1] ==# 'markdown'
+        if a:action[0] ==# 'WmdPreview'
+            return wplus#markdown#is_markdown_buffer() ? '' : 'Markdown buffer required'
+        endif
+        return wplus#markdown#is_active() ? '' : 'No active preview'
+    endif
     return ''
 endfunction
 
@@ -164,6 +176,9 @@ function! s:recommended() abort
     endfor
     if !empty(get(b:, 'wplus_gitgutter_hunks', []))
         call add(l:names, 'WdiffviewFile')
+    endif
+    if wplus#markdown#is_markdown_buffer()
+        call add(l:names, 'WmdPreview')
     endif
     return l:names
 endfunction

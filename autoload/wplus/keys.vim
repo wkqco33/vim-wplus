@@ -43,6 +43,7 @@ let s:module_groups = {
     \ 'ai': 'ai',
     \ 'theme': 'tool', 'project': 'tool', 'update': 'tool',
     \ 'health': 'tool', 'keys': 'tool', 'vscode': 'tool', 'core': 'tool',
+    \ 'markdown': 'tool',
     \ }
 
 " ── script/module attribution ─────────────────────────────────────────────

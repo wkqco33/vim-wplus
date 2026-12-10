@@ -110,6 +110,24 @@ function! s:validate_config() abort
             echomsg '[wplus] Warning: wplus_blame_template must be a string, reset to default'
         endif
     endif
+    if exists('g:wplus_markdown_backend')
+        if type(g:wplus_markdown_backend) != v:t_string || index(['auto', 'vim', 'pandoc', 'cmark'], g:wplus_markdown_backend) < 0
+            let g:wplus_markdown_backend = 'auto'
+            echomsg '[wplus] Warning: wplus_markdown_backend must be auto|vim|pandoc|cmark, reset to auto'
+        endif
+    endif
+    if exists('g:wplus_markdown_theme')
+        if type(g:wplus_markdown_theme) != v:t_string || index(['auto', 'light', 'dark'], g:wplus_markdown_theme) < 0
+            let g:wplus_markdown_theme = 'auto'
+            echomsg '[wplus] Warning: wplus_markdown_theme must be auto|light|dark, reset to auto'
+        endif
+    endif
+    if exists('g:wplus_markdown_browser')
+        if type(g:wplus_markdown_browser) != v:t_string
+            let g:wplus_markdown_browser = ''
+            echomsg '[wplus] Warning: wplus_markdown_browser must be a string, reset to empty'
+        endif
+    endif
 endfunction
 
 let g:wplus_load_errors = get(g:, 'wplus_load_errors', [])
@@ -118,7 +136,7 @@ let g:wplus_load_errors = get(g:, 'wplus_load_errors', [])
 "
 " Not listed here, deliberately:
 "   repeat  - autoloaded shim only, has no setup(). See autoload/wplus/repeat.vim.
-let s:modules = ['theme', 'largefile', 'commentary', 'pairs', 'altfile', 'indent', 'statusline', 'tabline', 'gitgutter', 'blame', 'illuminate', 'surround', 'format', 'yankhighlight', 'textobj', 'bufdelete', 'quickfix', 'grep', 'root', 'terminal', 'lsp', 'finder', 'explorer', 'session', 'todo', 'conflict', 'ai', 'multicursor', 'register', 'outline', 'diffview', 'gitstatus', 'undotree', 'harpoon', 'marks', 'scratch', 'run', 'project', 'history', 'fold', 'vscode', 'keys', 'update', 'health']
+let s:modules = ['theme', 'largefile', 'commentary', 'pairs', 'altfile', 'indent', 'statusline', 'tabline', 'gitgutter', 'blame', 'illuminate', 'surround', 'format', 'yankhighlight', 'textobj', 'bufdelete', 'quickfix', 'grep', 'root', 'terminal', 'lsp', 'finder', 'explorer', 'session', 'todo', 'conflict', 'ai', 'multicursor', 'register', 'outline', 'diffview', 'gitstatus', 'undotree', 'harpoon', 'marks', 'scratch', 'run', 'project', 'history', 'fold', 'markdown', 'vscode', 'keys', 'update', 'health']
 
 " Exposed so the reference (:WplusKeys → Modules) can list every module, not
 " just the ones that still own a registered mapping. Kept as a function so it

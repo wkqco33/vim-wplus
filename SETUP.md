@@ -125,6 +125,7 @@ vim-wplus 자체는 의존성이 없지만, 일부 모듈은 외부 도구가 �
 | `ctags` (universal-ctags) | outline, ai/context | outline 사용 시 필수 |
 | LSP 언어 서버 | lsp | 언어별 별도 설치 필요 |
 | 포매터 (`gofmt`, `prettier` 등) | format | 없으면 `gg=G`로 폴백 |
+| `python3` / `pandoc` / `cmark` | markdown | 선택 (없으면 순수 Vimscript 정적 HTML로 폴백) |
 
 ### 도구 설치
 

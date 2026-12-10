@@ -145,3 +145,13 @@ nnoremap <C-l> <C-w>l
 
 LSP의 기존 `K`, `gd`, `gy`, `gr`, `[d`/`]d`, Insert `<C-s>` 키맵은
 `let g:wplus_lsp_native_keymaps = 1`로 opt-in할 수 있습니다. 기본값은 `0`입니다.
+
+---
+
+## 6. Markdown 브라우저 미리보기
+
+| 키 / 명령 | 설명 |
+|---|---|
+| `<leader>mp` / `:WmdPreview` | 현재 Markdown 버퍼를 브라우저로 열기 (`!`로 일반 버퍼 강제) |
+| `:WmdPreviewStop` | 라이브 서버 중지 및 임시 파일 정리 |
+| `:WmdPreviewRefresh` | 미리보기 HTML 수동 갱신 |

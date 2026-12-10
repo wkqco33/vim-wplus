@@ -174,6 +174,14 @@ let g:wplus_largefile_enabled     = 1      " 대용량 파일 자동 경량 모�
 let g:wplus_largefile_size        = 1048576 " 경량 모드 임계 크기(바이트, 기본 1MB)
 let g:wplus_undotree_enabled      = 1      " 내장 실행 취소 히스토리 팝업 (:WundoTree)
 let g:wplus_gitstatus_enabled     = 1      " 내장 Git 상태/스테이징 팝업 (:WgitStatus)
+
+" ── markdown ─────────────────────────────────────────────────────────────
+let g:wplus_markdown_enabled      = 1      " Markdown 브라우저 미리보기 (:WmdPreview)
+let g:wplus_markdown_backend      = 'auto' " 'auto' | 'vim' | 'pandoc' | 'cmark'
+let g:wplus_markdown_live         = 1      " 1=python3 로컬 HTTP 서버 자동 새로고침, 0=정적 HTML
+let g:wplus_markdown_theme        = 'auto' " 'auto' | 'light' | 'dark'
+let g:wplus_markdown_browser      = ''     " 커스텀 브라우저 명령 (미지정 시 OS 기본값)
+let g:wplus_markdown_auto_refresh = 1      " 저장/편집 시 자동 갱신
 ```
 
 ---

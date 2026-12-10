@@ -666,6 +666,27 @@ Configuration: >
 <
 
 ==============================================================================
+39b. MARKDOWN PREVIEW                                         *wplus-markdown*
+
+Render Markdown buffers as HTML5 and open them in a web browser. Works with
+built-in Vimscript conversion by default and optionally uses `pandoc`/`cmark`
+for rendering and `python3` for a live-reloading local HTTP server.
+
+Commands: >
+    <leader>mp  /  :WmdPreview       Open Markdown preview in browser (! forces)
+    :WmdPreviewStop                  Stop live server and clean temp files
+    :WmdPreviewRefresh               Refresh rendered HTML manually
+<
+Configuration: >
+    let g:wplus_markdown_enabled = 1
+    let g:wplus_markdown_backend = 'auto'    " 'auto' | 'vim' | 'pandoc' | 'cmark'
+    let g:wplus_markdown_live = 1            " 1=python3 live server, 0=static HTML
+    let g:wplus_markdown_theme = 'auto'      " 'auto' | 'light' | 'dark'
+    let g:wplus_markdown_browser = ''        " custom browser command
+    let g:wplus_markdown_auto_refresh = 1    " auto-refresh on save/change
+<
+
+==============================================================================
 40. TODO                                                          *wplus-todo*
 
 Collect TODO/FIXME/HACK comments and show them in quickfix or finder.
@@ -921,6 +942,7 @@ COMMANDS ~
                :WlspPeekDefinition  :WlspFormat  :WlspInlayHints
                :WplusLspInlayHints
   marks        :WmarksList  :WmarksDelete  :WmarksRefresh
+  markdown     :WmdPreview  :WmdPreviewStop  :WmdPreviewRefresh
   multicursor  :WmulticursorAddNext  :WmulticursorSkip
                :WmulticursorSelectAll
   outline      :WoutlineToggle

@@ -67,6 +67,8 @@ let s:known_options = [
     \ 'wplus_update_enabled', 'wplus_update_auto_check', 'wplus_update_check_interval',
     \ 'wplus_largefile_enabled', 'wplus_largefile_size',
     \ 'wplus_undotree_enabled', 'wplus_gitstatus_enabled',
+    \ 'wplus_markdown_enabled', 'wplus_markdown_backend', 'wplus_markdown_live',
+    \ 'wplus_markdown_theme', 'wplus_markdown_browser', 'wplus_markdown_auto_refresh',
     \ ]
 
 function! wplus#health#native_keys() abort
