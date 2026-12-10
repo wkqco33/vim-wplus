@@ -42,6 +42,10 @@ PLUGIN_NAME="vim-wplus"
 MODE="install"        # install | update
 TARGET=""             # vim | nvim  (비어 있으면 자동 감지)
 WITH_RC=0
+WITH_DEPS=0
+WITH_LSP=0
+NO_DEPS=0
+ASSUME_YES=0
 
 # ── 색상 ──────────────────────────────────────────────────────────────────
 if [[ -t 1 ]]; then
@@ -70,19 +74,29 @@ vim-wplus 직접 설치 스크립트
   --nvim      NeoVim 을 대상으로 설치
   --update    이미 설치된 vim-wplus 를 최신으로 업데이트(git pull)
   --with-rc   .vimrc.example 을 사용자 설정 파일로 복사(기존 파일은 백업)
+  --with-deps 누락된 권장 외부 도구(ripgrep, universal-ctags) 설치
+  --with-lsp  누락된 LSP 언어 서버 설치 (설치된 런타임 기준)
+  --all       --with-rc --with-deps --with-lsp 일괄 적용
+  --no-deps   외부 도구/LSP 설치 질문 건너뛰기
+  --yes, -y   확인 프롬프트 자동 승인
   --help      이 도움말 표시
 
-대상 지정이 없으면 Vim/NeoVim 설치 여부를 자동 감지합니다.
+대상 지정이 없으면 Vim 을 우선으로 자동 감지합니다.
 EOF
 }
 
 while [[ $# -gt 0 ]]; do
     case "$1" in
-        --vim)   TARGET="vim" ;;
-        --nvim)  TARGET="nvim" ;;
-        --update) MODE="update" ;;
-        --with-rc) WITH_RC=1 ;;
-        --help|-h) usage; exit 0 ;;
+        --vim)       TARGET="vim" ;;
+        --nvim)      TARGET="nvim" ;;
+        --update)    MODE="update" ;;
+        --with-rc)   WITH_RC=1 ;;
+        --with-deps) WITH_DEPS=1 ;;
+        --with-lsp)  WITH_LSP=1 ;;
+        --all)       WITH_RC=1; WITH_DEPS=1; WITH_LSP=1 ;;
+        --no-deps)   NO_DEPS=1 ;;
+        --yes|-y)    ASSUME_YES=1 ;;
+        --help|-h)   usage; exit 0 ;;
         *) die "알 수 없는 옵션: $1  ($0 --help 로 도움말 확인)" ;;
     esac
     shift
@@ -175,6 +189,193 @@ copy_rc() {
 
 if [[ "$WITH_RC" == "1" ]]; then
     copy_rc
+fi
+
+# ── 외부 도구 및 LSP 서버 선택 설치 ────────────────────────────────────────
+can_prompt() {
+    [[ -r /dev/tty && -w /dev/tty ]]
+}
+
+ask_yes_no() {
+    local prompt="$1"
+    if [[ "$ASSUME_YES" == "1" ]]; then
+        return 0
+    fi
+    if ! can_prompt; then
+        return 1
+    fi
+    local ans=""
+    printf "%s [y/N]: " "$prompt" >/dev/tty
+    IFS= read -r ans </dev/tty || return 1
+    [[ "$ans" =~ ^[Yy]$ ]]
+}
+
+detect_pkg_mgr() {
+    if command -v brew >/dev/null 2>&1; then
+        echo "brew"
+    elif command -v apt-get >/dev/null 2>&1; then
+        echo "apt"
+    elif command -v dnf >/dev/null 2>&1; then
+        echo "dnf"
+    elif command -v pacman >/dev/null 2>&1; then
+        echo "pacman"
+    else
+        echo ""
+    fi
+}
+
+install_sys_packages() {
+    local mgr="$1"; shift
+    local pkgs=("$@")
+    [[ ${#pkgs[@]} -eq 0 ]] && return 0
+
+    case "$mgr" in
+        brew)
+            info "실행: brew install ${pkgs[*]}"
+            brew install "${pkgs[@]}" || warn "일부 패키지 설치 실패 (brew)"
+            ;;
+        apt)
+            info "실행: sudo apt-get update && sudo apt-get install -y ${pkgs[*]}"
+            sudo apt-get update && sudo apt-get install -y "${pkgs[@]}" || warn "일부 패키지 설치 실패 (apt)"
+            ;;
+        dnf)
+            info "실행: sudo dnf install -y ${pkgs[*]}"
+            sudo dnf install -y "${pkgs[@]}" || warn "일부 패키지 설치 실패 (dnf)"
+            ;;
+        pacman)
+            info "실행: sudo pacman -S --noconfirm ${pkgs[*]}"
+            sudo pacman -S --noconfirm "${pkgs[@]}" || warn "일부 패키지 설치 실패 (pacman)"
+            ;;
+        *)
+            warn "지원되는 시스템 패키지 매니저(brew/apt/dnf/pacman)를 찾지 못했습니다. 수동 설치: ${pkgs[*]}"
+            ;;
+    esac
+}
+
+install_deps() {
+    local mgr
+    mgr="$(detect_pkg_mgr)"
+    local missing_labels=()
+    local sys_pkgs=()
+
+    if ! command -v rg >/dev/null 2>&1; then
+        missing_labels+=("ripgrep (rg)")
+        sys_pkgs+=("ripgrep")
+    fi
+    if ! command -v ctags >/dev/null 2>&1; then
+        missing_labels+=("universal-ctags (ctags)")
+        if [[ "$mgr" == "pacman" ]]; then
+            sys_pkgs+=("ctags")
+        else
+            sys_pkgs+=("universal-ctags")
+        fi
+    fi
+
+    if [[ ${#missing_labels[@]} -eq 0 ]]; then
+        info "권장 외부 도구(ripgrep, ctags)가 이미 모두 설치되어 있습니다."
+        return 0
+    fi
+
+    echo
+    info "누락된 권장 외부 도구: ${missing_labels[*]}"
+    if [[ "$WITH_DEPS" == "1" ]] || ask_yes_no "[wplus] 권장 외부 도구를 함께 설치할까요?"; then
+        if [[ "$mgr" != "brew" && -n "$mgr" && "$WITH_DEPS" != "1" ]]; then
+            info "시스템 패키지 설치에 sudo 권한이 필요할 수 있습니다."
+        fi
+        install_sys_packages "$mgr" "${sys_pkgs[@]}"
+    else
+        info "외부 도구 설치를 건너뛰었습니다. (나중에 SETUP.md 참고)"
+    fi
+}
+
+install_lsp_servers() {
+    local mgr
+    mgr="$(detect_pkg_mgr)"
+    local npm_pkgs=()
+    local missing_labels=()
+    local need_gopls=0
+    local need_rust_analyzer=0
+    local need_clangd=0
+
+    if command -v npm >/dev/null 2>&1; then
+        if ! command -v pyright-langserver >/dev/null 2>&1 && ! command -v pylsp >/dev/null 2>&1; then
+            npm_pkgs+=("pyright")
+            missing_labels+=("pyright(Python)")
+        fi
+        if ! command -v typescript-language-server >/dev/null 2>&1; then
+            npm_pkgs+=("typescript-language-server" "typescript")
+            missing_labels+=("typescript-language-server(TS/JS)")
+        fi
+        if ! command -v bash-language-server >/dev/null 2>&1; then
+            npm_pkgs+=("bash-language-server")
+            missing_labels+=("bash-language-server(Shell)")
+        fi
+        if ! command -v yaml-language-server >/dev/null 2>&1; then
+            npm_pkgs+=("yaml-language-server")
+            missing_labels+=("yaml-language-server(YAML)")
+        fi
+        if ! command -v vim-language-server >/dev/null 2>&1; then
+            npm_pkgs+=("vim-language-server")
+            missing_labels+=("vim-language-server(Vim)")
+        fi
+    fi
+
+    if command -v go >/dev/null 2>&1 && ! command -v gopls >/dev/null 2>&1; then
+        need_gopls=1
+        missing_labels+=("gopls(Go)")
+    fi
+    if command -v rustup >/dev/null 2>&1 && ! command -v rust-analyzer >/dev/null 2>&1; then
+        need_rust_analyzer=1
+        missing_labels+=("rust-analyzer(Rust)")
+    fi
+    if [[ -n "$mgr" ]] && ! command -v clangd >/dev/null 2>&1; then
+        need_clangd=1
+        missing_labels+=("clangd(C/C++)")
+    fi
+
+    if [[ ${#missing_labels[@]} -eq 0 ]]; then
+        info "설치 가능한 LSP 언어 서버가 이미 모두 준비되어 있습니다."
+        return 0
+    fi
+
+    echo
+    info "설치 가능한 누락 LSP 서버: ${missing_labels[*]}"
+    if [[ "$WITH_LSP" == "1" ]] || ask_yes_no "[wplus] 위 LSP 언어 서버를 함께 설치할까요?"; then
+        if [[ ${#npm_pkgs[@]} -gt 0 ]]; then
+            info "실행: npm install -g ${npm_pkgs[*]}"
+            npm install -g "${npm_pkgs[@]}" || warn "일부 npm LSP 서버 설치 실패"
+        fi
+        if [[ "$need_gopls" == "1" ]]; then
+            info "실행: go install golang.org/x/tools/gopls@latest"
+            go install golang.org/x/tools/gopls@latest || warn "gopls 설치 실패"
+        fi
+        if [[ "$need_rust_analyzer" == "1" ]]; then
+            info "실행: rustup component add rust-analyzer"
+            rustup component add rust-analyzer || warn "rust-analyzer 설치 실패"
+        fi
+        if [[ "$need_clangd" == "1" ]]; then
+            if [[ "$mgr" == "brew" ]]; then
+                install_sys_packages "$mgr" "llvm"
+            elif [[ "$mgr" == "dnf" || "$mgr" == "pacman" ]]; then
+                install_sys_packages "$mgr" "clang"
+            else
+                install_sys_packages "$mgr" "clangd"
+            fi
+        fi
+    else
+        info "LSP 서버 설치를 건너뛰었습니다. (나중에 SETUP.md 참고)"
+    fi
+}
+
+if [[ "$NO_DEPS" != "1" && "$MODE" != "update" ]]; then
+    if [[ "$WITH_DEPS" == "1" || "$WITH_LSP" == "1" ]] || can_prompt; then
+        if [[ "$WITH_DEPS" == "1" ]] || ([[ "$WITH_LSP" != "1" ]] && can_prompt); then
+            install_deps
+        fi
+        if [[ "$WITH_LSP" == "1" ]] || ([[ "$WITH_DEPS" != "1" ]] && can_prompt); then
+            install_lsp_servers
+        fi
+    fi
 fi
 
 # ── 완료 안내 ─────────────────────────────────────────────────────────────

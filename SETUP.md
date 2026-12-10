@@ -38,6 +38,11 @@ curl -fsSL https://raw.githubusercontent.com/wkqco33/vim-wplus/master/install.sh
 #   --nvim      NeoVim 강제
 #   --update    이미 설치된 것을 최신으로 업데이트(git pull)
 #   --with-rc   .vimrc.example 을 사용자 설정에 복사(기존 파일은 자동 백업)
+#   --with-deps 누락된 권장 외부 도구(ripgrep, universal-ctags) 설치
+#   --with-lsp  누락된 LSP 언어 서버 설치 (설치된 런타임 기준)
+#   --all       --with-rc --with-deps --with-lsp 일괄 적용
+#   --no-deps   외부 도구/LSP 설치 질문 건너뛰기
+#   --yes, -y   확인 프롬프트 자동 승인
 ```
 
 > ⚠ **보안**: `curl | bash` 는 원격 스크립트를 즉시 실행합니다. 실행 전에

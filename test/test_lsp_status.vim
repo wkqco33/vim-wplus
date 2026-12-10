@@ -45,3 +45,27 @@ function! Test_lsp_status_states_and_statusline() abort
         bwipeout!
     endtry
 endfunction
+
+function! Test_lsp_fallback_picks_first_executable_candidate() abort
+    let l:saved_servers = deepcopy(get(g:, 'wplus_lsp_servers', {}))
+    let l:saved_enabled = get(g:, 'wplus_lsp_enabled', 1)
+    try
+        let g:wplus_lsp_enabled = 1
+        let g:wplus_lsp_servers = {
+            \ 'wplusfallbackft': [
+            \   {'cmd': ['nonexistent_lsp_primary_xyz', '--stdio']},
+            \   {'cmd': ['sh', '-c', 'exit 0']},
+            \ ],
+            \ }
+        enew!
+        setlocal buftype= bufhidden=wipe noswapfile filetype=wplusfallbackft
+        call wplus#lsp#_test_set_status_override({})
+        let l:st = wplus#lsp#status()
+        call assert_equal('sh', l:st.server, 'Should fall back to first executable candidate')
+        bwipeout!
+    finally
+        call wplus#lsp#_test_set_status_override({})
+        let g:wplus_lsp_servers = l:saved_servers
+        let g:wplus_lsp_enabled = l:saved_enabled
+    endtry
+endfunction

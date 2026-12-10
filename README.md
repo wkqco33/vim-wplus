@@ -11,11 +11,14 @@
 **새 PC 원커맨드 설치 (권장, 플러그인 매니저 불필요)**:
 
 ```bash
-# 플러그인 설치 + 기본 설정(.vimrc)까지 한 번에 적용 (기존 .vimrc는 자동 백업)
+# 플러그인 + 기본 설정(.vimrc) + 권장 도구/LSP까지 한 번에 설치 (대화형 확인)
 curl -fsSL https://raw.githubusercontent.com/wkqco33/vim-wplus/master/install.sh | bash -s -- --with-rc
 
-# 기존 .vimrc를 유지하고 플러그인만 설치
-curl -fsSL https://raw.githubusercontent.com/wkqco33/vim-wplus/master/install.sh | bash
+# 확인 없이 플러그인 + .vimrc + 외부 도구(ripgrep/ctags) + LSP 서버 일괄 설치
+curl -fsSL https://raw.githubusercontent.com/wkqco33/vim-wplus/master/install.sh | bash -s -- --all --yes
+
+# 기존 .vimrc를 유지하고 플러그인만 설치 (외부 도구/LSP 질문 생략: --no-deps)
+curl -fsSL https://raw.githubusercontent.com/wkqco33/vim-wplus/master/install.sh | bash -s -- --no-deps
 ```
 
 > ⚠ `curl | bash` 는 원격 스크립트를 즉시 실행합니다. 내용 검토는 `curl -fsSL … | less` 로 확인 후 실행하세요.

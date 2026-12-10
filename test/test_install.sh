@@ -40,7 +40,7 @@ out1="$(
     HOME="$home1" \
     PATH="$fake_bin:$PATH" \
     WPLUS_REPO_URL="$src_repo" \
-    bash "$repo/install.sh" --with-rc 2>&1
+    bash "$repo/install.sh" --with-rc --no-deps 2>&1
 )" || {
     echo "FAIL: install.sh exited non-zero" >&2
     echo "$out1" >&2
@@ -107,8 +107,8 @@ mkdir -p "$home2"
 printf '" existing user vimrc\n' > "$home2/.vimrc"
 
 HOME="$home2" \
-WPLUS_REPO_URL="$repo" \
-bash "$repo/install.sh" --vim --with-rc >/dev/null 2>&1
+WPLUS_REPO_URL="$src_repo" \
+bash "$repo/install.sh" --vim --with-rc --no-deps >/dev/null 2>&1
 
 backup_count="$(find "$home2" -maxdepth 1 -name '.vimrc.wplus.bak.*' | wc -l | tr -d ' ')"
 if [[ "$backup_count" -lt 1 ]]; then
@@ -116,3 +116,45 @@ if [[ "$backup_count" -lt 1 ]]; then
     exit 1
 fi
 echo "PASS: existing .vimrc is backed up before overwriting"
+
+# ── 4. --with-deps / --with-lsp installs missing tools and skips present ──
+stub_bin="$tmp/stub_bin"
+stub_log="$tmp/stub.log"
+mkdir -p "$stub_bin"
+ln -s "$(command -v "$VIM")" "$stub_bin/vim"
+ln -s "$(command -v git)" "$stub_bin/git"
+# Provide fake rg (already installed) and stub npm/go to record invocations
+printf '#!/usr/bin/env bash\nexit 0\n' > "$stub_bin/rg"
+printf '#!/usr/bin/env bash\necho "NPM:$*" >> "%s"\n' "$stub_log" > "$stub_bin/npm"
+printf '#!/usr/bin/env bash\necho "GO:$*" >> "%s"\n' "$stub_log" > "$stub_bin/go"
+chmod +x "$stub_bin/rg" "$stub_bin/npm" "$stub_bin/go"
+
+home3="$tmp/home3"
+mkdir -p "$home3"
+out3="$(
+    HOME="$home3" \
+    PATH="$stub_bin:/usr/bin:/bin" \
+    WPLUS_REPO_URL="$src_repo" \
+    bash "$repo/install.sh" --vim --with-lsp --yes 2>&1
+)" || {
+    echo "FAIL: install.sh --with-lsp --yes exited non-zero" >&2
+    echo "$out3" >&2
+    exit 1
+}
+
+if [[ ! -f "$stub_log" ]]; then
+    echo "FAIL: expected stub npm/go to be invoked for missing LSP servers" >&2
+    echo "$out3" >&2
+    exit 1
+fi
+if ! grep -q '^NPM:install -g ' "$stub_log"; then
+    echo "FAIL: expected npm install -g call for missing Node LSP servers" >&2
+    cat "$stub_log" >&2
+    exit 1
+fi
+if ! grep -q '^GO:install golang.org/x/tools/gopls@latest' "$stub_log"; then
+    echo "FAIL: expected go install for missing gopls" >&2
+    cat "$stub_log" >&2
+    exit 1
+fi
+echo "PASS: --with-lsp --yes installs missing LSP servers via available runtimes"

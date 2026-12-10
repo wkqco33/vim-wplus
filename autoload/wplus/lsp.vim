@@ -454,15 +454,22 @@ function! s:resolve_server_config(ft, root) abort
         if !empty(l:configured) && type(l:configured[0]) != v:t_dict
             return l:configured
         endif
+        let l:fallback = []
         for l:cand in l:configured
             if type(l:cand) == v:t_dict
                 let l:root = get(l:cand, 'root', '')
                 if empty(l:root) || l:root ==# a:root
-                    return get(l:cand, 'cmd', [])
+                    let l:cmd = get(l:cand, 'cmd', [])
+                    if empty(l:fallback)
+                        let l:fallback = l:cmd
+                    endif
+                    if type(l:cmd) == v:t_list && !empty(l:cmd) && executable(l:cmd[0])
+                        return l:cmd
+                    endif
                 endif
             endif
         endfor
-        return []
+        return l:fallback
     endif
     return l:configured
 endfunction

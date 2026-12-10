@@ -63,13 +63,21 @@ let g:wplus_lsp_debug = 0
 let g:wplus_lsp_log_enabled = 0         " 디버그 로그 파일 (lsp.log)
 let g:wplus_lsp_inlay_hints = 1         " Inlay Hints 가상 텍스트 표시
 let g:wplus_lsp_servers = {
-    \ 'python': { 'cmd': ['pylsp'] },
+    \ 'python': [
+    \   { 'cmd': ['pyright-langserver', '--stdio'] },
+    \   { 'cmd': ['basedpyright-langserver', '--stdio'] },
+    \   { 'cmd': ['pylsp'] },
+    \ ],
     \ 'go': { 'cmd': ['gopls'] },
     \ 'typescript': { 'cmd': ['typescript-language-server', '--stdio'] },
     \ 'javascript': { 'cmd': ['typescript-language-server', '--stdio'] },
     \ 'rust': { 'cmd': ['rust-analyzer'] },
     \ 'c': { 'cmd': ['clangd'] },
-    \ 'cpp': { 'cmd': ['clangd'] }
+    \ 'cpp': { 'cmd': ['clangd'] },
+    \ 'sh': { 'cmd': ['bash-language-server', 'start'] },
+    \ 'bash': { 'cmd': ['bash-language-server', 'start'] },
+    \ 'yaml': { 'cmd': ['yaml-language-server', '--stdio'] },
+    \ 'vim': { 'cmd': ['vim-language-server', '--stdio'] }
 \ }
 let g:wplus_lsp_definition_split = 0    " 0=same, 1=split, 2=vsplit, 3=tab
 let g:wplus_lsp_cache_ttl = 300         " 캐시 유효시간(초)
