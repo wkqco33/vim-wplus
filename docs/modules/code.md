@@ -190,7 +190,7 @@ let g:wplus_run_use_terminal = 1   " 1=터미널, 0=quickfix
 
 ## session — 세션 관리
 
-프로젝트 루트 단위로 편집 세션을 저장하고 Vim 시작 시 자동 복원합니다.
+프로젝트 루트 단위로 편집 세션을 저장하고 관리합니다. (`g:wplus_session_autoload = 1` 설정 시 Vim 시작 시 자동 복원)
 
 | 명령 | 동작 |
 | ------ | ------ |
@@ -199,7 +199,7 @@ let g:wplus_run_use_terminal = 1   " 1=터미널, 0=quickfix
 | `:WsessionDelete` | 현재 프로젝트의 세션 파일 삭제 |
 
 ```vim
-let g:wplus_session_autoload  = 1
+let g:wplus_session_autoload  = 0
 let g:wplus_session_autosave  = 1
 let g:wplus_session_max_files = 50
 ```

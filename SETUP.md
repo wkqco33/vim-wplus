@@ -176,6 +176,10 @@ rustup component add rust-analyzer
 # C / C++
 # macOS: brew install llvm
 # Ubuntu: sudo apt-get install clangd
+
+# Markdown (marksman)
+# macOS: brew install marksman
+# Linux: GitHub Releases (artempyanykh/marksman) 바이너리를 ~/.local/bin/marksman 등에 배치
 ```
 
 ---

@@ -142,7 +142,7 @@ let g:wplus_test_commands    = {}         " 테스트 마커별 명령 오버라
 let g:wplus_run_use_terminal = 1          " 1=터미널, 0=quickfix
 
 " ── session ──────────────────────────────────────────────────────────────
-let g:wplus_session_autoload  = 1
+let g:wplus_session_autoload  = 0          " 1=Vim 시작 시 프로젝트 세션 자동 복원 (opt-in)
 let g:wplus_session_autosave  = 1
 let g:wplus_session_max_files = 50
 let g:wplus_session_dir       = '~/.vim/sessions'   " 세션 파일 저장 위치

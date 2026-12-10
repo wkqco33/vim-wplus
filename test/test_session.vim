@@ -138,3 +138,28 @@ function! Test_session_sanitize_preserves_ctrl_v_cr_in_mappings() abort
         call delete(l:file)
     endtry
 endfunction
+
+function! Test_session_autoload_defaults_to_disabled() abort
+    let l:saved_autoload = get(g:, 'wplus_session_autoload', 0)
+    let l:had_autoload = exists('g:wplus_session_autoload')
+    try
+        unlet! g:wplus_session_autoload g:wplus_session_auto_restore g:autoloaded_wplus_session
+        silent! autocmd! WplusSessionLoad
+        runtime autoload/wplus/session.vim
+        call wplus#session#setup()
+
+        call assert_equal(0, g:wplus_session_autoload,
+            \ 'wplus_session_autoload must default to 0 so plain vi starts clean')
+        call assert_false(exists('#WplusSessionLoad#VimEnter'),
+            \ 'VimEnter session autoload autocmd must not be registered by default')
+    finally
+        if l:had_autoload
+            let g:wplus_session_autoload = l:saved_autoload
+        else
+            unlet! g:wplus_session_autoload
+        endif
+        unlet! g:autoloaded_wplus_session
+        runtime autoload/wplus/session.vim
+        call wplus#session#setup()
+    endtry
+endfunction

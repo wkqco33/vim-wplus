@@ -5,7 +5,7 @@ let g:autoloaded_wplus_session = 1
 
 " ── variables ─────────────────────────────────────────────────────────────
 
-let g:wplus_session_autoload = get(g:, 'wplus_session_autoload', get(g:, 'wplus_session_auto_restore', 1))
+let g:wplus_session_autoload = get(g:, 'wplus_session_autoload', get(g:, 'wplus_session_auto_restore', 0))
 let g:wplus_session_autosave = get(g:, 'wplus_session_autosave', get(g:, 'wplus_session_auto_save', 1))
 let g:wplus_session_max_files = get(g:, 'wplus_session_max_files', 50)
 let s:session_dir = expand(get(g:, 'wplus_session_dir', '~/.vim/sessions'))

@@ -68,3 +68,24 @@ function! Test_lsp_workspace_edit_two_files_preserves_current_buffer() abort
     call delete(l:cur_file)
     call delete(l:tmpdir, 'rf')
 endfunction
+
+function! Test_lsp_default_servers_include_markdown() abort
+    let l:saved_servers = deepcopy(get(g:, 'wplus_lsp_servers', {}))
+    let l:had_servers = exists('g:wplus_lsp_servers')
+    try
+        unlet! g:wplus_lsp_servers g:autoloaded_wplus_lsp
+        runtime autoload/wplus/lsp.vim
+        call assert_true(has_key(g:wplus_lsp_servers, 'markdown'),
+            \ 'default g:wplus_lsp_servers must include markdown')
+        call assert_equal(['marksman', 'server'], get(g:wplus_lsp_servers, 'markdown', []),
+            \ 'default markdown LSP must be marksman server')
+    finally
+        if l:had_servers
+            let g:wplus_lsp_servers = l:saved_servers
+        else
+            unlet! g:wplus_lsp_servers
+        endif
+        unlet! g:autoloaded_wplus_lsp
+        runtime autoload/wplus/lsp.vim
+    endtry
+endfunction

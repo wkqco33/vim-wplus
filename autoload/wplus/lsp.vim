@@ -49,6 +49,7 @@ let g:wplus_lsp_servers = get(g:, 'wplus_lsp_servers', {
     \ 'sh': ['bash-language-server', 'start'],
     \ 'bash': ['bash-language-server', 'start'],
     \ 'lua': ['lua-language-server'],
+    \ 'markdown': ['marksman', 'server'],
     \ })
 let s:CONTENT_LENGTH_PREFIX     = 'Content-Length: '
 let s:timeout_timer             = -1

@@ -77,7 +77,8 @@ let g:wplus_lsp_servers = {
     \ 'sh': { 'cmd': ['bash-language-server', 'start'] },
     \ 'bash': { 'cmd': ['bash-language-server', 'start'] },
     \ 'yaml': { 'cmd': ['yaml-language-server', '--stdio'] },
-    \ 'vim': { 'cmd': ['vim-language-server', '--stdio'] }
+    \ 'vim': { 'cmd': ['vim-language-server', '--stdio'] },
+    \ 'markdown': { 'cmd': ['marksman', 'server'] }
 \ }
 let g:wplus_lsp_definition_split = 0    " 0=same, 1=split, 2=vsplit, 3=tab
 let g:wplus_lsp_cache_ttl = 300         " 캐시 유효시간(초)
@@ -149,7 +150,7 @@ let g:wplus_project_config = '.wplus.vim'
 let g:wplus_project_trust_all = 0       " 1이면 .wplus.vim 보안 프롬프트 건너뛰고 신뢰
 
 let g:wplus_session_enabled = 1
-let g:wplus_session_autoload = 1
+let g:wplus_session_autoload = 0
 let g:wplus_session_autosave = 1
 let g:wplus_session_max_files = 50
 let g:wplus_session_dir       = '~/.vim/sessions'   " 세션 파일 저장 위치 (기본값)

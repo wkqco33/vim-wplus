@@ -602,7 +602,7 @@ Commands: >
     :WsessionDelete    Delete current project's session file
 <
 Configuration: >
-    let g:wplus_session_autoload  = 1
+    let g:wplus_session_autoload  = 0
     let g:wplus_session_autosave  = 1
     let g:wplus_session_max_files = 50
     let g:wplus_session_dir       = '~/.vim/sessions'
