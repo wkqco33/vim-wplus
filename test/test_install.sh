@@ -127,7 +127,22 @@ ln -s "$(command -v git)" "$stub_bin/git"
 printf '#!/usr/bin/env bash\nexit 0\n' > "$stub_bin/rg"
 printf '#!/usr/bin/env bash\necho "NPM:$*" >> "%s"\n' "$stub_log" > "$stub_bin/npm"
 printf '#!/usr/bin/env bash\necho "GO:$*" >> "%s"\n' "$stub_log" > "$stub_bin/go"
-chmod +x "$stub_bin/rg" "$stub_bin/npm" "$stub_bin/go"
+cat > "$stub_bin/curl" <<STUBCURL
+#!/usr/bin/env bash
+echo "CURL:\$*" >> "$stub_log"
+out=""
+while [[ \$# -gt 0 ]]; do
+    case "\$1" in
+        -o) out="\$2"; shift 2 ;;
+        *) shift ;;
+    esac
+done
+if [[ -n "\$out" ]]; then
+    mkdir -p "\$(dirname "\$out")"
+    printf '#!/usr/bin/env bash\nexit 0\n' > "\$out"
+fi
+STUBCURL
+chmod +x "$stub_bin/rg" "$stub_bin/npm" "$stub_bin/go" "$stub_bin/curl"
 
 home3="$tmp/home3"
 mkdir -p "$home3"
@@ -154,6 +169,11 @@ if ! grep -q '^NPM:install -g ' "$stub_log"; then
 fi
 if ! grep -q '^GO:install golang.org/x/tools/gopls@latest' "$stub_log"; then
     echo "FAIL: expected go install for missing gopls" >&2
+    cat "$stub_log" >&2
+    exit 1
+fi
+if ! grep -q '^CURL:.*artempyanykh/marksman/releases/latest/download/marksman-' "$stub_log" || [[ ! -x "$home3/.local/bin/marksman" ]]; then
+    echo "FAIL: expected marksman binary download into ~/.local/bin/marksman" >&2
     cat "$stub_log" >&2
     exit 1
 fi

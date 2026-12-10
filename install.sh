@@ -296,6 +296,14 @@ install_lsp_servers() {
     local need_gopls=0
     local need_rust_analyzer=0
     local need_clangd=0
+    local need_marksman=0
+    local marksman_asset=""
+
+    case "$(uname -s):$(uname -m)" in
+        Linux:x86_64)         marksman_asset="marksman-linux-x64" ;;
+        Linux:aarch64|Linux:arm64) marksman_asset="marksman-linux-arm64" ;;
+        Darwin:*)             marksman_asset="marksman-macos" ;;
+    esac
 
     if command -v npm >/dev/null 2>&1; then
         if ! command -v pyright-langserver >/dev/null 2>&1 && ! command -v pylsp >/dev/null 2>&1; then
@@ -332,6 +340,12 @@ install_lsp_servers() {
         need_clangd=1
         missing_labels+=("clangd(C/C++)")
     fi
+    if ! command -v marksman >/dev/null 2>&1; then
+        if [[ "$mgr" == "brew" ]] || { command -v curl >/dev/null 2>&1 && [[ -n "$marksman_asset" ]]; }; then
+            need_marksman=1
+            missing_labels+=("marksman(Markdown)")
+        fi
+    fi
 
     if [[ ${#missing_labels[@]} -eq 0 ]]; then
         info "설치 가능한 LSP 언어 서버가 이미 모두 준비되어 있습니다."
@@ -360,6 +374,22 @@ install_lsp_servers() {
                 install_sys_packages "$mgr" "clang"
             else
                 install_sys_packages "$mgr" "clangd"
+            fi
+        fi
+        if [[ "$need_marksman" == "1" ]]; then
+            if [[ "$mgr" == "brew" ]]; then
+                install_sys_packages "$mgr" "marksman"
+            else
+                local marksman_bin="$HOME/.local/bin/marksman"
+                local marksman_url="https://github.com/artempyanykh/marksman/releases/latest/download/${marksman_asset}"
+                mkdir -p "$HOME/.local/bin"
+                info "실행: curl -fsSL $marksman_url -o $marksman_bin"
+                if curl -fsSL "$marksman_url" -o "$marksman_bin"; then
+                    chmod +x "$marksman_bin"
+                else
+                    rm -f "$marksman_bin"
+                    warn "marksman 설치 실패"
+                fi
             fi
         fi
     else
