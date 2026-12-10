@@ -47,8 +47,9 @@
 | 키 | 동작 |
 | ---- | ------ |
 | `Tab` | Actions → Keys → Commands → Modules 순으로 전환 |
+| `←` / `→` | 그룹 필터 전환 (전체 · 탐색 · 편집 · Git · LSP · 실행 · 버퍼·UI · AI · 도구) |
 | `Enter` | Actions에서 작업 실행, Keys·Commands에서 명령줄 채우기, Modules에서 도움말 열기 |
-| `C-n` / `C-p` (`C-j`/`C-k`, 방향키) | 다음 / 이전 항목 |
+| `C-n` / `C-p` (`C-j`/`C-k`, `↑`/`↓`) | 다음 / 이전 항목 |
 | 타이핑 | Actions에서 퍼지 검색, 참조 화면에서 대소문자 무시 부분 문자열 검색 |
 | `Esc` | 닫기 (`q`는 Actions에서 검색 문자, 참조 화면에서 닫기) |
 

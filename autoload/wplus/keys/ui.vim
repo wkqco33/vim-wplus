@@ -13,6 +13,7 @@ let s:view_titles = {'actions': 'Actions', 'keys': 'Keys', 'commands': 'Commands
 let s:state = {
     \ 'winid': -1,
     \ 'view': 'keys',
+    \ 'group': 'all',
     \ 'query': '',
     \ 'entries': [],
     \ 'filtered': [],
@@ -44,6 +45,7 @@ function! wplus#keys#ui#open(view, query) abort
     call wplus#keys#ui#close()
     let s:state.source_win = win_getid()
     let s:state.source_buf = bufnr('%')
+    let s:state.group = 'all'
     let s:state.query = l:query
     call s:set_view(l:view)
     let s:state.winid = popup_create([], extend(s:size_options(), {
@@ -62,7 +64,72 @@ endfunction
 function! s:set_view(view) abort
     let s:state.view = a:view
     let s:state.entries = wplus#keys#entries(a:view)
+    let l:ids = map(s:available_groups(), 'v:val.id')
+    if index(l:ids, s:state.group) < 0
+        let s:state.group = 'all'
+    endif
     let s:state.selected = 0
+endfunction
+
+function! s:available_groups() abort
+    let l:groups = []
+    for l:g in wplus#keys#groups()
+        if l:g.id ==# 'all' || !empty(wplus#keys#filter_group(s:state.entries, l:g.id))
+            call add(l:groups, l:g)
+        endif
+    endfor
+    return l:groups
+endfunction
+
+function! s:step_group(delta) abort
+    let l:groups = s:available_groups()
+    if empty(l:groups) | return | endif
+    let l:ids = map(copy(l:groups), 'v:val.id')
+    let l:idx = index(l:ids, s:state.group)
+    if l:idx < 0 | let l:idx = 0 | endif
+    let s:state.group = l:ids[(l:idx + a:delta + len(l:ids)) % len(l:ids)]
+    let s:state.selected = 0
+endfunction
+
+function! s:group_bar(width) abort
+    let l:groups = s:available_groups()
+    if empty(l:groups) | return '' | endif
+    let l:tokens = []
+    let l:active_idx = 0
+    for l:i in range(len(l:groups))
+        let l:g = l:groups[l:i]
+        if l:g.id ==# s:state.group
+            let l:active_idx = l:i
+            call add(l:tokens, '[' . l:g.label . ']')
+        else
+            call add(l:tokens, l:g.label)
+        endif
+    endfor
+    let l:full = ' ‹ ' . join(l:tokens, '  ') . ' ›'
+    if strdisplaywidth(l:full) <= a:width
+        return l:full
+    endif
+    let l:left = l:active_idx
+    let l:right = l:active_idx
+    while 1
+        let l:expanded = 0
+        if l:right + 1 < len(l:tokens)
+            let l:cand = ' ‹ ' . join(l:tokens[l:left : l:right + 1], '  ') . ' ›'
+            if strdisplaywidth(l:cand) <= a:width
+                let l:right += 1
+                let l:expanded = 1
+            endif
+        endif
+        if l:left > 0
+            let l:cand = ' ‹ ' . join(l:tokens[l:left - 1 : l:right], '  ') . ' ›'
+            if strdisplaywidth(l:cand) <= a:width
+                let l:left -= 1
+                let l:expanded = 1
+            endif
+        endif
+        if !l:expanded | break | endif
+    endwhile
+    return s:fit(' ‹ ' . join(l:tokens[l:left : l:right], '  ') . ' ›', a:width)
 endfunction
 
 function! wplus#keys#ui#close() abort
@@ -114,12 +181,13 @@ function! s:refresh() abort
     let l:pos = s:state.winid == -1 ? {} : popup_getpos(s:state.winid)
     if empty(l:pos) | return | endif
     let l:actions = s:state.view ==# 'actions'
+    let l:grouped = wplus#keys#filter_group(s:state.entries, s:state.group)
     let s:state.filtered = l:actions
-        \ ? wplus#keys#actions#filter(s:state.entries, s:state.query)
-        \ : wplus#keys#filter(s:state.entries, s:state.query)
+        \ ? wplus#keys#actions#filter(l:grouped, s:state.query)
+        \ : wplus#keys#filter(l:grouped, s:state.query)
     let l:total = len(s:state.filtered)
     let l:has_description = l:actions && l:total > 0
-    let l:max = max([s:state.height - 2 - l:has_description, 1])
+    let l:max = max([s:state.height - 3 - l:has_description, 1])
     let s:state.selected = max([0, min([s:state.selected, l:total - 1])])
     let l:offset = l:total <= l:max ? 0
         \ : max([0, min([s:state.selected - l:max / 2, l:total - l:max])])
@@ -135,15 +203,20 @@ function! s:refresh() abort
     let l:header = printf(' %s [%d/%d] query: %s',
         \ s:view_titles[s:state.view], l:shown, l:total,
         \ empty(s:state.query) ? '-' : s:state.query)
-    let l:hint = l:actions ? ' ↑↓ move  Enter run  Esc  Tab' : ' Tab view  Enter open  ↑↓ move  q close'
+    let l:group_bar = s:group_bar(l:width)
+    let l:hint = l:actions
+        \ ? ' ↑↓ move  ←→ group  Enter run  Esc  Tab'
+        \ : ' ↑↓ move  ←→ group  Enter open  q  Tab'
     if strdisplaywidth(l:hint) > l:width
-        let l:hint = l:actions ? ' ↑↓ Enter Esc Tab' : ' ↑↓ Enter q Tab'
+        let l:hint = l:actions
+            \ ? ' ↑↓←→ Enter run  Tab  Esc'
+            \ : ' ↑↓←→ Enter open  Tab  q'
     endif
     if l:has_description
         call add(l:window, ' ' . s:fit(s:state.filtered[s:state.selected].description, l:width - 1))
     endif
-    call popup_settext(s:state.winid, [l:header] + l:window + [l:hint])
-    call win_execute(s:state.winid, 'call cursor(' . (2 + s:state.selected - l:offset) . ', 1)')
+    call popup_settext(s:state.winid, [l:header, l:group_bar] + l:window + [l:hint])
+    call win_execute(s:state.winid, 'call cursor(' . (3 + s:state.selected - l:offset) . ', 1)')
 endfunction
 
 function! s:selected_entry() abort
@@ -206,6 +279,10 @@ function! wplus#keys#ui#filter(winid, key) abort
         let l:idx = index(wplus#keys#views(), s:state.view)
         let l:views = wplus#keys#views()
         call s:set_view(l:views[(l:idx + 1) % len(l:views)])
+    elseif a:key ==# "\<Right>"
+        call s:step_group(1)
+    elseif a:key ==# "\<Left>"
+        call s:step_group(-1)
     elseif a:key ==# "\<C-n>" || a:key ==# "\<Down>" || a:key ==# "\<C-j>"
         let s:state.selected += 1
     elseif a:key ==# "\<C-p>" || a:key ==# "\<Up>" || a:key ==# "\<C-k>"

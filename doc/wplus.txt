@@ -779,6 +779,7 @@ Commands: >
 <
 Popup keys: >
     <Tab>           Cycle Actions → Keys → Commands → Modules
+    <Left>/<Right>  Switch group filter (전체, 탐색, 편집, Git, LSP, 실행, 버퍼·UI, AI, 도구)
     <CR>            Run an action, fill in an Ex command in the Keys or
                     Commands view, or open help in the Modules view
     <Down> / <Up>   Next / previous entry (also <C-n>/<C-p>, <C-j>/<C-k>)

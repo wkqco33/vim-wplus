@@ -14,6 +14,37 @@ let s:core_script = s:root . '/plugin/wplus.vim'
 
 let s:views = ['actions', 'keys', 'commands', 'modules']
 
+let s:groups = [
+    \ {'id': 'all', 'label': '전체'},
+    \ {'id': 'nav', 'label': '탐색'},
+    \ {'id': 'edit', 'label': '편집'},
+    \ {'id': 'git', 'label': 'Git'},
+    \ {'id': 'lsp', 'label': 'LSP'},
+    \ {'id': 'run', 'label': '실행'},
+    \ {'id': 'ui', 'label': '버퍼·UI'},
+    \ {'id': 'ai', 'label': 'AI'},
+    \ {'id': 'tool', 'label': '도구'},
+    \ ]
+
+let s:module_groups = {
+    \ 'finder': 'nav', 'history': 'nav', 'explorer': 'nav',
+    \ 'harpoon': 'nav', 'altfile': 'nav', 'outline': 'nav', 'root': 'nav',
+    \ 'format': 'edit', 'undotree': 'edit', 'commentary': 'edit',
+    \ 'surround': 'edit', 'pairs': 'edit', 'textobj': 'edit',
+    \ 'multicursor': 'edit', 'indent': 'edit', 'yankhighlight': 'edit',
+    \ 'illuminate': 'edit', 'repeat': 'edit',
+    \ 'gitstatus': 'git', 'diffview': 'git', 'gitgutter': 'git',
+    \ 'blame': 'git', 'conflict': 'git',
+    \ 'lsp': 'lsp', 'grep': 'lsp',
+    \ 'run': 'run', 'terminal': 'run',
+    \ 'bufdelete': 'ui', 'quickfix': 'ui', 'todo': 'ui', 'fold': 'ui',
+    \ 'marks': 'ui', 'register': 'ui', 'scratch': 'ui', 'session': 'ui',
+    \ 'statusline': 'ui', 'tabline': 'ui', 'largefile': 'ui',
+    \ 'ai': 'ai',
+    \ 'theme': 'tool', 'project': 'tool', 'update': 'tool',
+    \ 'health': 'tool', 'keys': 'tool', 'vscode': 'tool', 'core': 'tool',
+    \ }
+
 " ── script/module attribution ─────────────────────────────────────────────
 
 " Map script id → wplus module name using getscriptinfo(). Cached: the set only
@@ -277,6 +308,22 @@ endfunction
 
 function! wplus#keys#views() abort
     return copy(s:views)
+endfunction
+
+function! wplus#keys#groups() abort
+    return map(copy(s:groups), 'copy(v:val)')
+endfunction
+
+function! wplus#keys#module_group(module) abort
+    return get(s:module_groups, a:module, 'tool')
+endfunction
+
+function! wplus#keys#filter_group(entries, group) abort
+    if empty(a:group) || a:group ==# 'all'
+        return copy(a:entries)
+    endif
+    return filter(copy(a:entries),
+        \ '(has_key(v:val, "group") ? v:val.group : wplus#keys#module_group(get(v:val, "module", get(v:val, "name", "")))) ==# a:group')
 endfunction
 
 " Case-insensitive substring filter over the rendered text. Deliberately not

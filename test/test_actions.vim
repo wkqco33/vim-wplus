@@ -249,3 +249,57 @@ function! Test_actions_popup_resize_keeps_selection_description_and_hint_visible
         let &lines = l:lines
     endtry
 endfunction
+
+function! Test_actions_popup_switches_groups_with_left_and_right_arrows() abort
+    if !has('popupwin') | return | endif
+    let l:columns = &columns
+    let l:lines = &lines
+    try
+        set columns=100 lines=30
+        WplusActions
+        let l:popup = popup_list()[0]
+        call assert_match('\[전체\]', s:popup_text(l:popup))
+        call assert_match('←→ group', s:popup_text(l:popup))
+
+        " Move right to nav (탐색), then edit (편집), then git (Git)
+        call wplus#keys#ui#filter(l:popup, "\<Right>")
+        call assert_match('\[탐색\]', s:popup_text(l:popup))
+        call assert_match('Harpoon', s:popup_text(l:popup))
+
+        call wplus#keys#ui#filter(l:popup, "\<Right>")
+        call assert_match('\[편집\]', s:popup_text(l:popup))
+        call assert_match('파일 포맷', s:popup_text(l:popup))
+
+        call wplus#keys#ui#filter(l:popup, "\<Right>")
+        call assert_match('\[Git\]', s:popup_text(l:popup))
+        call assert_match('Git Blame', s:popup_text(l:popup))
+
+        " Tab to Keys preserves the active group filter
+        call wplus#keys#ui#filter(l:popup, "\<Tab>")
+        call assert_match('Keys ', s:popup_text(l:popup))
+        call assert_match('\[Git\]', s:popup_text(l:popup))
+
+        " Left wraps back from first group (전체) to last group
+        call wplus#keys#ui#filter(l:popup, "\<Tab>")
+        call wplus#keys#ui#filter(l:popup, "\<Tab>")
+        call wplus#keys#ui#filter(l:popup, "\<Tab>")
+        call assert_match('Actions ', s:popup_text(l:popup))
+        call wplus#keys#ui#filter(l:popup, "\<Left>")
+        call wplus#keys#ui#filter(l:popup, "\<Left>")
+        call wplus#keys#ui#filter(l:popup, "\<Left>")
+        call assert_match('\[전체\]', s:popup_text(l:popup))
+        call wplus#keys#ui#filter(l:popup, "\<Left>")
+        call assert_match('\[도구\]', s:popup_text(l:popup))
+        call assert_match('플러그인 상태 점검', s:popup_text(l:popup))
+
+        " Narrow terminal still keeps active group visible
+        set columns=40 lines=15
+        doautocmd VimResized
+        redraw!
+        call assert_match('\[도구\]', s:popup_text(l:popup))
+    finally
+        call wplus#keys#close()
+        let &columns = l:columns
+        let &lines = l:lines
+    endtry
+endfunction

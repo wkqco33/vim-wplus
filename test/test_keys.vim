@@ -191,3 +191,24 @@ function! Test_keys_ignores_mappings_without_script() abort
     call assert_true(!empty(s:lsp), 'lsp module script should be sourced')
     call assert_equal('lsp', wplus#keys#_test_module_of_sid(s:lsp[0].sid))
 endfunction
+
+function! Test_keys_groups_partition_entries_by_module() abort
+    let l:groups = wplus#keys#groups()
+    call assert_equal('all', l:groups[0].id)
+    call assert_true(len(l:groups) >= 8, 'should define functional groups')
+
+    let l:all_keys = wplus#keys#entries('keys')
+    call assert_equal(l:all_keys, wplus#keys#filter_group(l:all_keys, 'all'))
+
+    let l:git_keys = wplus#keys#filter_group(l:all_keys, 'git')
+    call assert_true(!empty(l:git_keys), 'git group should contain git keymaps')
+    for l:entry in l:git_keys
+        call assert_equal('git', wplus#keys#module_group(l:entry.module))
+    endfor
+
+    let l:lsp_cmds = wplus#keys#filter_group(wplus#keys#entries('commands'), 'lsp')
+    call assert_true(!empty(l:lsp_cmds), 'lsp group should contain lsp commands')
+    for l:entry in l:lsp_cmds
+        call assert_equal('lsp', wplus#keys#module_group(l:entry.module))
+    endfor
+endfunction
