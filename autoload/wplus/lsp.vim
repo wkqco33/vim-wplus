@@ -31,6 +31,7 @@ let g:wplus_lsp_complete_delay  = get(g:, 'wplus_lsp_complete_delay',  300)
 " Show identifier completion after a short token, while still relying on
 " server triggerCharacters for punctuation-driven member completion.
 let g:wplus_lsp_complete_min_chars = get(g:, 'wplus_lsp_complete_min_chars', 2)
+let g:wplus_python_venv            = get(g:, 'wplus_python_venv',            '')
 let g:wplus_lsp_servers = get(g:, 'wplus_lsp_servers', {
     \ 'go': ['gopls'],
     \ 'c': ['clangd'],
@@ -475,6 +476,53 @@ function! s:resolve_server_config(ft, root) abort
     return l:configured
 endfunction
 
+function! s:venv_python_bin(venv) abort
+    if empty(a:venv) | return '' | endif
+    let l:cands = has('win32')
+        \ ? [a:venv . '/Scripts/python.exe', a:venv . '/Scripts/python']
+        \ : [a:venv . '/bin/python', a:venv . '/bin/python3']
+    for l:cand in l:cands
+        if executable(l:cand) || filereadable(l:cand)
+            return l:cand
+        endif
+    endfor
+    return ''
+endfunction
+
+function! s:find_python_venv(root) abort
+    let l:explicit = expand(get(g:, 'wplus_python_venv', ''))
+    if !empty(l:explicit) && !empty(s:venv_python_bin(l:explicit))
+        return l:explicit
+    endif
+    if !empty($VIRTUAL_ENV) && !empty(s:venv_python_bin($VIRTUAL_ENV))
+        return $VIRTUAL_ENV
+    endif
+    if !empty($CONDA_PREFIX) && !empty(s:venv_python_bin($CONDA_PREFIX))
+        return $CONDA_PREFIX
+    endif
+    if !empty(a:root)
+        for l:name in ['.venv', 'venv', '.env', 'env']
+            let l:cand = a:root . '/' . l:name
+            if !empty(s:venv_python_bin(l:cand))
+                return l:cand
+            endif
+        endfor
+    endif
+    return ''
+endfunction
+
+function! s:build_server_env(ft, root) abort
+    if a:ft !=# 'python' | return {} | endif
+    let l:venv = s:find_python_venv(a:root)
+    if empty(l:venv) | return {} | endif
+    let l:bin_dir = l:venv . (has('win32') ? '/Scripts' : '/bin')
+    let l:sep = has('win32') ? ';' : ':'
+    return {
+        \ 'VIRTUAL_ENV': l:venv,
+        \ 'PATH': empty($PATH) ? l:bin_dir : l:bin_dir . l:sep . $PATH,
+        \ }
+endfunction
+
 function! s:start_server(ft) abort
     let l:root = s:project_root()
     let l:key = s:server_key(a:ft, l:root)
@@ -493,13 +541,21 @@ function! s:start_server(ft) abort
         call s:activate_server(a:ft)
         return
     endif
-    let l:job = job_start(l:cmd, {'in_mode': 'raw', 'out_mode': 'raw', 'out_cb': {c, m -> s:on_stdout(a:ft, l:key, c, m)}, 'err_cb': {c, m -> s:log(a:ft, 'STDERR', m)}})
+    let l:job_opts = {'in_mode': 'raw', 'out_mode': 'raw', 'out_cb': {c, m -> s:on_stdout(a:ft, l:key, c, m)}, 'err_cb': {c, m -> s:log(a:ft, 'STDERR', m)}}
+    let l:env = s:build_server_env(a:ft, l:root)
+    if !empty(l:env)
+        let l:job_opts.env = l:env
+    endif
+    let l:venv = a:ft ==# 'python' ? s:find_python_venv(l:root) : ''
+    let l:python_path = !empty(l:venv) ? s:venv_python_bin(l:venv) : ''
+    let l:job = job_start(l:cmd, l:job_opts)
     if type(l:job) != v:t_job | return | endif
     let s:root_servers[l:key] = {
         \ 'key': l:key,
         \ 'ft': a:ft,
         \ 'job': l:job,
         \ 'root': l:root,
+        \ 'python_path': l:python_path,
         \ 'opened_uris': {},
         \ 'channel': job_getchannel(l:job),
         \ 'last_id': 0,
@@ -514,7 +570,9 @@ function! s:start_server(ft) abort
     call s:send(a:ft, 'initialize', {
         \ 'processId': getpid(),
         \ 'rootUri': s:get_uri(l:root),
-        \ 'capabilities': {'textDocument': {
+        \ 'capabilities': {
+        \   'workspace': {'configuration': v:true},
+        \   'textDocument': {
         \   'synchronization': {'didChange': 1, 'willSave': v:true, 'didSave': v:true},
         \   'hover': {'contentFormat': ['plaintext', 'markdown']},
         \   'definition': {'dynamicRegistration': v:true},
@@ -709,9 +767,13 @@ function! s:handle_request_result(ft, method, result, ...) abort
     let l:req = a:0 ? a:1 : {}
     let l:req_uri = type(l:req) == v:t_dict ? get(l:req, 'uri', '') : ''
     if a:method ==# 'initialize'
-        let s:servers[a:ft].caps = get(a:result, 'capabilities', {})
+        let s:servers[a:ft].caps = type(a:result) == v:t_dict ? get(a:result, 'capabilities', {}) : {}
         let s:servers[a:ft].initialized = 1
         call s:send(a:ft, 'initialized', {}, 1)
+        let l:py = get(s:servers[a:ft], 'python_path', '')
+        if a:ft ==# 'python' && !empty(l:py)
+            call s:send(a:ft, 'workspace/didChangeConfiguration', {'settings': {'python': {'pythonPath': l:py}}}, 1)
+        endif
         call s:did_open(a:ft, get(l:req, 'bufnr', bufnr('%')))
         silent! redrawstatus
     elseif a:method ==# 'textDocument/definition'
@@ -779,10 +841,65 @@ function! s:handle_request_result(ft, method, result, ...) abort
     endif
 endfunction
 
+function! s:send_response(ft, id, result) abort
+    if !has_key(s:servers, a:ft) | return | endif
+    let l:s = s:servers[a:ft]
+    if !s:job_running(l:s.job) | return | endif
+    let l:resp = {'jsonrpc': '2.0', 'id': a:id, 'result': a:result}
+    let l:payload = json_encode(l:resp)
+    let l:msg = 'Content-Length: ' . strlen(l:payload) . "\r\n\r\n" . l:payload
+    call s:log(a:ft, 'SEND_RESP', l:payload)
+    try
+        call ch_sendraw(l:s.channel, l:msg)
+    catch
+        call s:log(a:ft, 'SEND_RESP_ERR', v:exception)
+    endtry
+endfunction
+
+function! s:workspace_configuration_items(ft, python_path, items) abort
+    let l:out = []
+    if type(a:items) != v:t_list | return l:out | endif
+    for l:item in a:items
+        let l:section = type(l:item) == v:t_dict ? get(l:item, 'section', '') : ''
+        if a:ft ==# 'python' && !empty(a:python_path)
+            if l:section ==# 'python'
+                call add(l:out, {'pythonPath': a:python_path})
+            elseif l:section ==# 'python.pythonPath'
+                call add(l:out, a:python_path)
+            else
+                call add(l:out, {})
+            endif
+        else
+            call add(l:out, {})
+        endif
+    endfor
+    return l:out
+endfunction
+
+function! s:handle_server_request(ft, req) abort
+    let l:id = a:req.id
+    let l:method = get(a:req, 'method', '')
+    let l:params = get(a:req, 'params', {})
+    if l:method ==# 'workspace/configuration'
+        let l:py = has_key(s:servers, a:ft) ? get(s:servers[a:ft], 'python_path', '') : ''
+        let l:res = s:workspace_configuration_items(a:ft, l:py, type(l:params) == v:t_dict ? get(l:params, 'items', []) : [])
+        call s:send_response(a:ft, l:id, l:res)
+    else
+        call s:send_response(a:ft, l:id, v:null)
+    endif
+endfunction
+
 function! s:handle_response(ft, resp) abort
     if !has_key(a:resp, 'id')
         call s:handle_notification(a:ft, a:resp)
         return
+    endif
+    if has_key(a:resp, 'method') && !has_key(a:resp, 'result') && !has_key(a:resp, 'error')
+        let l:pending = has_key(s:servers, a:ft) ? get(s:servers[a:ft].requests, a:resp.id, {}) : {}
+        if empty(l:pending) || (type(l:pending) == v:t_dict ? get(l:pending, 'method', '') : l:pending) !=# a:resp.method
+            call s:handle_server_request(a:ft, a:resp)
+            return
+        endif
     endif
     let l:id = a:resp.id
     if !has_key(s:servers, a:ft) | return | endif
@@ -2339,6 +2456,18 @@ endfunction
 
 function! wplus#lsp#_test_resolve_server_config(ft, root) abort
     return s:resolve_server_config(a:ft, a:root)
+endfunction
+
+function! wplus#lsp#_test_find_python_venv(root) abort
+    return s:find_python_venv(a:root)
+endfunction
+
+function! wplus#lsp#_test_build_server_env(ft, root) abort
+    return s:build_server_env(a:ft, a:root)
+endfunction
+
+function! wplus#lsp#_test_workspace_configuration_items(ft, python_path, items) abort
+    return s:workspace_configuration_items(a:ft, a:python_path, a:items)
 endfunction
 
 function! wplus#lsp#_test_get_uri(path) abort

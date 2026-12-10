@@ -23,7 +23,7 @@ let s:known_options = [
     \ 'wplus_textobj_enabled', 'wplus_bufdelete_enabled', 'wplus_quickfix_enabled', 'wplus_grep_enabled',
     \ 'wplus_root_enabled', 'wplus_terminal_enabled', 'wplus_lsp_enabled', 'wplus_lsp_log_enabled',
     \ 'wplus_lsp_signcolumn', 'wplus_lsp_cache_ttl', 'wplus_lsp_sig_delay', 'wplus_lsp_change_delay',
-    \ 'wplus_lsp_diag_delay', 'wplus_lsp_request_timeout', 'wplus_lsp_inlay_hints', 'wplus_finder_enabled',
+    \ 'wplus_lsp_diag_delay', 'wplus_lsp_request_timeout', 'wplus_lsp_inlay_hints', 'wplus_python_venv', 'wplus_finder_enabled',
     \ 'wplus_explorer_enabled', 'wplus_explorer_max_entries', 'wplus_explorer_max_depth', 'wplus_session_enabled',
     \ 'wplus_todo_enabled', 'wplus_conflict_enabled', 'wplus_ai_enabled', 'wplus_ai_provider',
     \ 'wplus_ai_model', 'wplus_ai_completion_model', 'wplus_ai_api_key', 'wplus_ai_temperature', 'wplus_ai_max_tokens',
