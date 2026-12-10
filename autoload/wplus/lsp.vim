@@ -387,6 +387,33 @@ function! s:server_key(ft, root) abort
     return a:ft . "\n" . a:root
 endfunction
 
+let s:status_override = {}
+
+function! wplus#lsp#_test_set_status_override(dict) abort
+    let s:status_override = copy(a:dict)
+endfunction
+
+function! wplus#lsp#status() abort
+    if !empty(s:status_override)
+        return copy(s:status_override)
+    endif
+    if !get(g:, 'wplus_lsp_enabled', 1)
+        return {'state': 'disabled', 'server': ''}
+    endif
+    let l:ft = &filetype
+    let l:root = s:project_root()
+    let l:cmd = s:resolve_server_config(l:ft, l:root)
+    let l:name = !empty(l:cmd) ? fnamemodify(l:cmd[0], ':t') : ''
+    let l:server = get(s:root_servers, s:server_key(l:ft, l:root), {})
+    if empty(l:server) || !s:job_running(l:server.job)
+        return {'state': 'inactive', 'server': l:name}
+    endif
+    if !get(l:server, 'initialized', 0)
+        return {'state': 'starting', 'server': l:name}
+    endif
+    return {'state': 'active', 'server': empty(l:name) ? l:ft : l:name}
+endfunction
+
 function! wplus#lsp#action_unavailable(method) abort
     let l:server = get(s:root_servers, s:server_key(&filetype, s:project_root()), {})
     if empty(l:server) || !s:job_running(l:server.job)
@@ -678,6 +705,7 @@ function! s:handle_request_result(ft, method, result, ...) abort
         let s:servers[a:ft].initialized = 1
         call s:send(a:ft, 'initialized', {}, 1)
         call s:did_open(a:ft, get(l:req, 'bufnr', bufnr('%')))
+        silent! redrawstatus
     elseif a:method ==# 'textDocument/definition'
         if get(l:req, 'tag', '') ==# 'peek'
             call s:peek_definition(a:result)

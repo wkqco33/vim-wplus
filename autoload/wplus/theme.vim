@@ -420,6 +420,7 @@ function! wplus#theme#apply() abort
         \ 'WplusSlNC': l:p.hint . ' ' . l:p.bg_mid,
         \ 'WplusSlErr': l:p.error . ' ' . l:p.bg_mid,
         \ 'WplusSlWarn': l:p.warn . ' ' . l:p.bg_mid,
+        \ 'WplusSlLspOn': l:p.added . ' ' . l:p.bg_mid,
         \ 'WplusTabSel': 'gui=bold cterm=bold ' . l:p.bg_dark_fg . ' ' . l:p.sl_norm_bg,
         \ 'WplusTabNormal': l:p.hint . ' ' . l:p.bg_mid,
         \ 'WplusTabFill': l:p.hint . ' ' . l:p.bg_mid,

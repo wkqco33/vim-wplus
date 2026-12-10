@@ -106,6 +106,24 @@ function! s:ai_indicator() abort
     return ''
 endfunction
 
+function! s:lsp_status() abort
+    if &buftype !=# ''
+        return ''
+    endif
+    if !exists('*wplus#lsp#status')
+        return ''
+    endif
+    let l:st = wplus#lsp#status()
+    let l:state = get(l:st, 'state', 'inactive')
+    let l:srv = substitute(get(l:st, 'server', ''), '%', '%%', 'g')
+    if l:state ==# 'active'
+        return '%#WplusSlLspOn# ● LSP:' . (empty(l:srv) ? 'on' : l:srv) . ' %#WplusSlMid#'
+    elseif l:state ==# 'starting'
+        return '%#WplusSlWarn# ◌ LSP:' . (empty(l:srv) ? 'init' : l:srv) . '… %#WplusSlMid#'
+    endif
+    return '%#WplusSlRight# ○ LSP:off %#WplusSlMid#'
+endfunction
+
 " ── build functions (called via %{} in statusline) ────────────────────────
 
 function! wplus#statusline#active() abort
@@ -125,6 +143,7 @@ function! wplus#statusline#active() abort
         let sl .= ' ' . substitute(l:hint, '\V%', '%%', 'g') . ' Actions  '
     endif
     let sl .= s:diagnostics()
+    let sl .= s:lsp_status()
     let sl .= '%#WplusSlRight# '
     let sl .= '%{&filetype!=""?&filetype:"no ft"}  '
     let sl .= '%{&fileencoding!=""?&fileencoding:&encoding}  '
