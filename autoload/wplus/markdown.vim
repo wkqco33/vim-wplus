@@ -35,9 +35,17 @@ function! s:sanitize_url(url) abort
 endfunction
 
 function! s:slugify(text) abort
-    let l:s = tolower(a:text)
-    let l:s = substitute(l:s, '\v[^a-z0-9가-힣 _-]', '', 'g')
-    let l:s = substitute(trim(l:s), '\v\s+', '-', 'g')
+    let l:chars = []
+    for l:ch in split(tolower(a:text), '\zs')
+        let l:nr = char2nr(l:ch)
+        if (l:nr >= 97 && l:nr <= 122)
+            \ || (l:nr >= 48 && l:nr <= 57)
+            \ || (l:nr >= 0xAC00 && l:nr <= 0xD7A3)
+            \ || l:ch ==# ' ' || l:ch ==# '_' || l:ch ==# '-'
+            call add(l:chars, l:ch)
+        endif
+    endfor
+    let l:s = substitute(trim(join(l:chars, '')), '\v\s+', '-', 'g')
     return empty(l:s) ? 'section' : l:s
 endfunction
 

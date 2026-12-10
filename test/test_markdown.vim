@@ -240,3 +240,16 @@ function! Test_markdown_server_exits_on_stdin_eof() abort
     call assert_equal('dead', l:status, 'Server should exit automatically when stdin closes')
     call assert_false(isdirectory(l:tmp), 'Server should clean up tmp_dir on exit')
 endfunction
+
+function! Test_markdown_slugify_unicode_and_ascii_headings() abort
+    let l:lines = [
+        \ '# 변경 이력 (v1.3.2)',
+        \ '## Hello_World - Test!',
+        \ '### !!!',
+        \ ]
+    let l:html = wplus#markdown#to_html(l:lines)
+
+    call assert_match('<h1 id="변경-이력-v132">', l:html)
+    call assert_match('<h2 id="hello_world---test">', l:html)
+    call assert_match('<h3 id="section">', l:html)
+endfunction
