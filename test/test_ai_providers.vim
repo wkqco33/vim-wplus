@@ -406,3 +406,33 @@ function! Test_ai_commit_blocks_staged_sensitive_file() abort
     call wplus#ai#_test_clear_send_interceptor()
 endfunction
 
+function! Test_openai_reasoning_effort_payload() abort
+    let l:saved_provider = g:wplus_ai_provider
+    let l:saved_model = g:wplus_ai_model
+    try
+        let g:wplus_ai_provider = 'openai'
+        let g:wplus_ai_model = 'Qwen3.8-Flash-Next'
+        unlet! g:wplus_ai_openai_reasoning_effort g:wplus_ai_suggest_reasoning_effort
+
+        let l:suggest_default = json_decode(wplus#ai#provider#build_suggest_payload('return ', ''))
+        call assert_false(has_key(l:suggest_default, 'reasoning_effort'),
+            \ 'reasoning_effort must be omitted when unset')
+
+        let g:wplus_ai_openai_reasoning_effort = 'low'
+        let l:cmd_low = json_decode(wplus#ai#provider#build_request_payload('usr'))
+        let l:suggest_low = json_decode(wplus#ai#provider#build_suggest_payload('return ', ''))
+        call assert_equal('low', get(l:cmd_low, 'reasoning_effort', ''))
+        call assert_equal('low', get(l:suggest_low, 'reasoning_effort', ''))
+
+        let g:wplus_ai_suggest_reasoning_effort = 'none'
+        let l:cmd_still_low = json_decode(wplus#ai#provider#build_request_payload('usr'))
+        let l:suggest_none = json_decode(wplus#ai#provider#build_suggest_payload('return ', ''))
+        call assert_equal('low', get(l:cmd_still_low, 'reasoning_effort', ''))
+        call assert_equal('none', get(l:suggest_none, 'reasoning_effort', ''))
+    finally
+        unlet! g:wplus_ai_openai_reasoning_effort g:wplus_ai_suggest_reasoning_effort
+        let g:wplus_ai_provider = l:saved_provider
+        let g:wplus_ai_model = l:saved_model
+    endtry
+endfunction
+

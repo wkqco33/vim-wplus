@@ -282,6 +282,12 @@ function! s:build_openai_payload(spec) abort
     else
         let l:body.max_tokens = a:spec.max_tokens
     endif
+    let l:effort = get(a:spec, 'purpose', '') ==# 'suggest'
+        \ ? get(g:, 'wplus_ai_suggest_reasoning_effort', get(g:, 'wplus_ai_openai_reasoning_effort', ''))
+        \ : get(g:, 'wplus_ai_openai_reasoning_effort', '')
+    if !empty(l:effort)
+        let l:body.reasoning_effort = l:effort
+    endif
     return json_encode(l:body)
 endfunction
 
