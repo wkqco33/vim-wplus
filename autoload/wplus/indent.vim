@@ -13,6 +13,7 @@ let g:wplus_indent_ft_exclude    = get(g:, 'wplus_indent_ft_exclude',
 " syntax match + conceal.
 
 function! wplus#indent#enable() abort
+    if get(b:, 'wplus_largefile', 0) | return | endif
     if index(g:wplus_indent_ft_exclude, &filetype) >= 0 | return | endif
 
     let sw = shiftwidth()

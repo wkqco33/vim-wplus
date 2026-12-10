@@ -45,7 +45,7 @@ function! wplus#illuminate#set_paused(val) abort
 endfunction
 
 function! s:trigger() abort
-    if s:paused | return | endif
+    if s:paused || get(b:, 'wplus_largefile', 0) | return | endif
     if index(g:wplus_illuminate_ft_block, &filetype) >= 0
         call s:clear()
         return

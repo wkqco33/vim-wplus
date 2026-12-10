@@ -176,3 +176,6 @@ $RECYCLE.BIN/
 
 # wplus test artifacts
 load_errors.txt
+
+# Generated Vim help tags
+doc/tags

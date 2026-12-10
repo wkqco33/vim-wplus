@@ -905,6 +905,7 @@ COMMANDS ~
   fold         :WfoldToggle  :WfoldOpenAll  :WfoldCloseAll  :WfoldCloseOthers
   format       :Wformat
   gitgutter    :WplusGitRevertHunk  :WplusGitStageHunk
+  gitstatus    :WgitStatus
   grep         :Wgrep  :WgrepWord  :WgrepRx
   harpoon      :WharpoonAdd  :WharpoonRemove  :WharpoonList
   health       :WplusHealth
@@ -927,6 +928,7 @@ COMMANDS ~
   scratch      :WscratchToggle  :WscratchVertical
   session      :WsessionSave  :WsessionLoad  :WsessionDelete
   theme        :WplusTheme
+  undotree     :WundoTree
   update       :WplusUpdate  :WplusUpdateCheck
   terminal     :WterminalToggle  :WplusTerminalToggle
   todo         :WtodoFind  :WtodoQuickfix

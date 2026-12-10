@@ -84,6 +84,12 @@ function! s:validate_config() abort
             echomsg '[wplus] Warning: wplus_update_check_interval must be a non-negative number, reset to 86400'
         endif
     endif
+    if exists('g:wplus_largefile_size')
+        if type(g:wplus_largefile_size) != v:t_number || g:wplus_largefile_size < 0
+            let g:wplus_largefile_size = 1048576
+            echomsg '[wplus] Warning: wplus_largefile_size must be a non-negative number, reset to 1048576'
+        endif
+    endif
 
     " Validate string settings
     if exists('g:wplus_indent_char')
@@ -112,7 +118,7 @@ let g:wplus_load_errors = get(g:, 'wplus_load_errors', [])
 "
 " Not listed here, deliberately:
 "   repeat  - autoloaded shim only, has no setup(). See autoload/wplus/repeat.vim.
-let s:modules = ['theme', 'commentary', 'pairs', 'altfile', 'indent', 'statusline', 'tabline', 'gitgutter', 'blame', 'illuminate', 'surround', 'format', 'yankhighlight', 'textobj', 'bufdelete', 'quickfix', 'grep', 'root', 'terminal', 'lsp', 'finder', 'explorer', 'session', 'todo', 'conflict', 'ai', 'multicursor', 'register', 'outline', 'diffview', 'harpoon', 'marks', 'scratch', 'run', 'project', 'history', 'fold', 'vscode', 'keys', 'update', 'health']
+let s:modules = ['theme', 'largefile', 'commentary', 'pairs', 'altfile', 'indent', 'statusline', 'tabline', 'gitgutter', 'blame', 'illuminate', 'surround', 'format', 'yankhighlight', 'textobj', 'bufdelete', 'quickfix', 'grep', 'root', 'terminal', 'lsp', 'finder', 'explorer', 'session', 'todo', 'conflict', 'ai', 'multicursor', 'register', 'outline', 'diffview', 'gitstatus', 'undotree', 'harpoon', 'marks', 'scratch', 'run', 'project', 'history', 'fold', 'vscode', 'keys', 'update', 'health']
 
 " Exposed so the reference (:WplusKeys → Modules) can list every module, not
 " just the ones that still own a registered mapping. Kept as a function so it

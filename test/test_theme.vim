@@ -106,7 +106,7 @@ function! Test_theme_command_and_completion() abort
     call wplus#theme#setup()
     call assert_equal(2, exists(':WplusTheme'))
     let l:cand = wplus#theme#complete('git', 'WplusTheme git', 14)
-    call assert_equal(['github-dark'], l:cand)
+    call assert_equal(['github-dark', 'github-light'], l:cand)
 endfunction
 
 function! Test_theme_setup_respects_g_wplus_theme() abort
@@ -127,4 +127,45 @@ function! Test_theme_unknown_name_does_not_crash() abort
     let l:before = get(g:, 'colors_name', '')
     call assert_false(wplus#theme#use('nonexistent-theme-xyz'))
     call assert_equal(l:before, get(g:, 'colors_name', ''))
+endfunction
+
+function! Test_theme_light_presets_set_light_background() abort
+    set termguicolors
+    call wplus#theme#setup()
+    let l:expected = {
+        \ 'github-light': '#ffffff',
+        \ 'gruvbox-light': '#fbf1c7',
+        \ }
+    for [l:name, l:bg] in items(l:expected)
+        call assert_true(index(wplus#theme#list(), l:name) >= 0, 'Missing light theme: ' . l:name)
+        call wplus#theme#use(l:name)
+        call assert_equal('light', &background, 'Expected light background for ' . l:name)
+        call assert_equal('wplus-' . l:name, get(g:, 'colors_name', ''))
+        call assert_equal(l:bg, tolower(synIDattr(synIDtrans(hlID('Normal')), 'bg#')))
+        call assert_equal('', synIDattr(synIDtrans(hlID('Conceal')), 'bg#'))
+    endfor
+    call wplus#theme#use('github-dark')
+endfunction
+
+function! Test_theme_picker_live_preview_cancel_and_confirm() abort
+    if !exists('*popup_create') | return | endif
+    set termguicolors
+    call wplus#theme#setup()
+    call wplus#theme#use('github-dark')
+
+    " Open picker, move down to preview next theme, then Esc to restore
+    let l:winid = wplus#theme#pick()
+    call assert_true(l:winid > 0)
+    call wplus#theme#_filter(l:winid, 'j')
+    call assert_notequal('wplus-github-dark', get(g:, 'colors_name', ''))
+    call wplus#theme#_filter(l:winid, "\<Esc>")
+    call assert_equal('wplus-github-dark', get(g:, 'colors_name', ''))
+
+    " Open picker, move down, then Enter to confirm
+    let l:winid2 = wplus#theme#pick()
+    call wplus#theme#_filter(l:winid2, 'j')
+    let l:previewed = get(g:, 'colors_name', '')
+    call wplus#theme#_filter(l:winid2, "\<CR>")
+    call assert_equal(l:previewed, get(g:, 'colors_name', ''))
+    call wplus#theme#use('github-dark')
 endfunction

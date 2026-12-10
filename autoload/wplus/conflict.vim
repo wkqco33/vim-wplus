@@ -229,8 +229,8 @@ function! wplus#conflict#setup() abort
     
     augroup WplusConflict
         autocmd!
-        autocmd BufEnter * call s:find_conflicts() | call s:highlight_conflicts()
-        autocmd BufWritePost * call s:find_conflicts() | call s:highlight_conflicts()
+        autocmd BufEnter * if !get(b:, 'wplus_largefile', 0) | call s:find_conflicts() | call s:highlight_conflicts() | endif
+        autocmd BufWritePost * if !get(b:, 'wplus_largefile', 0) | call s:find_conflicts() | call s:highlight_conflicts() | endif
     augroup END
     
     " Commands

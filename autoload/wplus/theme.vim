@@ -57,7 +57,7 @@ function! wplus#theme#load_colorscheme(name) abort
     if exists('syntax_on')
         syntax reset
     endif
-    set background=dark
+    execute 'set background=' . get(l:p, 'bg_mode', 'dark')
     let g:colors_name = 'wplus-' . a:name
 
     " ── Core UI ───────────────────────────────────────────────────────────
@@ -150,11 +150,99 @@ function! wplus#theme#load_colorscheme(name) abort
     return 1
 endfunction
 
+let s:picker = {'winid': -1, 'items': [], 'idx': 0, 'orig_theme': '', 'orig_colors': '', 'orig_bg': ''}
+
+function! s:picker_render() abort
+    if s:picker.winid == -1 || empty(popup_getpos(s:picker.winid)) | return | endif
+    let l:lines = [' Select Theme (j/k move, Enter apply, Esc cancel)']
+    call add(l:lines, ' ' . repeat('─', 46))
+    for l:i in range(len(s:picker.items))
+        let l:prefix = l:i == s:picker.idx ? ' > ' : '   '
+        let l:tag = s:picker.items[l:i] ==# s:picker.orig_theme ? ' (current)' : ''
+        call add(l:lines, l:prefix . s:picker.items[l:i] . l:tag)
+    endfor
+    call popup_settext(s:picker.winid, l:lines)
+    call win_execute(s:picker.winid, 'call cursor(' . (3 + s:picker.idx) . ', 1)')
+endfunction
+
+function! s:picker_close(restore) abort
+    if s:picker.winid != -1 && !empty(popup_getpos(s:picker.winid))
+        call popup_close(s:picker.winid)
+    endif
+    let s:picker.winid = -1
+    if a:restore
+        let g:wplus_theme = s:picker.orig_theme
+        execute 'set background=' . s:picker.orig_bg
+        if !empty(s:picker.orig_colors)
+            silent! execute 'colorscheme ' . s:picker.orig_colors
+        else
+            silent! colorscheme default
+        endif
+        call wplus#theme#apply()
+    endif
+endfunction
+
+function! wplus#theme#_filter(winid, key) abort
+    if a:winid != s:picker.winid | return 0 | endif
+    if a:key ==# "\<Esc>" || a:key ==# 'q' || a:key ==# "\<C-c>"
+        call s:picker_close(1)
+        return 1
+    elseif a:key ==# "\<CR>"
+        let l:chosen = s:picker.items[s:picker.idx]
+        call s:picker_close(0)
+        call wplus#theme#use(l:chosen)
+        call wplus#util#info_msg('theme', 'Applied theme: ' . l:chosen)
+        return 1
+    elseif a:key ==# 'j' || a:key ==# "\<Down>" || a:key ==# "\<C-n>"
+        let s:picker.idx = (s:picker.idx + 1) % len(s:picker.items)
+        call wplus#theme#use(s:picker.items[s:picker.idx])
+        call s:picker_render()
+        return 1
+    elseif a:key ==# 'k' || a:key ==# "\<Up>" || a:key ==# "\<C-p>"
+        let s:picker.idx = (s:picker.idx - 1 + len(s:picker.items)) % len(s:picker.items)
+        call wplus#theme#use(s:picker.items[s:picker.idx])
+        call s:picker_render()
+        return 1
+    endif
+    return 1
+endfunction
+
+function! wplus#theme#pick() abort
+    if !exists('*popup_create')
+        let l:cur = get(g:, 'wplus_theme', 'default')
+        call wplus#util#info_msg('theme', 'Current: ' . l:cur . ' | Available: ' . join(wplus#theme#list(), ', '))
+        return -1
+    endif
+    call s:picker_close(0)
+    let l:items = wplus#theme#list()
+    let l:cur = get(g:, 'wplus_theme', 'default')
+    let l:idx = max([0, index(l:items, l:cur)])
+    let s:picker = {
+        \ 'winid': -1,
+        \ 'items': l:items,
+        \ 'idx': l:idx,
+        \ 'orig_theme': l:cur,
+        \ 'orig_colors': get(g:, 'colors_name', ''),
+        \ 'orig_bg': &background,
+        \ }
+    let s:picker.winid = popup_create([], wplus#util#popup_options({
+        \ 'title': ' wplus theme ',
+        \ 'pos': 'center',
+        \ 'minwidth': 50,
+        \ 'maxwidth': 56,
+        \ 'minheight': len(l:items) + 2,
+        \ 'cursorline': 1,
+        \ 'filter': 'wplus#theme#_filter',
+        \ 'mapping': 0,
+        \ }))
+    call s:picker_render()
+    return s:picker.winid
+endfunction
+
 function! wplus#theme#use(name) abort
     let l:name = trim(a:name)
     if empty(l:name)
-        let l:cur = get(g:, 'wplus_theme', 'default')
-        call wplus#util#info_msg('theme', 'Current: ' . l:cur . ' | Available: ' . join(wplus#theme#list(), ', '))
+        call wplus#theme#pick()
         return 1
     endif
     let l:normalized = substitute(l:name, '\m^wplus-', '', '')

@@ -46,7 +46,19 @@ function! s:git_branch() abort
     endif
     let root = b:wplus_git_root
     if empty(root) | return '' | endif
-    let head = root . '/.git/HEAD'
+    let l:marker = root . '/.git'
+    if isdirectory(l:marker)
+        let head = l:marker . '/HEAD'
+    elseif filereadable(l:marker)
+        let l:gitdir = matchstr(get(readfile(l:marker, '', 1), 0, ''), '\m^gitdir:\s*\zs.*')
+        if empty(l:gitdir) | return '' | endif
+        if l:gitdir !~# '\m^\%(/\|[A-Za-z]:[\\/]\)'
+            let l:gitdir = root . '/' . l:gitdir
+        endif
+        let head = l:gitdir . '/HEAD'
+    else
+        return ''
+    endif
     if !filereadable(head) | return '' | endif
     let lines = readfile(head)
     if empty(lines) | return '' | endif
@@ -135,4 +147,8 @@ function! wplus#statusline#setup() abort
         autocmd WinLeave           * setlocal statusline=%!wplus#statusline#inactive()
         autocmd User WplusGitGutterUpdate redrawstatus
     augroup END
+endfunction
+
+function! wplus#statusline#_test_git_branch() abort
+    return s:git_branch()
 endfunction

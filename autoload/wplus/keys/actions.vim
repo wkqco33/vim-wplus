@@ -25,12 +25,18 @@ let s:actions = [
     \     '현재 파일을 Git HEAD와 비교'],
     \ ['WdiffviewRepo', 'diffview', '프로젝트 변경사항', 'Show Project Changes Repository Git Diff 변경 내역',
     \     '저장소 전체를 Git HEAD와 비교'],
+    \ ['WgitStatus', 'gitstatus', 'Git 상태 / 스테이징', 'Git Status Stage Unstage Commit',
+    \     '변경 파일 목록 확인, 스테이징 토글 및 AI 커밋'],
+    \ ['WundoTree', 'undotree', '실행 취소 히스토리', 'Undo Tree History Restore',
+    \     '현재 버퍼의 실행 취소 히스토리 탐색·복원'],
     \ ['Wformat', 'format', '파일 포맷', 'Format Document Formatting',
     \     '현재 버퍼의 서식·들여쓰기 정리'],
     \ ['Wtest', 'run', '테스트 실행', 'Run Tests',
     \     '저장 후 프로젝트 테스트 실행'],
     \ ['WterminalToggle', 'terminal', '터미널 열기/닫기', 'Toggle Terminal',
     \     '내장 터미널 창 표시 전환'],
+    \ ['WplusTheme', 'theme', '테마 변경', 'Theme Colorscheme Dark Light',
+    \     '내장 테마를 실시간 미리보기로 선택·적용'],
     \ ['WplusUpdateCheck', 'update', '업데이트 확인', 'Check Update Plugin Version',
     \     '원격 저장소의 vim-wplus 새 커밋 여부 확인'],
     \ ['WplusUpdate', 'update', '플러그인 업데이트', 'Update Plugin Self Update Upgrade',
@@ -56,6 +62,9 @@ function! s:reason(action) abort
     endif
     if a:action[1] ==# 'update'
         return wplus#update#action_unavailable()
+    endif
+    if a:action[1] ==# 'gitstatus'
+        return wplus#gitstatus#action_unavailable()
     endif
     return ''
 endfunction

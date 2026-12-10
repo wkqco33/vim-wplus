@@ -91,6 +91,7 @@ Plug 'wkqco33/vim-wplus'
 | `gitgutter` | Sign 컬럼 diff | 자동 |
 | `blame` | 인라인 Git Blame | `:BlamerToggle` |
 | `diffview` | Git Diff 뷰어 | `<leader>gd` |
+| `gitstatus` | Git 상태·스테이징·AI 커밋 팝업 | `:WgitStatus` |
 | `conflict` | Git 충돌 해결 | `:WconflictOurs/Theirs` |
 
 ### 🎨 UI
@@ -101,7 +102,7 @@ Plug 'wkqco33/vim-wplus'
 | `tabline` | 버퍼 탭라인 | 자동 |
 | `indent` | 들여쓰기 가이드 | 자동 |
 | `illuminate` | 심볼 하이라이트 | 자동 |
-| `colorscheme` | 내장 전용 테마 5종(`github-dark`, `gruvbox`, `tokyonight`, `catppuccin`, `nord`) 및 하이라이트 통합 | `:WplusTheme` |
+| `colorscheme` | 내장 전용 테마 7종(다크 5 + 라이트 2) 실시간 미리보기 팝업 | `:WplusTheme` |
 
 ### 🛠 코드 도구
 
@@ -120,6 +121,8 @@ Plug 'wkqco33/vim-wplus'
 | `marks` | 마크 시각화 | `<leader>ml` |
 | `todo` | TODO 관리 | `<leader>ft` |
 | `health` | 플러그인·환경 진단 보고서 | `:WplusHealth` |
+| `largefile` | 대용량 파일 자동 경량 모드 | 자동 |
+| `undotree` | 내장 실행 취소 히스토리 팝업 | `:WundoTree` |
 | `update` | 플러그인 자체 업데이트·확인 | `:WplusUpdate`, `:WplusUpdateCheck` |
 
 ### 🔎 레퍼런스

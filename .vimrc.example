@@ -165,7 +165,7 @@ let g:wplus_commentary_enabled = 1
 
 let g:wplus_indent_enabled = 1
 let g:wplus_indent_char = '▏'
-let g:wplus_indent_ft_exclude = ['help', 'nerdtree', 'undotree', 'tagbar']
+let g:wplus_indent_ft_exclude = ['json', 'markdown', 'help', 'nerdtree', 'undotree', 'tagbar']
 
 let g:wplus_illuminate_enabled = 1
 let g:wplus_illuminate_delay = 200
@@ -186,7 +186,11 @@ let g:wplus_multicursor_enabled = 1
 let g:wplus_register_enabled = 1
 let g:wplus_outline_enabled = 1
 let g:wplus_quickfix_enabled = 1
-let g:wplus_theme = 'github-dark'           " 'default' | 'github-dark' | 'gruvbox' | 'tokyonight' | 'catppuccin' | 'nord'
+let g:wplus_theme = 'github-dark'           " 'default' | 'github-dark' | 'gruvbox' | 'tokyonight' | 'catppuccin' | 'nord' | 'github-light' | 'gruvbox-light'
+let g:wplus_largefile_enabled = 1           " 대용량 파일 자동 경량 모드
+let g:wplus_largefile_size = 1048576        " 경량 모드 임계 크기(바이트, 기본 1MB)
+let g:wplus_undotree_enabled = 1            " 내장 실행 취소 히스토리 팝업 (:WundoTree)
+let g:wplus_gitstatus_enabled = 1           " 내장 Git 상태/스테이징 팝업 (:WgitStatus)
 let g:wplus_update_enabled = 1
 let g:wplus_update_auto_check = 0           " 1=Vim 시작 시 백그라운드로 업데이트 여부 확인 (opt-in)
 let g:wplus_update_check_interval = 86400   " 자동 업데이트 확인 최소 간격(초, 기본 24시간)
@@ -260,10 +264,10 @@ let g:wplus_ai_response_max_bytes = 1048576  " 응답 최대 크기
 " <leader>e   : 파일 탐색기 토글 (:WexplorerToggle)
 " :A / :AV / :AS : 헤더↔소스 전환 (altfile)
 
-" 커스텀 Grep 검색 매핑
-nnoremap <leader>fg :Wgrep <C-r><C-w><CR>   " 커서 위치 단어 검색
-nnoremap <leader>fw :WgrepWord<CR>           " 단어 일치 검색
-nnoremap <leader>fR :WgrepRx<CR>             " 정규표현식 검색
+" 커스텀 Grep 검색 매핑 (커서 단어 / 단어 일치 / 정규표현식)
+nnoremap <leader>fg :Wgrep <C-r><C-w><CR>
+nnoremap <leader>fw :WgrepWord<CR>
+nnoremap <leader>fR :WgrepRx<CR>
 
 " ── 2. Harpoon 북마크 (플러그인 기본 내장) ──
 " <leader>ha  : 현재 파일 슬롯에 추가 (:WharpoonAdd)
@@ -297,16 +301,18 @@ nnoremap <leader>fR :WgrepRx<CR>             " 정규표현식 검색
 "   <Tab>: Ghost Text 수락 -> 팝업 메뉴 선택 -> 일반 탭 순으로 처리
 " imap <Tab> <Plug>WaiSmartTab
 " imap <C-Right> <Plug>WaiAcceptWord         " Ghost Text 단어 단위 수락
-nnoremap <leader>am :WaiCommitMsg<CR>        " AI Git 커밋 메시지 생성
-nnoremap <leader>ac :WaiCancel<CR>           " 진행 중인 AI 요청 취소
-nnoremap <leader>ai :WaiToggleSuggest<CR>    " Ghost Text 자동완성 온/오프
-nnoremap <leader>hc :WplusHealth<CR>         " wplus 전체 상태 및 키맵 충돌 진단
+" <leader>am: 커밋 메시지, <leader>ac: 요청 취소, <leader>ai: 자동완성 토글, <leader>hc: 상태 진단
+nnoremap <leader>am :WaiCommitMsg<CR>
+nnoremap <leader>ac :WaiCancel<CR>
+nnoremap <leader>ai :WaiToggleSuggest<CR>
+nnoremap <leader>hc :WplusHealth<CR>
 " <leader>?   : 명령 팔레트에서 작업 검색·실행 (:WplusActions, 기본 제공)
 " :WplusKeys / :WplusCommands / :WplusModules : 참조 화면 바로 열기
 
-vnoremap <leader>ar :WaiReview<CR>           " [Visual] 선택 영역 코드 리뷰
-vnoremap <leader>ae :WaiExplain<CR>          " [Visual] 선택 영역 단계별 설명
-vnoremap <leader>af :WaiRefactor<CR>         " [Visual] 선택 영역 리팩토링 제안
+" [Visual] <leader>ar: 코드 리뷰, <leader>ae: 단계별 설명, <leader>af: 리팩토링 제안
+vnoremap <leader>ar :WaiReview<CR>
+vnoremap <leader>ae :WaiExplain<CR>
+vnoremap <leader>af :WaiRefactor<CR>
 
 " ── 5. Git 도구 (Gitgutter, Blame, Diffview, Conflict) ──
 " ]h / [h     : 다음/이전 Git 변경 Hunk (gitgutter)
@@ -317,12 +323,12 @@ vnoremap <leader>af :WaiRefactor<CR>         " [Visual] 선택 영역 리팩토�
 " <leader>gd  : 현재 파일 Git Diff (:WdiffviewFile)
 " <leader>gD  : 저장소 전체 Git Diff (:WdiffviewRepo)
 
-" Git 충돌 해결 (Conflict Resolver)
-nnoremap <leader>cn :WconflictNext<CR>       " 다음 충돌로 이동
-nnoremap <leader>cp :WconflictPrev<CR>       " 이전 충돌로 이동
-nnoremap <leader>co :WconflictOurs<CR>       " Ours 버전 채택
-nnoremap <leader>ct :WconflictTheirs<CR>     " Theirs 버전 채택
-nnoremap <leader>cb :WconflictBoth<CR>       " 둘 다 채택
+" Git 충돌 해결 (cn/cp: 다음/이전 충돌, co/ct/cb: Ours/Theirs/Both 채택)
+nnoremap <leader>cn :WconflictNext<CR>
+nnoremap <leader>cp :WconflictPrev<CR>
+nnoremap <leader>co :WconflictOurs<CR>
+nnoremap <leader>ct :WconflictTheirs<CR>
+nnoremap <leader>cb :WconflictBoth<CR>
 
 " ── 6. 빌드 / 실행 / 프로젝트 / 스크래치 (기본 내장) ──
 " <leader>rr  : 현재 파일 실행 (:Wrun)
@@ -352,9 +358,9 @@ nnoremap <leader>cb :WconflictBoth<CR>       " 둘 다 채택
 " <leader>va  : 모든 일치 단어 멀티커서 일괄 선택
 " <leader>rp / rP : 레지스터 / 매크로 레지스터 미리보기 팝업
 
-" ── 8. 버퍼 관리 및 창 이동 ──
-nnoremap <leader>bd :Bdelete<CR>             " 창 분할을 유지하며 버퍼 닫기
-nnoremap <leader>bD :Bwipeout<CR>            " 버퍼 완전 삭제
+" ── 8. 버퍼 관리 및 창 이동 (bd: 창 유지 버퍼 닫기, bD: 버퍼 완전 삭제) ──
+nnoremap <leader>bd :Bdelete<CR>
+nnoremap <leader>bD :Bwipeout<CR>
 
 " 창 간 빠른 이동
 nnoremap <C-h> <C-w>h
@@ -367,7 +373,8 @@ nnoremap <C-l> <C-w>l
 " 버퍼 이동은 [b / ]b 기본 매핑 사용을 권장합니다.
 " nnoremap <Tab>   :bnext<CR>
 " nnoremap <S-Tab> :bprev<CR>
-nnoremap <silent> <leader>nh :noh<CR>        " 검색 하이라이트 끄기 (<leader>h 충돌 방지)
+" 검색 하이라이트 끄기 (<leader>h 충돌 방지)
+nnoremap <silent> <leader>nh :noh<CR>
 nnoremap <leader>w :w<CR>
 nnoremap <leader>q :q<CR>
 nnoremap <leader>Q :qa!<CR>

@@ -115,10 +115,56 @@ let s:palettes = {
         \ 'diff_delete': ['#423036', 52],
         \ 'diff_text':   ['#4c566a', 240],
         \ },
+    \ 'github-light': {
+        \ 'bg_mode':     'light',
+        \ 'bg':          ['#ffffff', 231],
+        \ 'bg_alt':      ['#f6f8fa', 255],
+        \ 'bg_float':    ['#f6f8fa', 255],
+        \ 'bg_sel':      ['#eaeef2', 254],
+        \ 'bg_visual':   ['#ddf4ff', 195],
+        \ 'border':      ['#d0d7de', 252],
+        \ 'fg':          ['#24292f', 235],
+        \ 'fg_muted':    ['#6e7781', 243],
+        \ 'fg_subtle':   ['#afb8c1', 249],
+        \ 'red':         ['#cf222e', 160],
+        \ 'green':       ['#116329', 22],
+        \ 'yellow':      ['#9a6700', 130],
+        \ 'blue':        ['#0550ae', 25],
+        \ 'purple':      ['#8250df', 98],
+        \ 'cyan':        ['#0a3069', 18],
+        \ 'orange':      ['#953800', 130],
+        \ 'diff_add':    ['#dafbe1', 194],
+        \ 'diff_change': ['#fff8c5', 230],
+        \ 'diff_delete': ['#ffebe9', 224],
+        \ 'diff_text':   ['#fae17d', 222],
+        \ },
+    \ 'gruvbox-light': {
+        \ 'bg_mode':     'light',
+        \ 'bg':          ['#fbf1c7', 230],
+        \ 'bg_alt':      ['#f2e5bc', 229],
+        \ 'bg_float':    ['#ebdbb2', 223],
+        \ 'bg_sel':      ['#d5c4a1', 187],
+        \ 'bg_visual':   ['#d5c4a1', 187],
+        \ 'border':      ['#bdae93', 144],
+        \ 'fg':          ['#3c3836', 237],
+        \ 'fg_muted':    ['#7c6f64', 243],
+        \ 'fg_subtle':   ['#a89984', 246],
+        \ 'red':         ['#9d0006', 88],
+        \ 'green':       ['#79740e', 100],
+        \ 'yellow':      ['#b57614', 136],
+        \ 'blue':        ['#076678', 24],
+        \ 'purple':      ['#8f3f71', 96],
+        \ 'cyan':        ['#427b58', 66],
+        \ 'orange':      ['#af3a03', 130],
+        \ 'diff_add':    ['#e5e7c1', 187],
+        \ 'diff_change': ['#f2e5bc', 229],
+        \ 'diff_delete': ['#f5d5cf', 224],
+        \ 'diff_text':   ['#ebdbb2', 223],
+        \ },
     \ }
 
 function! wplus#theme#palettes#names() abort
-    return ['github-dark', 'gruvbox', 'tokyonight', 'catppuccin', 'nord']
+    return ['github-dark', 'gruvbox', 'tokyonight', 'catppuccin', 'nord', 'github-light', 'gruvbox-light']
 endfunction
 
 function! wplus#theme#palettes#get(name) abort
