@@ -61,6 +61,8 @@ set background=dark
 let g:wplus_lsp_enabled = 1
 let g:wplus_lsp_debug = 0
 let g:wplus_lsp_log_enabled = 0         " 디버그 로그 파일 (lsp.log)
+let g:wplus_lsp_auto_hover = 1           " 커서 정지 시 심볼 정보 자동 표시
+let g:wplus_lsp_hover_delay = 1000       " 자동 Hover 지연 (ms)
 let g:wplus_lsp_inlay_hints = 1         " Inlay Hints 가상 텍스트 표시
 let g:wplus_lsp_servers = {
     \ 'python': [

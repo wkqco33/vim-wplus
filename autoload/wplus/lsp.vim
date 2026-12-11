@@ -10,6 +10,8 @@ let s:active_root_keys = {} " ft -> active root-server key
 let s:callback_server_key = ''
 let s:callback_server_ft = ''
 let s:diag_timers = {} " uri -> timer_id
+let s:auto_hover_timer = -1
+let s:auto_hover_popup = 0
 let s:hover_winid = -1
 let s:sig_winid   = -1
 let s:def_cache   = {} " uri:line:col -> {result, timestamp} (with TTL)
@@ -27,6 +29,8 @@ let g:wplus_lsp_request_timeout = get(g:, 'wplus_lsp_request_timeout', 10)
 let g:wplus_lsp_definition_split = get(g:, 'wplus_lsp_definition_split', 0)
 let g:wplus_lsp_native_keymaps = get(g:, 'wplus_lsp_native_keymaps', 0)
 let g:wplus_lsp_auto_complete   = get(g:, 'wplus_lsp_auto_complete',   1)
+let g:wplus_lsp_auto_hover      = get(g:, 'wplus_lsp_auto_hover',      1)
+let g:wplus_lsp_hover_delay     = get(g:, 'wplus_lsp_hover_delay',     1000)
 let g:wplus_lsp_complete_delay  = get(g:, 'wplus_lsp_complete_delay',  300)
 " Show identifier completion after a short token, while still relying on
 " server triggerCharacters for punctuation-driven member completion.
@@ -785,7 +789,7 @@ function! s:handle_request_result(ft, method, result, ...) abort
     elseif a:method ==# 'textDocument/typeDefinition' || a:method ==# 'textDocument/implementation'
         call s:goto_location(a:result)
     elseif a:method ==# 'textDocument/hover'
-        call s:show_hover(a:result)
+        call s:show_hover(a:result, get(l:req, 'tag', '') ==# 'auto_hover')
     elseif a:method ==# 'textDocument/references'
         call s:show_references(a:result)
     elseif a:method ==# 'textDocument/completion'
@@ -1206,14 +1210,60 @@ function! s:store_cache(cache, uri, lnum, col, result) abort
     let a:cache[l:key] = {'result': a:result, 'timestamp': reltime()[0]}
 endfunction
 
-function! wplus#lsp#hover() abort
+function! s:cancel_auto_hover_timer() abort
+    if s:auto_hover_timer > 0 && !empty(timer_info(s:auto_hover_timer))
+        call timer_stop(s:auto_hover_timer)
+    endif
+    let s:auto_hover_timer = -1
+endfunction
+
+function! s:close_auto_hover_popup() abort
+    if s:auto_hover_popup
+        call s:close_popup(s:hover_winid)
+        let s:hover_winid = -1
+        let s:auto_hover_popup = 0
+    endif
+endfunction
+
+function! s:auto_hover_callback(timer) abort
+    let s:auto_hover_timer = -1
+    if !get(g:, 'wplus_lsp_auto_hover', 1) || mode(1) !=# 'n'
+        return
+    endif
+    call wplus#lsp#hover(1)
+endfunction
+
+function! s:start_auto_hover_timer() abort
+    let s:auto_hover_timer = timer_start(g:wplus_lsp_hover_delay, function('s:auto_hover_callback'))
+endfunction
+
+function! s:schedule_auto_hover() abort
+    call s:cancel_auto_hover_timer()
+    call s:close_auto_hover_popup()
+    if !get(g:, 'wplus_lsp_auto_hover', 1) || mode(1) !=# 'n'
+        return
+    endif
+    if !has_key(s:servers, &filetype)
+        return
+    endif
+    call s:start_auto_hover_timer()
+endfunction
+
+function! wplus#lsp#hover(...) abort
+    let l:tag = a:0 && a:1 ? 'auto_hover' : ''
+    if empty(l:tag)
+        call s:cancel_auto_hover_timer()
+    endif
     call wplus#lsp#flush_changes(bufnr('%'))
     let l:ft = &filetype
     if !has_key(s:servers, l:ft) | return | endif
     let l:uri = s:get_buf_uri(bufnr('%'))
     if empty(l:uri) | return | endif
     let l:pos = getcurpos()
-    call s:send(l:ft, 'textDocument/hover', {'textDocument': {'uri': l:uri}, 'position': {'line': l:pos[1] - 1, 'character': l:pos[2] - 1}}, 0, 1)
+    call s:send(l:ft, 'textDocument/hover', {
+        \ 'textDocument': {'uri': l:uri},
+        \ 'position': {'line': l:pos[1] - 1, 'character': l:pos[2] - 1},
+        \ }, 0, 1, l:tag)
 endfunction
 
 function! wplus#lsp#definition() abort
@@ -1817,7 +1867,7 @@ function! wplus#lsp#request_fold_ranges(...) abort
     call s:send(l:ft, 'textDocument/foldingRange', {'textDocument': {'uri': l:uri}})
 endfunction
 
-function! s:show_hover(result) abort
+function! s:show_hover(result, ...) abort
     if empty(a:result) | return | endif
     let l:contents = a:result.contents
     let l:lines = []
@@ -1834,6 +1884,7 @@ function! s:show_hover(result) abort
     if empty(l:lines) | return | endif
     call s:close_popup(s:hover_winid)
     let s:hover_winid = popup_create(l:lines, wplus#util#popup_options({'line': 'cursor-1', 'col': 'cursor', 'moved': 'any'}))
+    let s:auto_hover_popup = a:0 ? a:1 : 0
 endfunction
 
 function! s:show_signature_help(result) abort
@@ -2410,6 +2461,18 @@ function! wplus#lsp#_test_supports(ft, method) abort
     return s:supports(a:ft, a:method)
 endfunction
 
+function! wplus#lsp#_test_schedule_auto_hover() abort
+    call s:start_auto_hover_timer()
+endfunction
+
+function! wplus#lsp#_test_cancel_auto_hover() abort
+    call s:cancel_auto_hover_timer()
+endfunction
+
+function! wplus#lsp#_test_auto_hover_timer() abort
+    return s:auto_hover_timer
+endfunction
+
 function! wplus#lsp#_test_compute_change_range(old_lines, new_lines) abort
     return s:compute_change_range(a:old_lines, a:new_lines)
 endfunction
@@ -2598,7 +2661,15 @@ function! wplus#lsp#setup() abort
     augroup wplus_lsp
         autocmd!
         autocmd BufEnter * call s:start_server(&filetype)
+        autocmd BufEnter * call s:schedule_auto_hover()
         autocmd FileType * call s:start_server(&filetype)
+        autocmd FileType * call s:schedule_auto_hover()
+        autocmd CursorMoved * call s:schedule_auto_hover()
+        autocmd InsertEnter * call s:cancel_auto_hover_timer()
+        autocmd InsertEnter * call s:close_auto_hover_popup()
+        autocmd InsertLeave * call s:schedule_auto_hover()
+        autocmd BufLeave * call s:cancel_auto_hover_timer()
+        autocmd BufLeave * call s:close_auto_hover_popup()
         autocmd BufReadPost * call s:did_open(&filetype)
         autocmd InsertEnter * call s:on_insert_enter()
         autocmd InsertLeave * call s:on_insert_leave()

@@ -36,6 +36,18 @@ function! s:validate_config() abort
             echomsg '[wplus] Warning: wplus_blame_delay must be a non-negative number, reset to 500'
         endif
     endif
+    if exists('g:wplus_lsp_hover_delay')
+        if type(g:wplus_lsp_hover_delay) != v:t_number || g:wplus_lsp_hover_delay < 0
+            let g:wplus_lsp_hover_delay = 1000
+            echomsg '[wplus] Warning: wplus_lsp_hover_delay must be a non-negative number, reset to 1000'
+        endif
+    endif
+    if exists('g:wplus_lsp_auto_hover')
+        if type(g:wplus_lsp_auto_hover) != v:t_number || index([0, 1], g:wplus_lsp_auto_hover) < 0
+            let g:wplus_lsp_auto_hover = 1
+            echomsg '[wplus] Warning: wplus_lsp_auto_hover must be 0 or 1, reset to 1'
+        endif
+    endif
     if exists('g:wplus_illuminate_delay')
         if type(g:wplus_illuminate_delay) != v:t_number || g:wplus_illuminate_delay < 0
             let g:wplus_illuminate_delay = 200
