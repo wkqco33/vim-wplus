@@ -64,6 +64,8 @@ let g:wplus_lsp_log_enabled = 0         " 디버그 로그 파일 (lsp.log)
 let g:wplus_lsp_auto_hover = 1           " 커서 정지 시 심볼 정보 자동 표시
 let g:wplus_lsp_hover_delay = 1000       " 자동 Hover 지연 (ms)
 let g:wplus_lsp_inlay_hints = 1         " Inlay Hints 가상 텍스트 표시
+let g:wplus_lsp_virtual_diag = 1        " 줄 끝 인라인 진단 가상 텍스트 표시
+let g:wplus_statusline_breadcrumbs = 1  " 상태바 현재 심볼 경로 표시
 let g:wplus_lsp_servers = {
     \ 'python': [
     \   { 'cmd': ['pyright-langserver', '--stdio'] },
@@ -118,6 +120,7 @@ let g:wplus_finder_enabled = 1
 let g:wplus_finder_fuzzy_limit = 10000
 let g:wplus_finder_width_ratio = 0.7
 let g:wplus_finder_height_ratio = 0.4
+let g:wplus_finder_preview = 1          " 2-Pane 실시간 미리보기 (넓은 창)
 
 let g:wplus_explorer_enabled = 1
 let g:wplus_explorer_width = 35
@@ -300,7 +303,8 @@ nnoremap <leader>fR :WgrepRx<CR>
 " <leader>lt  : 타입 정의 이동 (:WlspTypeDefinition)
 " <leader>gi  : 구현 이동 (:WlspImplementation)
 " <leader>lf  : 참조 찾기 (:WlspReferences)
-" <leader>lh  : 호버 심볼 정보 (:WlspHover)
+" <leader>ls  : 문서 심볼 퍼지 점프 (:WlspDocSymbols)
+" <leader>lh  : 호버 심볼 정보 (:WlspHover, 재호출 시 포커스 스크롤)
 " <leader>rn  : 심볼 이름 변경 (:WlspRename)
 " <leader>ca  : 코드 액션 (:WlspCodeAction)
 " <leader>ci  : Import 정리 (:WlspOrganizeImports)

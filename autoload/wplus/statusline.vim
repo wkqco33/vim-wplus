@@ -4,6 +4,8 @@
 if exists('g:autoloaded_wplus_statusline') | finish | endif
 let g:autoloaded_wplus_statusline = 1
 
+let g:wplus_statusline_breadcrumbs = get(g:, 'wplus_statusline_breadcrumbs', 1)
+
 " ── mode labels ───────────────────────────────────────────────────────────
 let s:mode_map = {
     \ 'n':  'NORMAL',  'no': 'N·OP',   'nov': 'N·OP',
@@ -123,6 +125,21 @@ function! s:ai_indicator() abort
     return ''
 endfunction
 
+function! s:breadcrumbs() abort
+    if !get(g:, 'wplus_statusline_breadcrumbs', 1) || &buftype !=# '' || &columns < 90
+        return ''
+    endif
+    if !exists('*wplus#lsp#breadcrumb')
+        return ''
+    endif
+    let l:bc = wplus#lsp#breadcrumb(bufnr('%'), line('.'))
+    if empty(l:bc)
+        return ''
+    endif
+    let l:bc = wplus#util#fit_display(l:bc, 32)
+    return '› ' . substitute(l:bc, '%', '%%', 'g') . ' '
+endfunction
+
 function! s:lsp_status() abort
     if &buftype !=# ''
         return ''
@@ -151,6 +168,7 @@ function! wplus#statusline#active() abort
     let branch = s:git_branch()
     if !empty(branch) | let sl .= branch . '  ' | endif
     let sl .= '%f '   " filename relative to cwd
+    let sl .= s:breadcrumbs()
     let sl .= s:fileflags()
     let sl .= s:ai_indicator()
     let sl .= '%='    " right-align from here

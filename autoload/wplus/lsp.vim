@@ -13,10 +13,13 @@ let s:diag_timers = {} " uri -> timer_id
 let s:auto_hover_timer = -1
 let s:auto_hover_popup = 0
 let s:hover_winid = -1
+let s:hover_focused = 0
+let s:hover_lines = []
 let s:sig_winid   = -1
 let s:def_cache   = {} " uri:line:col -> {result, timestamp} (with TTL)
 let s:ref_cache   = {} " uri:line:col -> {result, timestamp} (with TTL)
 let s:symbol_cache = {} " uri -> symbols
+let s:pending_doc_symbols_buf = -1
 let s:warned_caps = {} " ft:method -> 1
 let s:server_crashes = {} " key -> {count, window_start, blocked_until}
 
@@ -33,6 +36,7 @@ let g:wplus_lsp_auto_complete   = get(g:, 'wplus_lsp_auto_complete',   1)
 let g:wplus_lsp_auto_hover      = get(g:, 'wplus_lsp_auto_hover',      1)
 let g:wplus_lsp_hover_delay     = get(g:, 'wplus_lsp_hover_delay',     1000)
 let g:wplus_lsp_complete_delay  = get(g:, 'wplus_lsp_complete_delay',  300)
+let g:wplus_lsp_virtual_diag    = get(g:, 'wplus_lsp_virtual_diag',    1)
 " Show identifier completion after a short token, while still relying on
 " server triggerCharacters for punctuation-driven member completion.
 let g:wplus_lsp_complete_min_chars = get(g:, 'wplus_lsp_complete_min_chars', 2)
@@ -905,6 +909,15 @@ function! s:handle_request_result(ft, method, result, ...) abort
         if !empty(l:uri)
             let s:symbol_cache[l:uri] = type(a:result) == v:t_list ? a:result : []
             silent! doautocmd User WplusLspSymbolsUpdate
+            redrawstatus
+            if s:pending_doc_symbols_buf == bufnr('%')
+                let s:pending_doc_symbols_buf = -1
+                if empty(s:symbol_cache[l:uri])
+                    call wplus#util#info_msg('lsp', 'No document symbols found')
+                else
+                    call wplus#lsp#doc_symbols()
+                endif
+            endif
         endif
     elseif a:method ==# 'textDocument/foldingRange'
         let l:fold_buf = type(l:req) == v:t_dict ? get(l:req, 'bufnr', bufnr('%')) : bufnr('%')
@@ -1033,13 +1046,13 @@ endfunction
 
 function! s:diag_style(sev) abort
     if a:sev == 1
-        return {'sign': 'WplusLspError', 'type': 'WplusLspDiagErr', 'key': 'error', 'hl': 'ErrorMsg'}
+        return {'sign': 'WplusLspError', 'type': 'WplusLspDiagErr', 'vtype': 'WplusLspVirtErr', 'key': 'error', 'hl': 'ErrorMsg', 'label': 'Error'}
     elseif a:sev == 2
-        return {'sign': 'WplusLspWarn',  'type': 'WplusLspDiagWarn', 'key': 'warning', 'hl': 'WarningMsg'}
+        return {'sign': 'WplusLspWarn',  'type': 'WplusLspDiagWarn', 'vtype': 'WplusLspVirtWarn', 'key': 'warning', 'hl': 'WarningMsg', 'label': 'Warn'}
     elseif a:sev == 3
-        return {'sign': 'WplusLspInfo',  'type': 'WplusLspDiagInfo', 'key': 'info', 'hl': 'None'}
+        return {'sign': 'WplusLspInfo',  'type': 'WplusLspDiagInfo', 'vtype': 'WplusLspVirtInfo', 'key': 'info', 'hl': 'None', 'label': 'Info'}
     else
-        return {'sign': 'WplusLspHint',  'type': 'WplusLspDiagHint', 'key': 'hint', 'hl': 'None'}
+        return {'sign': 'WplusLspHint',  'type': 'WplusLspDiagHint', 'vtype': 'WplusLspVirtHint', 'key': 'hint', 'hl': 'None', 'label': 'Hint'}
     endif
 endfunction
 
@@ -1062,12 +1075,82 @@ function! s:define_signs() abort
         if empty(prop_type_get('WplusLspDiagHint'))
             call prop_type_add('WplusLspDiagHint', {'highlight': 'WplusDiagHint'})
         endif
+        if empty(prop_type_get('WplusLspVirtErr'))
+            silent! call prop_type_add('WplusLspVirtErr', {'highlight': 'WplusDiagError'})
+        endif
+        if empty(prop_type_get('WplusLspVirtWarn'))
+            silent! call prop_type_add('WplusLspVirtWarn', {'highlight': 'WplusDiagWarn'})
+        endif
+        if empty(prop_type_get('WplusLspVirtInfo'))
+            silent! call prop_type_add('WplusLspVirtInfo', {'highlight': 'WplusDiagInfo'})
+        endif
+        if empty(prop_type_get('WplusLspVirtHint'))
+            silent! call prop_type_add('WplusLspVirtHint', {'highlight': 'WplusDiagHint'})
+        endif
         if empty(prop_type_get('WplusLspInlay'))
             silent! call prop_type_add('WplusLspInlay', {'highlight': 'WplusDiagHint'})
         endif
         if empty(prop_type_get('WplusLspHighlight'))
             silent! call prop_type_add('WplusLspHighlight', {'highlight': 'WplusIlluminate'})
         endif
+    endif
+endfunction
+
+function! s:clear_virtual_diags(bufnr) abort
+    if !has('textprop') || a:bufnr <= 0 || !bufexists(a:bufnr) | return | endif
+    for l:pt in ['WplusLspVirtErr', 'WplusLspVirtWarn', 'WplusLspVirtInfo', 'WplusLspVirtHint']
+        silent! call prop_remove({'type': l:pt, 'bufnr': a:bufnr, 'all': v:true})
+    endfor
+endfunction
+
+function! s:render_virtual_diags(bufnr, diag_map) abort
+    if !has('textprop') || !get(g:, 'wplus_lsp_virtual_diag', 1)
+        return
+    endif
+    if a:bufnr <= 0 || !bufloaded(a:bufnr) || getbufvar(a:bufnr, 'wplus_largefile', 0)
+        return
+    endif
+    call s:clear_virtual_diags(a:bufnr)
+    let l:max_lnum = len(getbufline(a:bufnr, 1, '$'))
+    let l:lnums = sort(map(keys(a:diag_map), 'str2nr(v:val)'), 'n')
+    for l:lnum in l:lnums
+        if l:lnum < 1 || l:lnum > l:max_lnum | continue | endif
+        let l:entries = get(a:diag_map, l:lnum, get(a:diag_map, string(l:lnum), []))
+        if empty(l:entries) | continue | endif
+        let l:best = l:entries[0]
+        let l:best_sev = get(l:best, 'sev', 4)
+        for l:e in l:entries[1 :]
+            let l:sev = get(l:e, 'sev', 4)
+            if l:sev < l:best_sev
+                let l:best = l:e
+                let l:best_sev = l:sev
+            endif
+        endfor
+        let l:first_line = trim(get(split(get(l:best, 'msg', ''), "\n"), 0, ''))
+        if empty(l:first_line) | continue | endif
+        let l:st = s:diag_style(l:best_sev)
+        let l:label = wplus#util#fit_display(l:first_line, 60)
+        try
+            call prop_add(l:lnum, 0, {
+                \ 'bufnr': a:bufnr,
+                \ 'type': l:st.vtype,
+                \ 'text': '  ● ' . l:label,
+                \ 'text_align': 'after',
+                \ })
+        catch
+        endtry
+    endfor
+endfunction
+
+function! wplus#lsp#toggle_virtual_diag() abort
+    let g:wplus_lsp_virtual_diag = !get(g:, 'wplus_lsp_virtual_diag', 1)
+    let l:buf = bufnr('%')
+    if g:wplus_lsp_virtual_diag
+        call s:render_virtual_diags(l:buf, get(b:, 'wplus_lsp_diags', {}))
+        call wplus#util#info_msg('lsp', 'Inline virtual diagnostics enabled')
+    else
+        call s:clear_virtual_diags(l:buf)
+        call wplus#util#info_msg('lsp', 'Inline virtual diagnostics disabled')
     endif
 endfunction
 
@@ -1190,6 +1273,7 @@ function! s:do_update_diagnostics(ft, params) abort
             silent! call prop_remove({'type': l:pt, 'bufnr': l:bufnr, 'all': v:true})
         endfor
     endif
+    call s:clear_virtual_diags(l:bufnr)
 
     let l:buf_lines  = getbufline(l:bufnr, 1, '$')
     let l:max_lnum   = max([1, len(l:buf_lines)])
@@ -1244,6 +1328,7 @@ function! s:do_update_diagnostics(ft, params) abort
 
     call setbufvar(l:bufnr, 'wplus_lsp_diags',       l:diag_map)
     call setbufvar(l:bufnr, 'wplus_lsp_diag_counts', l:counts)
+    call s:render_virtual_diags(l:bufnr, l:diag_map)
     redrawstatus
 endfunction
 
@@ -1343,6 +1428,7 @@ function! s:close_auto_hover_popup() abort
         call s:close_popup(s:hover_winid)
         let s:hover_winid = -1
         let s:auto_hover_popup = 0
+        let s:hover_focused = 0
     endif
 endfunction
 
@@ -1364,16 +1450,65 @@ function! s:schedule_auto_hover() abort
     if !get(g:, 'wplus_lsp_auto_hover', 1) || mode(1) !=# 'n'
         return
     endif
+    if s:hover_focused && s:hover_winid != -1 && !empty(popup_getpos(s:hover_winid))
+        return
+    endif
     if !has_key(s:servers, &filetype)
         return
     endif
     call s:start_auto_hover_timer()
 endfunction
 
+function! wplus#lsp#_hover_filter(winid, key) abort
+    if a:winid != s:hover_winid | return 0 | endif
+    if a:key ==# 'q' || a:key ==# "\<Esc>" || a:key ==# "\<C-c>"
+        call s:close_popup(s:hover_winid)
+        let s:hover_winid = -1
+        let s:hover_focused = 0
+        return 1
+    elseif a:key ==# 'j' || a:key ==# "\<Down>" || a:key ==# "\<C-n>"
+        silent! call win_execute(a:winid, "normal! \<C-e>")
+    elseif a:key ==# 'k' || a:key ==# "\<Up>" || a:key ==# "\<C-p>"
+        silent! call win_execute(a:winid, "normal! \<C-y>")
+    elseif a:key ==# "\<C-d>"
+        silent! call win_execute(a:winid, "normal! \<C-d>")
+    elseif a:key ==# "\<C-u>"
+        silent! call win_execute(a:winid, "normal! \<C-u>")
+    elseif a:key ==# 'g'
+        silent! call win_execute(a:winid, 'normal! gg')
+    elseif a:key ==# 'G'
+        silent! call win_execute(a:winid, 'normal! G')
+    endif
+    return 1
+endfunction
+
+function! s:focus_hover_popup() abort
+    if empty(s:hover_lines) || !exists('*popup_create') | return | endif
+    call s:close_popup(s:hover_winid)
+    let l:maxw = min([80, max([30, &columns - 6])])
+    let l:maxh = min([20, max([5, &lines - 6])])
+    let s:hover_winid = popup_create(s:hover_lines, wplus#util#popup_options({
+        \ 'title': ' Hover (j/k scroll, q/Esc close) ',
+        \ 'line': 'cursor-1',
+        \ 'col': 'cursor',
+        \ 'maxwidth': l:maxw,
+        \ 'maxheight': l:maxh,
+        \ 'scrollbar': 1,
+        \ 'filter': 'wplus#lsp#_hover_filter',
+        \ 'mapping': 0,
+        \ }))
+    let s:auto_hover_popup = 0
+    let s:hover_focused = 1
+endfunction
+
 function! wplus#lsp#hover(...) abort
     let l:tag = a:0 && a:1 ? 'auto_hover' : ''
     if empty(l:tag)
         call s:cancel_auto_hover_timer()
+        if s:hover_winid != -1 && !empty(popup_getpos(s:hover_winid)) && !s:hover_focused && !empty(s:hover_lines)
+            call s:focus_hover_popup()
+            return
+        endif
     endif
     call wplus#lsp#flush_changes(bufnr('%'))
     let l:ft = &filetype
@@ -1756,6 +1891,130 @@ function! wplus#lsp#request_document_symbols(bufnr) abort
     call s:send(l:ft, 'textDocument/documentSymbol', {'textDocument': {'uri': l:uri}})
 endfunction
 
+let s:sym_kind_tags = {
+    \ 1: '[File]', 2: '[Mod]', 3: '[NS]', 4: '[Pkg]', 5: '[Cls]',
+    \ 6: '[Mth]', 7: '[Prop]', 8: '[Fld]', 9: '[Ctor]', 10: '[Enum]',
+    \ 11: '[Int]', 12: '[Fn]', 13: '[Var]', 14: '[Cst]', 15: '[Str]',
+    \ 16: '[Num]', 17: '[Bool]', 18: '[Arr]', 19: '[Obj]', 20: '[Key]',
+    \ 22: '[EMem]', 23: '[Strc]', 24: '[Evt]', 25: '[Op]', 26: '[TPar]',
+    \ }
+
+function! s:flatten_doc_symbols(symbols, prefix, file) abort
+    let l:out = []
+    if type(a:symbols) != v:t_list | return l:out | endif
+    for l:sym in a:symbols
+        if type(l:sym) != v:t_dict | continue | endif
+        let l:name = get(l:sym, 'name', '')
+        if empty(l:name) | continue | endif
+        let l:full = empty(a:prefix) ? l:name : a:prefix . '.' . l:name
+        let l:loc = get(l:sym, 'location', {})
+        let l:range = get(l:sym, 'selectionRange', get(l:sym, 'range', get(l:loc, 'range', {})))
+        let l:start = type(l:range) == v:t_dict ? get(l:range, 'start', {}) : {}
+        let l:lnum = max([1, get(l:start, 'line', 0) + 1])
+        let l:col = max([1, get(l:start, 'character', 0) + 1])
+        let l:tag = get(s:sym_kind_tags, get(l:sym, 'kind', 0), '[Sym]')
+        call add(l:out, {
+            \ 'text': printf('%-6s %s  :%d', l:tag, l:full, l:lnum),
+            \ 'file': a:file,
+            \ 'lnum': l:lnum,
+            \ 'col': l:col,
+            \ 'name': l:full,
+            \ })
+        if has_key(l:sym, 'children') && type(l:sym.children) == v:t_list
+            call extend(l:out, s:flatten_doc_symbols(l:sym.children, l:full, a:file))
+        endif
+    endfor
+    return l:out
+endfunction
+
+function! s:open_symbol_item(item) abort
+    if type(a:item) != v:t_dict | return | endif
+    let l:file = get(a:item, 'file', '')
+    if !empty(l:file)
+        call wplus#util#goto_edit_window()
+        if fnamemodify(bufname('%'), ':p') !=# fnamemodify(l:file, ':p')
+            execute 'edit ' . fnameescape(l:file)
+        endif
+    endif
+    let l:lnum = max([1, get(a:item, 'lnum', 1)])
+    let l:col = max([1, get(a:item, 'col', 1)])
+    call cursor(l:lnum, l:col)
+    normal! zz
+endfunction
+
+function! wplus#lsp#doc_symbols() abort
+    let l:buf = bufnr('%')
+    let l:file = expand('%:p')
+    let l:syms = wplus#lsp#get_symbols(l:buf)
+    if empty(l:syms)
+        let l:ft = &filetype
+        if !has_key(s:servers, l:ft) || !s:supports(l:ft, 'textDocument/documentSymbol')
+            call wplus#util#warn_msg('lsp', 'Document symbols unavailable')
+            return
+        endif
+        let s:pending_doc_symbols_buf = l:buf
+        call wplus#lsp#request_document_symbols(l:buf)
+        return
+    endif
+    let l:items = s:flatten_doc_symbols(l:syms, '', l:file)
+    if empty(l:items)
+        call wplus#util#info_msg('lsp', 'No document symbols found')
+        return
+    endif
+    if has('popupwin') && get(g:, 'wplus_finder_enabled', 1) && exists('*wplus#finder#open')
+        call wplus#finder#open(l:items, function('s:open_symbol_item'), 'Document Symbols', {'preview': 1})
+    else
+        call setqflist(map(copy(l:items), "{'filename': v:val.file, 'lnum': v:val.lnum, 'col': v:val.col, 'text': v:val.text}"))
+        botright copen
+    endif
+endfunction
+
+function! s:sym_range(sym) abort
+    if type(a:sym) != v:t_dict | return {} | endif
+    if has_key(a:sym, 'range') && type(a:sym.range) == v:t_dict
+        return a:sym.range
+    endif
+    let l:loc = get(a:sym, 'location', {})
+    return type(l:loc) == v:t_dict && type(get(l:loc, 'range', {})) == v:t_dict ? l:loc.range : {}
+endfunction
+
+function! s:line_in_sym(range, lnum) abort
+    if empty(a:range) | return 0 | endif
+    let l:s = get(get(a:range, 'start', {}), 'line', -1) + 1
+    let l:e = get(get(a:range, 'end', {}), 'line', -1) + 1
+    return l:s > 0 && a:lnum >= l:s && a:lnum <= l:e
+endfunction
+
+function! s:find_symbol_path(symbols, lnum) abort
+    if type(a:symbols) != v:t_list | return [] | endif
+    let l:best = []
+    for l:sym in a:symbols
+        let l:range = s:sym_range(l:sym)
+        if !s:line_in_sym(l:range, a:lnum) | continue | endif
+        let l:name = get(l:sym, 'name', '')
+        if empty(l:name) | continue | endif
+        let l:cand = [l:name]
+        if has_key(l:sym, 'children') && type(l:sym.children) == v:t_list
+            let l:sub = s:find_symbol_path(l:sym.children, a:lnum)
+            if !empty(l:sub)
+                call extend(l:cand, l:sub)
+            endif
+        endif
+        if len(l:cand) >= len(l:best)
+            let l:best = l:cand
+        endif
+    endfor
+    return l:best
+endfunction
+
+function! wplus#lsp#breadcrumb(...) abort
+    let l:buf = a:0 >= 1 && a:1 > 0 ? a:1 : bufnr('%')
+    let l:lnum = a:0 >= 2 && a:2 > 0 ? a:2 : line('.')
+    let l:syms = wplus#lsp#get_symbols(l:buf)
+    if empty(l:syms) | return '' | endif
+    return join(s:find_symbol_path(l:syms, l:lnum), ' › ')
+endfunction
+
 function! wplus#lsp#workspace_symbols(query) abort
     let l:ft = &filetype
     if !has_key(s:servers, l:ft) | return | endif
@@ -1786,7 +2045,17 @@ function! s:show_workspace_symbols(result) abort
     let l:qf = s:workspace_symbols_to_qf(a:result)
     if empty(l:qf) | return | endif
     call setqflist(l:qf)
-    botright copen
+    if has('popupwin') && get(g:, 'wplus_finder_enabled', 1) && exists('*wplus#finder#open')
+        let l:items = map(copy(l:qf), "{
+            \ 'text': printf('%s  %s:%d', v:val.text, fnamemodify(v:val.filename, ':.'), v:val.lnum),
+            \ 'file': v:val.filename,
+            \ 'lnum': v:val.lnum,
+            \ 'col': v:val.col,
+            \ }")
+        call wplus#finder#open(l:items, function('s:open_symbol_item'), 'Workspace Symbols', {'preview': 1})
+    else
+        botright copen
+    endif
 endfunction
 
 " ── Semantic tokens ─────────────────────────────────────────────────────────
@@ -2037,8 +2306,31 @@ function! s:show_hover(result, ...) abort
         endfor
     endif
     if empty(l:lines) | return | endif
+    let l:line_diags = get(get(b:, 'wplus_lsp_diags', {}), line('.'), [])
+    if !empty(l:line_diags)
+        let l:diag_header = []
+        for l:d in l:line_diags
+            let l:st = s:diag_style(get(l:d, 'sev', 4))
+            let l:first = trim(get(split(get(l:d, 'msg', ''), "\n"), 0, ''))
+            if !empty(l:first)
+                call add(l:diag_header, '[' . l:st.label . '] ' . l:first)
+            endif
+        endfor
+        if !empty(l:diag_header)
+            call add(l:diag_header, repeat('─', 24))
+            let l:lines = l:diag_header + l:lines
+        endif
+    endif
+    let s:hover_lines = copy(l:lines)
+    let s:hover_focused = 0
     call s:close_popup(s:hover_winid)
-    let s:hover_winid = popup_create(l:lines, wplus#util#popup_options({'line': 'cursor-1', 'col': 'cursor', 'moved': 'any'}))
+    let s:hover_winid = popup_create(l:lines, wplus#util#popup_options({
+        \ 'line': 'cursor-1',
+        \ 'col': 'cursor',
+        \ 'moved': 'any',
+        \ 'maxwidth': min([80, max([30, &columns - 6])]),
+        \ 'maxheight': min([20, max([5, &lines - 6])]),
+        \ }))
     let s:auto_hover_popup = l:is_auto
 endfunction
 
@@ -2664,6 +2956,81 @@ function! wplus#lsp#stop_all() abort
     let s:diag_timers = {}
     call s:cancel_auto_hover_timer()
     call s:cancel_auto_complete_timer()
+    let s:hover_focused = 0
+    let s:hover_lines = []
+    let s:pending_doc_symbols_buf = -1
+endfunction
+
+function! wplus#lsp#restart() abort
+    let l:ft = &filetype
+    if empty(l:ft)
+        call wplus#util#warn_msg('lsp', 'No filetype in current buffer')
+        return
+    endif
+    let l:root = s:project_root()
+    let l:key = s:server_key(l:ft, l:root)
+    if has_key(s:server_crashes, l:key)
+        call remove(s:server_crashes, l:key)
+    endif
+    call wplus#lsp#stop(l:ft)
+    call s:start_server(l:ft)
+    call wplus#util#info_msg('lsp', 'Restarted LSP server for ' . l:ft)
+endfunction
+
+function! wplus#lsp#info() abort
+    let l:ft = &filetype
+    let l:root = s:project_root()
+    let l:cmd = !empty(l:ft) ? s:resolve_server_config(l:ft, l:root) : []
+    let l:lines = [
+        \ '=== vim-wplus LSP Info ===',
+        \ '',
+        \ 'Current Buffer:',
+        \ '  Filetype:      ' . (empty(l:ft) ? '(none)' : l:ft),
+        \ '  Project root:  ' . (empty(l:root) ? '(none)' : l:root),
+        \ '  Server cmd:    ' . (empty(l:cmd) ? '(not configured)' : join(l:cmd, ' ')),
+        \ '  Python venv:   ' . (empty(g:wplus_python_venv) ? '(auto)' : g:wplus_python_venv),
+        \ '  Virtual diag:  ' . (get(g:, 'wplus_lsp_virtual_diag', 1) ? 'on' : 'off'),
+        \ '  Inlay hints:   ' . (get(g:, 'wplus_lsp_inlay_hints', 1) ? 'on' : 'off'),
+        \ '  Auto hover:    ' . (get(g:, 'wplus_lsp_auto_hover', 1) ? 'on' : 'off'),
+        \ '',
+        \ 'Active Servers:',
+        \ ]
+    let l:summary = wplus#lsp#server_summary()
+    if empty(l:summary)
+        call add(l:lines, '  (none)')
+    else
+        for l:s in l:summary
+            let l:st = l:s.running ? (l:s.initialized ? 'active' : 'starting') : 'stopped'
+            let l:srv = get(s:root_servers, l:s.key, {})
+            let l:caps_n = type(get(l:srv, 'caps', {})) == v:t_dict ? len(l:srv.caps) : 0
+            call add(l:lines, printf('  - %-26s [%s, caps=%d]', l:s.key, l:st, l:caps_n))
+        endfor
+    endif
+
+    let l:existing = bufnr('__WplusLspInfo__')
+    if l:existing != -1 && bufexists(l:existing)
+        let l:win = bufwinid(l:existing)
+        if l:win != -1
+            call win_gotoid(l:win)
+        elseif &modified || &buftype !=# ''
+            execute 'botright sbuffer' l:existing
+        else
+            execute 'buffer' l:existing
+        endif
+    else
+        if &modified || &buftype !=# ''
+            botright new
+        else
+            enew
+        endif
+        silent! execute 'file __WplusLspInfo__'
+    endif
+    setlocal buftype=nofile bufhidden=wipe noswapfile nobuflisted
+    setlocal modifiable
+    silent %delete _
+    call setline(1, l:lines)
+    setlocal nomodifiable
+    nnoremap <buffer> <silent> q :execute winnr('$') == 1 ? 'enew' : 'close'<CR>
 endfunction
 
 function! s:check_request_timeouts(timer) abort
@@ -2781,6 +3148,22 @@ endfunction
 
 function! wplus#lsp#_test_decode_semantic_tokens(data) abort
     return s:decode_semantic_tokens(a:data)
+endfunction
+
+function! wplus#lsp#_test_flatten_doc_symbols(symbols, file) abort
+    return s:flatten_doc_symbols(a:symbols, '', a:file)
+endfunction
+
+function! wplus#lsp#_test_set_symbols(bufnr, symbols) abort
+    let l:uri = s:get_buf_uri(a:bufnr)
+    if !empty(l:uri)
+        let s:symbol_cache[l:uri] = a:symbols
+    endif
+endfunction
+
+function! wplus#lsp#_test_render_virtual_diags(bufnr, diag_map) abort
+    call s:define_signs()
+    call s:render_virtual_diags(a:bufnr, a:diag_map)
 endfunction
 
 function! wplus#lsp#_test_resolve_server_config(ft, root) abort
@@ -2904,6 +3287,10 @@ function! wplus#lsp#setup() abort
     command! WlspFormat         call wplus#lsp#format(0)
     command! WlspInlayHints     call wplus#lsp#toggle_inlay_hints()
     command! WplusLspInlayHints call wplus#lsp#toggle_inlay_hints()
+    command! WlspVirtualDiag    call wplus#lsp#toggle_virtual_diag()
+    command! WlspDocSymbols     call wplus#lsp#doc_symbols()
+    command! WlspInfo           call wplus#lsp#info()
+    command! WlspRestart        call wplus#lsp#restart()
     command! -nargs=? WlspSymbols call wplus#lsp#workspace_symbols(<q-args> != '' ? <q-args> : input('Symbol: '))
 
     nnoremap <silent> <leader>lh :WlspHover<CR>
@@ -2911,6 +3298,7 @@ function! wplus#lsp#setup() abort
     nnoremap <silent> <leader>lt :WlspTypeDefinition<CR>
     nnoremap <silent> <leader>gi :WlspImplementation<CR>
     nnoremap <silent> <leader>lf :WlspReferences<CR>
+    nnoremap <silent> <leader>ls :WlspDocSymbols<CR>
     nnoremap <silent> <leader>rn :WlspRename<CR>
     nnoremap <silent> <leader>ca :WlspCodeAction<CR>
     nnoremap <silent> <leader>ci :WlspOrganizeImports<CR>
@@ -2943,6 +3331,7 @@ function! wplus#lsp#setup() abort
         autocmd InsertEnter * call s:close_auto_hover_popup()
         autocmd InsertLeave * call s:schedule_auto_hover()
         autocmd BufLeave * call s:cancel_auto_hover_timer()
+        autocmd BufWritePost * if get(g:, 'wplus_statusline_breadcrumbs', 1) && !get(b:, 'wplus_largefile', 0) | call wplus#lsp#request_document_symbols(bufnr('%')) | endif
         autocmd BufLeave * call s:close_auto_hover_popup()
         autocmd BufReadPost * call s:did_open(&filetype)
         autocmd InsertEnter * call s:on_insert_enter()

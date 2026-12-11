@@ -480,7 +480,8 @@ Mappings: >
     <leader>ld      Go to Definition
     <leader>lt      Go to Type Definition
     <leader>lf      Find References
-    <leader>lh      Hover (symbol info)
+    <leader>ls      Fuzzy jump to Document Symbols
+    <leader>lh      Hover (symbol info; press again to focus & scroll)
     <leader>ln      Next diagnostic
     <leader>lp      Previous diagnostic
     <leader>le      Diagnostic popup for current line
@@ -494,6 +495,11 @@ Supported servers: gopls (Go), pylsp (Python), typescript-language-server,
 
 Commands: >
     :WplusLspInlayHints    Refresh inlay hints (type/param hints)
+    :WlspVirtualDiag       Toggle inline EOL diagnostic virtual text
+    :WlspDocSymbols        Fuzzy popup jump for document symbols
+    :WlspInfo              Show active LSP servers and capabilities
+    :WlspRestart           Restart LSP server for current filetype
+    :WgrepLive             Grep results in interactive 2-pane preview popup
 <
 Configuration: >
     let g:wplus_lsp_log_enabled  = 0     " debug log → lsp.log
@@ -863,7 +869,8 @@ KEYMAPS ~
     <leader>lt      Go to type definition
     <leader>gi      Go to implementation
     <leader>lf      Find references
-    <leader>lh      Hover symbol info
+    <leader>ls      Fuzzy document symbols popup
+    <leader>lh      Hover symbol info (focus/scroll on repeat)
     <leader>rn      Rename symbol (preview)
     <leader>ca      Code action
     <leader>ci      Organize imports
@@ -928,7 +935,7 @@ COMMANDS ~
   format       :Wformat
   gitgutter    :WplusGitRevertHunk  :WplusGitStageHunk
   gitstatus    :WgitStatus
-  grep         :Wgrep  :WgrepWord  :WgrepRx
+  grep         :Wgrep  :WgrepLive  :WgrepWord  :WgrepRx
   harpoon      :WharpoonAdd  :WharpoonRemove  :WharpoonList
   health       :WplusHealth
   history      :Whistory  :WhistoryProject
@@ -937,10 +944,10 @@ COMMANDS ~
                :WlspImplementation  :WlspReferences  :WlspRename
                :WlspCodeAction  :WlspOrganizeImports  :WlspOpenLink
                :WlspCompletion  :WlspSignatureHelp  :WlspProblems
-               :WlspNextDiag  :WlspPrevDiag  :WlspDiagPopup
-               :WlspSymbols  :WlspCallHierarchy  :WlspCallHierarchyOutgoing
-               :WlspPeekDefinition  :WlspFormat  :WlspInlayHints
-               :WplusLspInlayHints
+               :WlspNextDiag  :WlspPrevDiag  :WlspDiagPopup  :WlspVirtualDiag
+               :WlspSymbols  :WlspDocSymbols  :WlspCallHierarchy
+               :WlspCallHierarchyOutgoing  :WlspPeekDefinition  :WlspFormat
+               :WlspInlayHints  :WplusLspInlayHints  :WlspInfo  :WlspRestart
   marks        :WmarksList  :WmarksDelete  :WmarksRefresh
   markdown     :WmdPreview  :WmdPreviewStop  :WmdPreviewRefresh
   multicursor  :WmulticursorAddNext  :WmulticursorSkip

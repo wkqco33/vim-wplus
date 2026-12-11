@@ -142,7 +142,7 @@ Plug 'wkqco33/vim-wplus'
 | `todo` | TODO 관리 | `<leader>ft` |
 | `health` | 플러그인·환경 진단 보고서 | `:WplusHealth` |
 | `largefile` | 대용량 파일 자동 경량 모드 | 자동 |
-| `markdown` | Markdown 미리보기 (라이브 서버·브라우저 열기) | `:WmarkdownPreview`, `:WmarkdownStop` |
+| `markdown` | Markdown 미리보기 (라이브 서버·브라우저 열기) | `:WmdPreview`, `:WmdPreviewStop` |
 | `undotree` | 내장 실행 취소 히스토리 팝업 | `:WundoTree` |
 | `update` | 플러그인 자체 업데이트·확인 | `:WplusUpdate`, `:WplusUpdateCheck` |
 

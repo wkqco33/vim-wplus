@@ -48,6 +48,14 @@ function! s:validate_config() abort
             echomsg '[wplus] Warning: wplus_lsp_auto_hover must be 0 or 1, reset to 1'
         endif
     endif
+    for l:flag in ['wplus_finder_preview', 'wplus_lsp_virtual_diag', 'wplus_statusline_breadcrumbs']
+        if exists('g:' . l:flag)
+            if type(g:[l:flag]) != v:t_number || index([0, 1], g:[l:flag]) < 0
+                let g:[l:flag] = 1
+                echomsg '[wplus] Warning: ' . l:flag . ' must be 0 or 1, reset to 1'
+            endif
+        endif
+    endfor
     if exists('g:wplus_illuminate_delay')
         if type(g:wplus_illuminate_delay) != v:t_number || g:wplus_illuminate_delay < 0
             let g:wplus_illuminate_delay = 200

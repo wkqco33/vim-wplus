@@ -138,6 +138,24 @@ function! s:on_grep_out(req, ch, msg) abort
     endif
 endfunction
 
+function! s:build_grep_cmd(backend, args) abort
+    if a:backend.name ==# 'rg'
+        let l:cmd = ['rg', '--vimgrep', '--smart-case']
+        if !get(g:, 'wplus_grep_ignore_vcs', 1)
+            call add(l:cmd, '--no-ignore-vcs')
+        endif
+        " An explicit path keeps ripgrep from waiting on the job's stdin pipe.
+        return l:cmd + ['--', a:args, '.']
+    elseif a:backend.name ==# 'git'
+        return ['git', 'grep', '-n', '--column', '--', a:args]
+    elseif a:backend.name ==# 'grep'
+        return ['grep', '-RIn', '--', a:args, '.']
+    elseif a:backend.name ==# 'findstr'
+        return ['findstr', '/S', '/N', '/P', a:args, '*']
+    endif
+    return []
+endfunction
+
 function! wplus#grep#search_async(args) abort
     call s:configure_grep()
     let l:prev_job = s:grep_job
@@ -158,21 +176,7 @@ function! wplus#grep#search_async(args) abort
         return
     endif
 
-    let l:cmd = []
-    if l:b.name ==# 'rg'
-        let l:cmd = ['rg', '--vimgrep', '--smart-case']
-        if !get(g:, 'wplus_grep_ignore_vcs', 1)
-            call add(l:cmd, '--no-ignore-vcs')
-        endif
-        " An explicit path keeps ripgrep from waiting on the job's stdin pipe.
-        call extend(l:cmd, ['--', a:args, '.'])
-    elseif l:b.name ==# 'git'
-        let l:cmd = ['git', 'grep', '-n', '--column', '--', a:args]
-    elseif l:b.name ==# 'grep'
-        let l:cmd = ['grep', '-RIn', '--', a:args, '.']
-    elseif l:b.name ==# 'findstr'
-        let l:cmd = ['findstr', '/S', '/N', '/P', a:args, '*']
-    endif
+    let l:cmd = s:build_grep_cmd(l:b, a:args)
 
     let l:req = {'buffer': [], 'count': 0, 'job': v:null}
     let s:grep_request = l:req
@@ -232,6 +236,96 @@ function! wplus#grep#search_regex() abort
     call wplus#grep#search(l:pattern)
 endfunction
 
+function! s:parse_grep_line(line) abort
+    let l:m = matchlist(a:line, '\m^\(.\{-}\):\(\d\+\):\(\d\+\):\(.*\)$')
+    if !empty(l:m)
+        let l:file = l:m[1]
+        let l:lnum = str2nr(l:m[2])
+        let l:col = max([1, str2nr(l:m[3])])
+        let l:msg = trim(l:m[4])
+    else
+        let l:m2 = matchlist(a:line, '\m^\(.\{-}\):\(\d\+\):\(.*\)$')
+        if empty(l:m2) | return {} | endif
+        let l:file = l:m2[1]
+        let l:lnum = str2nr(l:m2[2])
+        let l:col = 1
+        let l:msg = trim(l:m2[3])
+    endif
+    return {
+        \ 'file': l:file,
+        \ 'lnum': l:lnum,
+        \ 'col': l:col,
+        \ 'text': printf('%s:%d:%d: %s', l:file, l:lnum, l:col, l:msg),
+        \ }
+endfunction
+
+function! s:open_grep_item(item) abort
+    if type(a:item) != v:t_dict || empty(get(a:item, 'file', ''))
+        return
+    endif
+    call wplus#util#goto_edit_window()
+    execute 'edit ' . fnameescape(a:item.file)
+    call cursor(max([1, get(a:item, 'lnum', 1)]), max([1, get(a:item, 'col', 1)]))
+    normal! zz
+endfunction
+
+function! s:on_live_out(req, ch, line) abort
+    if a:req isnot s:grep_request || len(a:req.items) >= g:wplus_grep_max_results
+        return
+    endif
+    let l:item = s:parse_grep_line(a:line)
+    if !empty(l:item)
+        call add(a:req.items, l:item)
+    endif
+endfunction
+
+function! s:on_live_complete(req) abort
+    if a:req isnot s:grep_request
+        return
+    endif
+    let s:grep_job = v:null
+    let s:grep_request = {}
+    if empty(a:req.items)
+        call wplus#util#warn_msg('grep', 'No matches found')
+        return
+    endif
+    call wplus#finder#open(a:req.items, function('s:open_grep_item'),
+        \ 'Grep: ' . a:req.query, {'preview': 1})
+endfunction
+
+function! wplus#grep#live(...) abort
+    let l:query = a:0 > 0 && !empty(a:1) ? a:1 : input('Live Grep: ', get(s:search_history, -1, ''))
+    if empty(l:query) | return | endif
+    if !has('popupwin') || !get(g:, 'wplus_finder_enabled', 1) || !exists('*wplus#finder#open')
+        call wplus#grep#search_async(l:query)
+        return
+    endif
+    call s:add_to_history(l:query)
+    let l:b = wplus#grep#backend()
+    if empty(l:b)
+        call wplus#util#warn_msg('grep', 'no grep backend found')
+        return
+    endif
+    let l:prev_job = s:grep_job
+    let s:grep_request = {}
+    let s:grep_job = v:null
+    if type(l:prev_job) == v:t_job && job_status(l:prev_job) ==# 'run'
+        silent! call job_stop(l:prev_job)
+    endif
+    let l:cmd = s:build_grep_cmd(l:b, l:query)
+    let l:req = {'items': [], 'query': l:query, 'job': v:null}
+    let s:grep_request = l:req
+    let s:grep_job = job_start(l:cmd, {
+        \ 'out_cb': function('s:on_live_out', [l:req]),
+        \ 'close_cb': {_ -> s:on_live_complete(l:req)},
+        \ })
+    let l:req.job = s:grep_job
+endfunction
+
+function! wplus#grep#_test_parse_line(line) abort
+    return s:parse_grep_line(a:line)
+endfunction
+
 function! wplus#grep#search_word() abort
     let l:word = expand('<cword>')
     if empty(l:word) | return | endif
@@ -243,9 +337,10 @@ function! wplus#grep#setup() abort
     call s:configure_grep()
 
     " Commands
-    command! -nargs=+ -complete=file Wgrep      call wplus#grep#search(<q-args>)
-    command! -nargs=0                  WgrepRx   call wplus#grep#search_regex()
-    command! -nargs=0                  WgrepWord call wplus#grep#search_word()
+    command! -nargs=+ -complete=file Wgrep     call wplus#grep#search(<q-args>)
+    command! -nargs=?                WgrepLive call wplus#grep#live(<q-args>)
+    command! -nargs=0                WgrepRx   call wplus#grep#search_regex()
+    command! -nargs=0                WgrepWord call wplus#grep#search_word()
 
     " Mappings
     nnoremap <silent> <leader>fg :WgrepWord<CR>

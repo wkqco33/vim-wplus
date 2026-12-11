@@ -53,6 +53,7 @@ let g:wplus_yank_duration = 250            " 복사 강조 지속 시간 (ms)
 let g:wplus_finder_width_ratio  = 0.7     " 팝업 너비 비율 (0.0–1.0)
 let g:wplus_finder_height_ratio = 0.4     " 팝업 높이 비율 (0.0–1.0)
 let g:wplus_finder_fuzzy_limit  = 10000   " matchfuzzy 최대 항목 수
+let g:wplus_finder_preview      = 1       " 2-Pane 실시간 미리보기 활성화 (columns >= 90)
 
 " ── explorer ─────────────────────────────────────────────────────────────
 let g:wplus_explorer_max_entries = 1000   " 최대 표시 항목 수
@@ -100,6 +101,7 @@ let g:wplus_illuminate_delay    = 200     " 하이라이트 지연 (ms)
 let g:wplus_illuminate_ft_block = ['help', 'nerdtree']
 
 " ── theme / colorscheme ──────────────────────────────────────────────────
+let g:wplus_statusline_breadcrumbs = 1         " 상태바 현재 심볼 경로(Breadcrumbs) 표시
 let g:wplus_theme                   = 'default'  " 'default' | 'github-dark' | 'gruvbox' | 'tokyonight' | 'catppuccin' | 'nord' | 'github-light' | 'gruvbox-light'
 let g:wplus_theme_auto              = 1          " ColorScheme 변경 시 Wplus* 하이라이트 자동 동기화
 let g:wplus_colorscheme_auto_detect = 1          " (레거시 별칭) 배경 자동 감지 및 통합 색상 적용
@@ -120,6 +122,7 @@ let g:wplus_lsp_diag_delay   = 300        " 진단 갱신 지연 (ms)
 let g:wplus_lsp_auto_complete = 1         " 타이핑 중 자동완성 트리거
 let g:wplus_lsp_auto_hover = 1            " 커서 정지 시 심볼 정보 자동 표시
 let g:wplus_lsp_hover_delay = 1000        " 자동 Hover 지연 (ms)
+let g:wplus_lsp_virtual_diag = 1          " 줄 끝 인라인 진단 가상 텍스트 표시
 let g:wplus_lsp_complete_delay = 300      " 자동완성 트리거 지연 (ms)
 let g:wplus_lsp_complete_min_chars = 2    " 식별자 자동완성 최소 길이
 let g:wplus_lsp_native_keymaps = 0        " K/gd/gr 등 Vim 기본 키 재매핑 (opt-in)
