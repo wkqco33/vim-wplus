@@ -338,7 +338,7 @@ function! s:cursor_mid_word(text, col) abort
 endfunction
 
 function! s:on_suggest_timer(timer) abort
-    if mode() !~# '^i' || bufnr('%') != s:suggest_bufnr
+    if mode() !~# '^i' || bufnr('%') != s:suggest_bufnr || get(b:, 'wplus_largefile', 0)
         return
     endif
     if b:changedtick != s:suggest_changedtick || line('.') != s:suggest_line || col('.') != s:suggest_col
@@ -465,7 +465,7 @@ function! s:normalize_suggest_delay() abort
 endfunction
 
 function! s:on_text_changed() abort
-    if !g:wplus_ai_suggest_enabled
+    if !g:wplus_ai_suggest_enabled || get(b:, 'wplus_largefile', 0)
         return
     endif
     call s:stop_timer()
@@ -546,4 +546,8 @@ endfunction
 
 function! wplus#ai#suggest#_test_mid_word(lnum, col) abort
     return s:cursor_mid_word(getline(a:lnum), a:col)
+endfunction
+
+function! wplus#ai#suggest#_test_has_pending_timer() abort
+    return s:suggest_timer isnot v:null
 endfunction

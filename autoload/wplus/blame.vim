@@ -84,7 +84,7 @@ endfunction
 " ── trigger (debounced) ───────────────────────────────────────────────────
 
 function! s:trigger() abort
-    if !g:wplus_blame_enabled_flag | return | endif
+    if !g:wplus_blame_enabled_flag || get(b:, 'wplus_largefile', 0) | return | endif
     if &buftype !=# '' | return | endif  " skip special buffers
 
     let bufnr = bufnr('%')

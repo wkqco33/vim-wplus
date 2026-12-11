@@ -111,3 +111,38 @@ function! Test_lsp_stdout_multibyte_packet_framing() abort
     call assert_equal('', l:state.buffer, 'Stdout buffer should be empty after consuming both frames')
 endfunction
 
+function! Test_lsp_sync_multibyte_range_length_and_utf16_col() abort
+    call wplus#lsp#setup()
+    " '한글' is 2 UTF-16 code units (6 UTF-8 bytes), plus '\n' = 3 UTF-16 units.
+    " '😀' is 2 UTF-16 code units (4 UTF-8 bytes), plus '\n' = 3 UTF-16 units.
+    let l:r = wplus#lsp#_test_compute_change_range(['한글', 'keep'], ['수정', 'keep'])
+    call assert_equal(3, l:r.rangeLength, 'rangeLength must count UTF-16 units + newline, not UTF-8 bytes')
+
+    let l:r2 = wplus#lsp#_test_compute_change_range(['😀', 'keep'], ['a', 'keep'])
+    call assert_equal(3, l:r2.rangeLength, 'Supplementary emoji must count as 2 UTF-16 units + newline')
+endfunction
+
+function! Test_lsp_did_close_stops_pending_change_timer_and_snippet_preserves_tab() abort
+    call wplus#lsp#setup()
+    enew!
+    setlocal buftype=nofile bufhidden=wipe noswapfile filetype=python
+    call setline(1, ['x = 1'])
+    let l:buf = bufnr('%')
+
+    " Buffer-local <Tab> mapping without active snippet must survive snippet_clear
+    inoremap <buffer> <Tab> CUSTOM_TAB
+    call wplus#lsp#_test_snippet_clear()
+    call assert_equal('CUSTOM_TAB', maparg('<Tab>', 'i', 0, 1).rhs,
+        \ 'snippet_clear must not unmap unrelated buffer-local <Tab> mappings')
+    silent! iunmap <buffer> <Tab>
+
+    " Pending didChange timer must be stopped on did_close
+    let l:timer = timer_start(10000, {-> 0})
+    call setbufvar(l:buf, 'wplus_lsp_change_timer', l:timer)
+    call wplus#lsp#_test_did_close(l:buf)
+    call assert_true(empty(timer_info(l:timer)),
+        \ 'did_close must stop pending change timer to prevent post-unload diffing')
+
+    bwipeout!
+endfunction
+

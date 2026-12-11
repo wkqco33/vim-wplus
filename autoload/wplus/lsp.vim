@@ -18,6 +18,7 @@ let s:def_cache   = {} " uri:line:col -> {result, timestamp} (with TTL)
 let s:ref_cache   = {} " uri:line:col -> {result, timestamp} (with TTL)
 let s:symbol_cache = {} " uri -> symbols
 let s:warned_caps = {} " ft:method -> 1
+let s:server_crashes = {} " key -> {count, window_start, blocked_until}
 
 let g:wplus_lsp_log_enabled     = get(g:, 'wplus_lsp_log_enabled',     0)
 let g:wplus_lsp_signcolumn      = get(g:, 'wplus_lsp_signcolumn',      'yes')
@@ -156,7 +157,7 @@ function! s:decode_uri_path(uri) abort
     " Decode runs of percent-encoded UTF-8 bytes (%20 -> space, etc.).
     let l:path = substitute(l:path, '\%(%\x\x\)\+', '\=s:decode_uri_bytes(submatch(0))', 'g')
     if has('win32')
-        if l:path =~# '^/[a-zA-Z]:'
+        if l:path =~# '\m^/[a-zA-Z]:'
             let l:path = l:path[1:]
         endif
         let l:path = substitute(l:path, '/', '\\', 'g')
@@ -221,6 +222,7 @@ endfunction
 
 function! s:did_open(ft, ...) abort
     let l:buf = a:0 ? a:1 : bufnr('%')
+    if getbufvar(l:buf, 'wplus_largefile', 0) | return | endif
     let l:uri = s:get_buf_uri(l:buf)
     if empty(l:uri) || !has_key(s:servers, a:ft) | return | endif
     let l:server = s:servers[a:ft]
@@ -245,6 +247,11 @@ function! s:did_open(ft, ...) abort
 endfunction
 
 function! s:did_close(bufnr) abort
+    let l:timer = getbufvar(a:bufnr, 'wplus_lsp_change_timer', -1)
+    if l:timer != -1
+        silent! call timer_stop(l:timer)
+        call setbufvar(a:bufnr, 'wplus_lsp_change_timer', -1)
+    endif
     let l:uri = getbufvar(a:bufnr, 'wplus_lsp_uri', '')
     let l:ft  = getbufvar(a:bufnr, '&filetype', '')
     let l:key = getbufvar(a:bufnr, 'wplus_lsp_server_key', '')
@@ -258,7 +265,7 @@ function! s:did_close(bufnr) abort
 endfunction
 
 function! s:did_change(ft, buf) abort
-    if !has_key(s:servers, a:ft) | return | endif
+    if !has_key(s:servers, a:ft) || getbufvar(a:buf, 'wplus_largefile', 0) | return | endif
     let l:timer = getbufvar(a:buf, 'wplus_lsp_change_timer', -1)
     if l:timer != -1 | silent! call timer_stop(l:timer) | endif
     let l:new_timer = timer_start(g:wplus_lsp_change_delay, {-> s:do_did_change(a:ft, a:buf)})
@@ -313,7 +320,7 @@ function! s:compute_change_range(old_lines, new_lines) abort
 
     let l:rangeLength = 0
     for l:i in range(l:start, l:old_end - 1)
-        let l:rangeLength += len(a:old_lines[l:i]) + 1
+        let l:rangeLength += s:utf16_len(a:old_lines[l:i]) + 1
     endfor
 
     return {'start': l:start, 'end': l:end, 'text': l:text, 'rangeLength': l:rangeLength}
@@ -321,6 +328,7 @@ endfunction
 
 function! s:do_did_change(ft, buf) abort
     call setbufvar(a:buf, 'wplus_lsp_change_timer', -1)
+    if !bufloaded(a:buf) || getbufvar(a:buf, 'wplus_largefile', 0) | return | endif
     let l:uri = s:get_buf_uri(a:buf)
     if empty(l:uri) | return | endif
     let l:ver = getbufvar(a:buf, 'wplus_lsp_version', 1) + 1
@@ -527,14 +535,51 @@ function! s:build_server_env(ft, root) abort
         \ }
 endfunction
 
+function! s:on_server_exit(ft, key, job, status) abort
+    if has_key(s:root_servers, a:key) && get(s:root_servers[a:key], 'job', v:null) is a:job
+        let l:srv = remove(s:root_servers, a:key)
+        for [l:id, l:req] in items(get(l:srv, 'requests', {}))
+            if type(l:req) == v:t_dict && get(l:req, 'is_user', 0)
+                call wplus#util#warn_msg('lsp', 'LSP server exited during ' . get(l:req, 'method', 'request'))
+            endif
+        endfor
+    endif
+    if get(s:active_root_keys, a:ft, '') ==# a:key
+        if has_key(s:active_root_keys, a:ft) | call remove(s:active_root_keys, a:ft) | endif
+        if has_key(s:servers, a:ft) | call remove(s:servers, a:ft) | endif
+    endif
+    if a:status != 0
+        let l:now = localtime()
+        let l:rec = get(s:server_crashes, a:key, {'count': 0, 'window_start': l:now, 'blocked_until': 0})
+        if (l:now - l:rec.window_start) > 60
+            let l:rec = {'count': 1, 'window_start': l:now, 'blocked_until': 0}
+        else
+            let l:rec.count += 1
+        endif
+        if l:rec.count >= 3
+            let l:rec.blocked_until = l:now + 60
+            call wplus#util#warn_msg('lsp', printf('LSP server (%s) crashed %d times; pausing restart for 60s', a:ft, l:rec.count))
+        endif
+        let s:server_crashes[a:key] = l:rec
+    endif
+    silent! redrawstatus
+endfunction
+
 function! s:start_server(ft) abort
+    if get(b:, 'wplus_largefile', 0) | return | endif
     let l:root = s:project_root()
     let l:key = s:server_key(a:ft, l:root)
+    let l:crash = get(s:server_crashes, l:key, {})
+    if !empty(l:crash) && localtime() < get(l:crash, 'blocked_until', 0)
+        return
+    endif
     if has_key(s:root_servers, l:key) && s:job_running(s:root_servers[l:key].job)
         let s:servers[a:ft] = s:root_servers[l:key]
         let s:active_root_keys[a:ft] = l:key
         call setbufvar(bufnr('%'), 'wplus_lsp_server_key', l:key)
-        call s:did_open(a:ft)
+        if get(s:root_servers[l:key], 'initialized', 0)
+            call s:did_open(a:ft)
+        endif
         return
     endif
     if has_key(s:root_servers, l:key)
@@ -545,7 +590,13 @@ function! s:start_server(ft) abort
         call s:activate_server(a:ft)
         return
     endif
-    let l:job_opts = {'in_mode': 'raw', 'out_mode': 'raw', 'out_cb': {c, m -> s:on_stdout(a:ft, l:key, c, m)}, 'err_cb': {c, m -> s:log(a:ft, 'STDERR', m)}}
+    let l:job_opts = {
+        \ 'in_mode': 'raw',
+        \ 'out_mode': 'raw',
+        \ 'out_cb': {c, m -> s:on_stdout(a:ft, l:key, c, m)},
+        \ 'err_cb': {c, m -> s:log(a:ft, 'STDERR', m)},
+        \ 'exit_cb': {j, st -> s:on_server_exit(a:ft, l:key, j, st)},
+        \ }
     let l:env = s:build_server_env(a:ft, l:root)
     if !empty(l:env)
         let l:job_opts.env = l:env
@@ -616,14 +667,16 @@ function! s:send(ft, method, params, ...) abort
         let l:s.last_id += 1
         let l:req.id = l:s.last_id
         let l:req_uri = get(get(a:params, 'textDocument', {}), 'uri', '')
+        let l:req_buf = !empty(l:req_uri) ? bufnr(s:decode_uri_path(l:req_uri)) : bufnr('%')
+        if l:req_buf <= 0 | let l:req_buf = bufnr('%') | endif
         let l:s.requests[l:req.id] = {
             \ 'method': a:method,
             \ 'tag': l:tag,
             \ 'at': localtime(),
             \ 'is_user': l:is_user,
             \ 'uri': l:req_uri,
-            \ 'bufnr': bufnr('%'),
-            \ 'changedtick': b:changedtick,
+            \ 'bufnr': l:req_buf,
+            \ 'changedtick': getbufvar(l:req_buf, 'changedtick', b:changedtick),
             \ 'lnum': line('.'),
             \ 'col': col('.'),
             \ }
@@ -655,10 +708,12 @@ function! s:send_on_server(key, ft, method, params, ...) abort
     try
         return call(function('s:send'), [a:ft, a:method, a:params] + a:000)
     finally
-        let s:root_servers[a:key] = s:servers[a:ft]
+        if has_key(s:root_servers, a:key) && has_key(s:servers, a:ft)
+            let s:root_servers[a:key] = s:servers[a:ft]
+        endif
         if l:had_active
             let s:servers[a:ft] = l:old_server
-        else
+        elseif has_key(s:servers, a:ft)
             call remove(s:servers, a:ft)
         endif
         if empty(l:old_key)
@@ -694,10 +749,12 @@ function! s:on_stdout(ft, key, channel, msg) abort
     try
         call s:process_stdout(a:ft, a:msg)
     finally
-        let s:root_servers[a:key] = s:servers[a:ft]
+        if has_key(s:root_servers, a:key) && has_key(s:servers, a:ft)
+            let s:root_servers[a:key] = s:servers[a:ft]
+        endif
         if l:had_active
             let s:servers[a:ft] = l:old_server
-        else
+        elseif has_key(s:servers, a:ft)
             call remove(s:servers, a:ft)
         endif
         if empty(l:old_key)
@@ -782,7 +839,16 @@ function! s:handle_request_result(ft, method, result, ...) abort
         if a:ft ==# 'python' && !empty(l:py)
             call s:send(a:ft, 'workspace/didChangeConfiguration', {'settings': {'python': {'pythonPath': l:py}}}, 1)
         endif
-        call s:did_open(a:ft, get(l:req, 'bufnr', bufnr('%')))
+        let l:init_buf = get(l:req, 'bufnr', bufnr('%'))
+        call s:did_open(a:ft, l:init_buf)
+        let l:key = get(s:servers[a:ft], 'key', '')
+        if !empty(l:key)
+            for l:binfo in getbufinfo({'bufloaded': 1})
+                if l:binfo.bufnr != l:init_buf && getbufvar(l:binfo.bufnr, 'wplus_lsp_server_key', '') ==# l:key
+                    call s:did_open(a:ft, l:binfo.bufnr)
+                endif
+            endfor
+        endif
         silent! redrawstatus
     elseif a:method ==# 'textDocument/definition'
         if get(l:req, 'tag', '') ==# 'peek'
@@ -801,17 +867,17 @@ function! s:handle_request_result(ft, method, result, ...) abort
     elseif a:method ==# 'textDocument/rename'
         call s:preview_rename(a:result)
     elseif a:method ==# 'textDocument/prepareRename'
-        call s:on_prepare_rename(a:ft, a:result)
+        call s:on_prepare_rename(a:ft, a:result, l:req)
     elseif a:method ==# 'textDocument/codeAction'
         if get(l:req, 'tag', '') ==# 'organize_imports'
-            call s:execute_organize_imports(a:result)
+            call s:execute_organize_imports(a:ft, a:result)
         else
-            call s:show_code_actions(a:result)
+            call s:show_code_actions(a:ft, a:result)
         endif
     elseif a:method ==# 'textDocument/signatureHelp'
-        call s:show_signature_help(a:result)
+        call s:show_signature_help(a:result, l:req)
     elseif a:method ==# 'textDocument/inlayHint'
-        call s:show_inlay_hints(a:result)
+        call s:show_inlay_hints(a:result, l:req)
     elseif a:method ==# 'textDocument/formatting'
         if !empty(a:result) && !empty(l:req_uri)
             let l:buf = get(l:req, 'bufnr', -1)
@@ -822,26 +888,31 @@ function! s:handle_request_result(ft, method, result, ...) abort
             endif
         endif
     elseif a:method ==# 'textDocument/documentSymbol'
-        let l:uri = s:get_buf_uri(bufnr('%'))
+        let l:uri = !empty(l:req_uri) ? l:req_uri : s:get_buf_uri(bufnr('%'))
         if !empty(l:uri)
-            let s:symbol_cache[l:uri] = a:result
+            let s:symbol_cache[l:uri] = type(a:result) == v:t_list ? a:result : []
             silent! doautocmd User WplusLspSymbolsUpdate
         endif
     elseif a:method ==# 'textDocument/foldingRange'
-        if !empty(a:result)
-            let b:wplus_lsp_fold_ranges = a:result
-            silent! doautocmd User WplusLspFoldsUpdate
+        let l:fold_buf = type(l:req) == v:t_dict ? get(l:req, 'bufnr', bufnr('%')) : bufnr('%')
+        if type(a:result) == v:t_list && !empty(a:result) && l:fold_buf > 0 && bufloaded(l:fold_buf)
+            call setbufvar(l:fold_buf, 'wplus_lsp_fold_ranges', a:result)
+            if l:fold_buf == bufnr('%')
+                silent! doautocmd User WplusLspFoldsUpdate
+            elseif exists('*wplus#fold#on_lsp_ranges')
+                call wplus#fold#on_lsp_ranges(l:fold_buf, a:result)
+            endif
         endif
     elseif a:method ==# 'textDocument/documentHighlight'
-        call s:show_document_highlights(a:result)
+        call s:show_document_highlights(a:result, l:req)
     elseif a:method ==# 'workspace/symbol'
         call s:show_workspace_symbols(a:result)
     elseif a:method ==# 'textDocument/semanticTokens/full'
-        call s:show_semantic_tokens(a:result)
+        call s:show_semantic_tokens(a:result, l:req)
     elseif a:method ==# 'textDocument/documentLink'
-        call s:store_document_links(a:result)
+        call s:store_document_links(a:result, l:req)
     elseif a:method ==# 'textDocument/prepareCallHierarchy'
-        call s:on_prepare_call_hierarchy(get(l:req, 'tag', 'incoming'), a:result)
+        call s:on_prepare_call_hierarchy(a:ft, get(l:req, 'tag', 'incoming'), a:result)
     elseif a:method ==# 'callHierarchy/incomingCalls'
         call s:show_call_hierarchy(a:result, 'incoming')
     elseif a:method ==# 'callHierarchy/outgoingCalls'
@@ -1006,16 +1077,24 @@ function! wplus#lsp#request_inlay_hints() abort
     call s:send(l:ft, 'textDocument/inlayHint', l:params, 0)
 endfunction
 
-function! s:show_inlay_hints(result) abort
+function! s:show_inlay_hints(result, ...) abort
     if !has('textprop') || empty(a:result) | return | endif
-    let l:bufnr = bufnr('%')
+    let l:req = a:0 ? a:1 : {}
+    let l:bufnr = type(l:req) == v:t_dict ? get(l:req, 'bufnr', bufnr('%')) : bufnr('%')
+    if l:bufnr <= 0 || !bufloaded(l:bufnr) | return | endif
     silent! call prop_remove({'type': 'WplusLspInlay', 'bufnr': l:bufnr, 'all': v:true})
-    let l:items = type(a:result) == v:t_list ? a:result : get(a:result, 'items', [])
+    let l:items = type(a:result) == v:t_list ? a:result : (type(a:result) == v:t_dict ? get(a:result, 'items', []) : [])
+    if type(l:items) != v:t_list | return | endif
+    let l:buf_lines = getbufline(l:bufnr, 1, '$')
+    let l:max_lnum = len(l:buf_lines)
     for l:hint in l:items
+        if type(l:hint) != v:t_dict | continue | endif
         let l:pos = get(l:hint, 'position', {})
-        if empty(l:pos) | continue | endif
+        if type(l:pos) != v:t_dict || empty(l:pos) | continue | endif
         let l:lnum = get(l:pos, 'line', 0) + 1
-        let l:col = get(l:pos, 'character', 0) + 1
+        if l:lnum < 1 || l:lnum > l:max_lnum | continue | endif
+        let l:line_text = l:buf_lines[l:lnum - 1]
+        let l:col = min([s:lsp_character_to_col(l:line_text, get(l:pos, 'character', 0)), strlen(l:line_text) + 1])
         let l:raw_label = get(l:hint, 'label', '')
         let l:text = ''
         if type(l:raw_label) == v:t_string
@@ -1044,17 +1123,27 @@ function! s:show_inlay_hints(result) abort
     endfor
 endfunction
 
-function! s:show_document_highlights(result) abort
-    if !has('textprop') || empty(a:result) | return | endif
-    let l:bufnr = bufnr('%')
+function! s:show_document_highlights(result, ...) abort
+    if !has('textprop') || empty(a:result) || type(a:result) != v:t_list | return | endif
+    let l:req = a:0 ? a:1 : {}
+    let l:bufnr = type(l:req) == v:t_dict ? get(l:req, 'bufnr', bufnr('%')) : bufnr('%')
+    if l:bufnr <= 0 || !bufloaded(l:bufnr) | return | endif
     silent! call prop_remove({'type': 'WplusLspHighlight', 'bufnr': l:bufnr, 'all': v:true})
+    let l:buf_lines = getbufline(l:bufnr, 1, '$')
+    let l:max_lnum = len(l:buf_lines)
     for l:hl in a:result
+        if type(l:hl) != v:t_dict | continue | endif
         let l:range = get(l:hl, 'range', {})
-        if empty(l:range) | continue | endif
-        let l:sl = l:range.start.line + 1
-        let l:sc = l:range.start.character + 1
-        let l:el = l:range.end.line + 1
-        let l:ec = l:range.end.character + 1
+        if type(l:range) != v:t_dict || empty(l:range) | continue | endif
+        let l:sl = get(get(l:range, 'start', {}), 'line', 0) + 1
+        let l:el = get(get(l:range, 'end', {}), 'line', 0) + 1
+        if l:sl < 1 || l:sl > l:max_lnum | continue | endif
+        let l:el = min([max([l:sl, l:el]), l:max_lnum])
+        let l:s_text = l:buf_lines[l:sl - 1]
+        let l:e_text = l:buf_lines[l:el - 1]
+        let l:sc = min([s:lsp_character_to_col(l:s_text, get(get(l:range, 'start', {}), 'character', 0)), strlen(l:s_text) + 1])
+        let l:ec = min([s:lsp_character_to_col(l:e_text, get(get(l:range, 'end', {}), 'character', 0)), strlen(l:e_text) + 1])
+        if l:el == l:sl && l:ec <= l:sc | continue | endif
         silent! call prop_add(l:sl, l:sc, {
             \ 'bufnr': l:bufnr,
             \ 'end_lnum': l:el,
@@ -1076,9 +1165,11 @@ function! s:diag_timer_fire(uri, ft, params) abort
 endfunction
 
 function! s:do_update_diagnostics(ft, params) abort
-    let l:path = s:decode_uri_path(a:params.uri)
+    let l:uri = get(a:params, 'uri', '')
+    if empty(l:uri) | return | endif
+    let l:path = s:decode_uri_path(l:uri)
     let l:bufnr = bufnr(l:path)
-    if l:bufnr == -1 | return | endif
+    if l:bufnr == -1 || !bufloaded(l:bufnr) | return | endif
 
     call sign_unplace('wplus_lsp', {'buffer': l:bufnr})
     if has('textprop')
@@ -1087,13 +1178,24 @@ function! s:do_update_diagnostics(ft, params) abort
         endfor
     endif
 
+    let l:buf_lines  = getbufline(l:bufnr, 1, '$')
+    let l:max_lnum   = max([1, len(l:buf_lines)])
     let l:diag_map   = {}
     let l:counts     = {'error': 0, 'warning': 0, 'info': 0, 'hint': 0}
     let l:seen_signs = {}
+    let l:diags      = type(get(a:params, 'diagnostics', [])) == v:t_list ? a:params.diagnostics : []
 
-    for l:d in a:params.diagnostics
-        let l:lnum = l:d.range.start.line + 1
-        let l:col  = l:d.range.start.character + 1
+    for l:d in l:diags
+        if type(l:d) != v:t_dict | continue | endif
+        let l:range = get(l:d, 'range', {})
+        if type(l:range) != v:t_dict | continue | endif
+        let l:start = get(l:range, 'start', {})
+        let l:end   = get(l:range, 'end', {})
+        if type(l:start) != v:t_dict | continue | endif
+
+        let l:lnum = min([max([1, get(l:start, 'line', 0) + 1]), l:max_lnum])
+        let l:line_text = get(l:buf_lines, l:lnum - 1, '')
+        let l:col  = min([s:lsp_character_to_col(l:line_text, get(l:start, 'character', 0)), strlen(l:line_text) + 1])
         let l:sev  = get(l:d, 'severity', 1)
         let l:st   = s:diag_style(l:sev)
 
@@ -1102,26 +1204,28 @@ function! s:do_update_diagnostics(ft, params) abort
         if !has_key(l:diag_map, l:lnum)
             let l:diag_map[l:lnum] = []
         endif
-        call add(l:diag_map[l:lnum], {'msg': l:d.message, 'sev': l:sev, 'col': l:col})
+        call add(l:diag_map[l:lnum], {'msg': get(l:d, 'message', ''), 'sev': l:sev, 'col': l:col})
 
         if !has_key(l:seen_signs, l:lnum)
             let l:seen_signs[l:lnum] = 1
             call sign_place(0, 'wplus_lsp', l:st.sign, l:bufnr, {'lnum': l:lnum})
         endif
 
-        if has('textprop')
-            let l:end_lnum = get(l:d.range, 'end', {}).line + 1
-            let l:end_col  = get(l:d.range, 'end', {}).character + 1
-            if l:end_lnum < l:lnum || (l:end_lnum == l:lnum && l:end_col <= l:col)
-                let l:end_lnum = l:lnum
-                let l:end_col  = l:col + 1
+        if has('textprop') && type(l:end) == v:t_dict
+            let l:end_lnum = min([max([l:lnum, get(l:end, 'line', l:lnum - 1) + 1]), l:max_lnum])
+            let l:end_text = get(l:buf_lines, l:end_lnum - 1, '')
+            let l:end_col  = min([s:lsp_character_to_col(l:end_text, get(l:end, 'character', 0)), strlen(l:end_text) + 1])
+            if l:end_lnum == l:lnum && l:end_col <= l:col
+                let l:end_col = min([l:col + 1, strlen(l:end_text) + 1])
             endif
-            silent! call prop_add(l:lnum, l:col, {
-                \ 'bufnr':    l:bufnr,
-                \ 'end_lnum': l:end_lnum,
-                \ 'end_col':  l:end_col,
-                \ 'type':     l:st.type,
-                \ })
+            if l:end_lnum > l:lnum || l:end_col > l:col
+                silent! call prop_add(l:lnum, l:col, {
+                    \ 'bufnr':    l:bufnr,
+                    \ 'end_lnum': l:end_lnum,
+                    \ 'end_col':  l:end_col,
+                    \ 'type':     l:st.type,
+                    \ })
+            endif
         endif
     endfor
 
@@ -1263,10 +1367,9 @@ function! wplus#lsp#hover(...) abort
     if !has_key(s:servers, l:ft) | return | endif
     let l:uri = s:get_buf_uri(bufnr('%'))
     if empty(l:uri) | return | endif
-    let l:pos = getcurpos()
     call s:send(l:ft, 'textDocument/hover', {
         \ 'textDocument': {'uri': l:uri},
-        \ 'position': {'line': l:pos[1] - 1, 'character': l:pos[2] - 1},
+        \ 'position': s:cursor_lsp_position(),
         \ }, 0, 1, l:tag)
 endfunction
 
@@ -1282,7 +1385,7 @@ function! wplus#lsp#definition() abort
         call s:goto_location(l:cached)
         return
     endif
-    call s:send(l:ft, 'textDocument/definition', {'textDocument': {'uri': l:uri}, 'position': {'line': l:pos[1] - 1, 'character': l:pos[2] - 1}}, 0, 1)
+    call s:send(l:ft, 'textDocument/definition', {'textDocument': {'uri': l:uri}, 'position': s:cursor_lsp_position(l:pos)}, 0, 1)
 endfunction
 
 " Peek definition: show the definition source in a popup without navigating.
@@ -1292,8 +1395,7 @@ function! wplus#lsp#peek_definition() abort
     if !has_key(s:servers, l:ft) | return | endif
     let l:uri = s:get_buf_uri(bufnr('%'))
     if empty(l:uri) | return | endif
-    let l:pos = getcurpos()
-    call s:send(l:ft, 'textDocument/definition', {'textDocument': {'uri': l:uri}, 'position': {'line': l:pos[1] - 1, 'character': l:pos[2] - 1}}, 0, 1, 'peek')
+    call s:send(l:ft, 'textDocument/definition', {'textDocument': {'uri': l:uri}, 'position': s:cursor_lsp_position()}, 0, 1, 'peek')
 endfunction
 
 function! s:peek_definition(result) abort
@@ -1355,8 +1457,7 @@ function! wplus#lsp#type_definition() abort
     if !has_key(s:servers, l:ft) | return | endif
     let l:uri = s:get_buf_uri(bufnr('%'))
     if empty(l:uri) | return | endif
-    let l:pos = getcurpos()
-    call s:send(l:ft, 'textDocument/typeDefinition', {'textDocument': {'uri': l:uri}, 'position': {'line': l:pos[1] - 1, 'character': l:pos[2] - 1}}, 0, 1)
+    call s:send(l:ft, 'textDocument/typeDefinition', {'textDocument': {'uri': l:uri}, 'position': s:cursor_lsp_position()}, 0, 1)
 endfunction
 
 function! wplus#lsp#implementation() abort
@@ -1365,8 +1466,7 @@ function! wplus#lsp#implementation() abort
     if !has_key(s:servers, l:ft) | return | endif
     let l:uri = s:get_buf_uri(bufnr('%'))
     if empty(l:uri) | return | endif
-    let l:pos = getcurpos()
-    call s:send(l:ft, 'textDocument/implementation', {'textDocument': {'uri': l:uri}, 'position': {'line': l:pos[1] - 1, 'character': l:pos[2] - 1}}, 0, 1)
+    call s:send(l:ft, 'textDocument/implementation', {'textDocument': {'uri': l:uri}, 'position': s:cursor_lsp_position()}, 0, 1)
 endfunction
 
 function! wplus#lsp#references() abort
@@ -1381,7 +1481,7 @@ function! wplus#lsp#references() abort
         call s:show_references(l:cached)
         return
     endif
-    call s:send(l:ft, 'textDocument/references', {'textDocument': {'uri': l:uri}, 'position': {'line': l:pos[1] - 1, 'character': l:pos[2] - 1}, 'context': {'includeDeclaration': v:true}}, 0, 1)
+    call s:send(l:ft, 'textDocument/references', {'textDocument': {'uri': l:uri}, 'position': s:cursor_lsp_position(l:pos), 'context': {'includeDeclaration': v:true}}, 0, 1)
 endfunction
 
 function! wplus#lsp#completion(...) abort
@@ -1390,9 +1490,8 @@ function! wplus#lsp#completion(...) abort
     if !has_key(s:servers, l:ft) | return | endif
     let l:uri = s:get_buf_uri(bufnr('%'))
     if empty(l:uri) | return | endif
-    let l:pos = getcurpos()
     let l:tag = a:0 > 0 ? a:1 : ''
-    call s:send(l:ft, 'textDocument/completion', {'textDocument': {'uri': l:uri}, 'position': {'line': l:pos[1] - 1, 'character': l:pos[2] - 1}}, 0, 0, l:tag)
+    call s:send(l:ft, 'textDocument/completion', {'textDocument': {'uri': l:uri}, 'position': s:cursor_lsp_position()}, 0, 0, l:tag)
 endfunction
 
 " Whether auto-completion should fire for a filetype. Gated on the user config
@@ -1442,7 +1541,7 @@ function! s:auto_completion_trigger_available(ft) abort
     if type(l:provider) != v:t_dict | return 0 | endif
     let l:triggers = get(l:provider, 'triggerCharacters', [])
     if type(l:triggers) == v:t_list && !empty(l:triggers)
-        let l:last = strpart(l:before, strlen(l:before) - 1)
+        let l:last = matchstr(l:before, '\m.$')
         if index(l:triggers, l:last) >= 0
             return 1
         endif
@@ -1451,8 +1550,8 @@ function! s:auto_completion_trigger_available(ft) abort
     " Most language servers provide useful global symbols even when they do
     " not declare a punctuation trigger. Requiring a short identifier avoids
     " a popup on the first character while keeping completion IDE-like.
-    let l:token = matchstr(l:before, '\k\+$')
-    return strlen(l:token) >= max([1, get(g:, 'wplus_lsp_complete_min_chars', 2)])
+    let l:token = matchstr(l:before, '\m\k\+$')
+    return strchars(l:token) >= max([1, get(g:, 'wplus_lsp_complete_min_chars', 2)])
 endfunction
 
 function! s:trigger_auto_complete(ft, buf) abort
@@ -1483,7 +1582,7 @@ function! wplus#lsp#rename() abort
     let l:pos = getcurpos()
     if s:supports(l:ft, 'textDocument/prepareRename')
         " Validate the symbol is renameable before prompting.
-        call s:send(l:ft, 'textDocument/prepareRename', {'textDocument': {'uri': l:uri}, 'position': {'line': l:pos[1] - 1, 'character': l:pos[2] - 1}}, 0, 1)
+        call s:send(l:ft, 'textDocument/prepareRename', {'textDocument': {'uri': l:uri}, 'position': s:cursor_lsp_position(l:pos)}, 0, 1)
     else
         call s:do_rename(l:ft, l:uri, l:pos)
     endif
@@ -1493,7 +1592,7 @@ function! s:do_rename(ft, uri, pos) abort
     let l:word = expand('<cword>')
     let l:new_name = input('New name: ', l:word)
     if empty(l:new_name) || l:new_name ==# l:word | return | endif
-    call s:send(a:ft, 'textDocument/rename', {'textDocument': {'uri': a:uri}, 'position': {'line': a:pos[1] - 1, 'character': a:pos[2] - 1}, 'newName': l:new_name}, 0, 1)
+    call s:send(a:ft, 'textDocument/rename', {'textDocument': {'uri': a:uri}, 'position': s:cursor_lsp_position(a:pos), 'newName': l:new_name}, 0, 1)
 endfunction
 
 function! s:prepare_rename_valid(result) abort
@@ -1501,7 +1600,12 @@ function! s:prepare_rename_valid(result) abort
     return has_key(a:result, 'range') || has_key(a:result, 'placeholder')
 endfunction
 
-function! s:on_prepare_rename(ft, result) abort
+function! s:on_prepare_rename(ft, result, ...) abort
+    let l:req = a:0 ? a:1 : {}
+    let l:req_buf = type(l:req) == v:t_dict ? get(l:req, 'bufnr', bufnr('%')) : bufnr('%')
+    if bufnr('%') != l:req_buf
+        return
+    endif
     if !s:prepare_rename_valid(a:result)
         call wplus#util#warn_msg('lsp', 'symbol is not renameable at cursor')
         return
@@ -1524,13 +1628,15 @@ endfunction
 
 function! s:rename_preview_lines(edit) abort
     let l:lines = []
-    if has_key(a:edit, 'documentChanges')
-        for l:change in a:edit.documentChanges
-            if has_key(l:change, 'textDocument')
-                call extend(l:lines, s:edit_preview_lines(s:decode_uri_path(l:change.textDocument.uri), l:change.edits))
+    if type(a:edit) != v:t_dict | return l:lines | endif
+    let l:doc_changes = get(a:edit, 'documentChanges', v:null)
+    if type(l:doc_changes) == v:t_list
+        for l:change in l:doc_changes
+            if type(l:change) == v:t_dict && type(get(l:change, 'textDocument', v:null)) == v:t_dict
+                call extend(l:lines, s:edit_preview_lines(s:decode_uri_path(l:change.textDocument.uri), get(l:change, 'edits', [])))
             endif
         endfor
-    elseif has_key(a:edit, 'changes')
+    elseif type(get(a:edit, 'changes', v:null)) == v:t_dict
         for [l:uri, l:edits] in items(a:edit.changes)
             call extend(l:lines, s:edit_preview_lines(s:decode_uri_path(l:uri), l:edits))
         endfor
@@ -1581,19 +1687,19 @@ endfunction
 
 " Pick the organizeImports action, falling back to the first action.
 function! s:find_organize_imports_action(result) abort
-    if empty(a:result) | return {} | endif
+    if type(a:result) != v:t_list || empty(a:result) | return {} | endif
     for l:a in a:result
-        if type(l:a) == v:t_dict && get(l:a, 'kind', '') =~# 'source.organizeImports'
+        if type(l:a) == v:t_dict && get(l:a, 'kind', '') =~# '\msource\.organizeImports'
             return l:a
         endif
     endfor
     return type(a:result[0]) == v:t_dict ? a:result[0] : {}
 endfunction
 
-function! s:execute_organize_imports(result) abort
+function! s:execute_organize_imports(ft, result) abort
     let l:action = s:find_organize_imports_action(a:result)
     if !empty(l:action)
-        call s:execute_code_action(l:action)
+        call s:execute_code_action(a:ft, l:action)
     endif
 endfunction
 
@@ -1602,12 +1708,12 @@ function! wplus#lsp#signature_help() abort
     if !has_key(s:servers, l:ft) | return | endif
     let l:uri = s:get_buf_uri(bufnr('%'))
     if empty(l:uri) | return | endif
-    let l:pos = getcurpos()
-    call s:send(l:ft, 'textDocument/signatureHelp', {'textDocument': {'uri': l:uri}, 'position': {'line': l:pos[1] - 1, 'character': l:pos[2] - 1}})
+    call s:send(l:ft, 'textDocument/signatureHelp', {'textDocument': {'uri': l:uri}, 'position': s:cursor_lsp_position()})
 endfunction
 
 function! wplus#lsp#format(bufnr) abort
     let l:buf = a:bufnr == 0 ? bufnr('%') : a:bufnr
+    call wplus#lsp#flush_changes(l:buf)
     let l:ft = getbufvar(l:buf, '&filetype', '')
     if !s:supports(l:ft, 'textDocument/formatting') | return 0 | endif
     let l:uri = s:get_buf_uri(l:buf)
@@ -1623,10 +1729,17 @@ endfunction
 
 function! wplus#lsp#request_document_symbols(bufnr) abort
     let l:buf = a:bufnr == 0 ? bufnr('%') : a:bufnr
+    if !bufexists(l:buf) | return | endif
     let l:ft = getbufvar(l:buf, '&filetype', '')
-    if !s:supports(l:ft, 'textDocument/documentSymbol') | return | endif
     let l:uri = s:get_buf_uri(l:buf)
-    if empty(l:uri) | return | endif
+    if empty(l:uri) || empty(l:ft) | return | endif
+    let l:key = getbufvar(l:buf, 'wplus_lsp_server_key', '')
+    if !empty(l:key) && has_key(s:root_servers, l:key)
+        if !s:supports(l:ft, 'textDocument/documentSymbol', 0, s:root_servers[l:key]) | return | endif
+        call s:send_on_server(l:key, l:ft, 'textDocument/documentSymbol', {'textDocument': {'uri': l:uri}})
+        return
+    endif
+    if !s:supports(l:ft, 'textDocument/documentSymbol') | return | endif
     call s:send(l:ft, 'textDocument/documentSymbol', {'textDocument': {'uri': l:uri}})
 endfunction
 
@@ -1644,10 +1757,11 @@ function! s:workspace_symbols_to_qf(result) abort
         let l:uri = get(l:loc, 'uri', '')
         let l:range = get(l:loc, 'range', {})
         if empty(l:uri) || empty(l:range) | continue | endif
+        let l:lnum = l:range.start.line + 1
         call add(l:qf, {
             \ 'filename': s:decode_uri_path(l:uri),
-            \ 'lnum': l:range.start.line + 1,
-            \ 'col': l:range.start.character + 1,
+            \ 'lnum': l:lnum,
+            \ 'col': s:uri_col(l:uri, l:lnum, l:range.start.character),
             \ 'text': get(l:sym, 'name', ''),
             \ })
     endfor
@@ -1702,21 +1816,31 @@ function! s:semantic_prop_type(group) abort
     return l:name
 endfunction
 
-function! s:show_semantic_tokens(result) abort
-    if !has('textprop') | return | endif
-    let l:bufnr = bufnr('%')
+function! s:show_semantic_tokens(result, ...) abort
+    if !has('textprop') || empty(a:result) | return | endif
+    let l:req = a:0 ? a:1 : {}
+    let l:bufnr = type(l:req) == v:t_dict ? get(l:req, 'bufnr', bufnr('%')) : bufnr('%')
+    if l:bufnr <= 0 || !bufloaded(l:bufnr) | return | endif
     for l:pt in keys(s:semantic_prop_types)
         silent! call prop_remove({'type': l:pt, 'bufnr': l:bufnr, 'all': v:true})
     endfor
     let l:data = type(a:result) == v:t_dict ? get(a:result, 'data', []) : a:result
+    if type(l:data) != v:t_list | return | endif
     let l:tokens = s:decode_semantic_tokens(l:data)
+    let l:buf_lines = getbufline(l:bufnr, 1, '$')
+    let l:max_lnum = len(l:buf_lines)
     for l:t in l:tokens
+        if l:t.lnum < 1 || l:t.lnum > l:max_lnum | continue | endif
+        let l:line_text = l:buf_lines[l:t.lnum - 1]
+        let l:start_col = s:lsp_character_to_col(l:line_text, l:t.col - 1)
+        let l:end_col = s:lsp_character_to_col(l:line_text, (l:t.col - 1) + l:t.length)
+        let l:byte_len = max([1, l:end_col - l:start_col])
         let l:group = get(s:token_type_hl, l:t.type, 'Identifier')
         let l:pt = s:semantic_prop_type(l:group)
         let s:semantic_prop_types[l:pt] = 1
-        silent! call prop_add(l:t.lnum, l:t.col, {
+        silent! call prop_add(l:t.lnum, l:start_col, {
             \ 'bufnr': l:bufnr,
-            \ 'length': l:t.length,
+            \ 'length': l:byte_len,
             \ 'type': l:pt,
             \ })
     endfor
@@ -1742,19 +1866,24 @@ function! wplus#lsp#request_document_links() abort
     call s:send(l:ft, 'textDocument/documentLink', {'textDocument': {'uri': l:uri}})
 endfunction
 
-function! s:store_document_links(result) abort
-    call setbufvar(bufnr('%'), 'wplus_lsp_document_links', a:result)
+function! s:store_document_links(result, ...) abort
+    let l:req = a:0 ? a:1 : {}
+    let l:bufnr = type(l:req) == v:t_dict ? get(l:req, 'bufnr', bufnr('%')) : bufnr('%')
+    if l:bufnr > 0 && bufexists(l:bufnr)
+        call setbufvar(l:bufnr, 'wplus_lsp_document_links', type(a:result) == v:t_list ? a:result : [])
+    endif
 endfunction
 
-" Find the document link whose range contains (lnum, col), 1-based.
-function! s:find_document_link_at(links, lnum, col) abort
+" Find the document link whose range contains (lnum, col), 1-based byte column.
+function! s:find_document_link_at(links, lnum, col, ...) abort
+    let l:bufnr = a:0 ? a:1 : -1
     for l:link in a:links
         let l:range = get(l:link, 'range', {})
         if empty(l:range) | continue | endif
         let l:sl = l:range.start.line + 1
-        let l:sc = l:range.start.character + 1
         let l:el = l:range.end.line + 1
-        let l:ec = l:range.end.character + 1
+        let l:sc = l:bufnr > 0 ? s:lsp_character_to_col(get(getbufline(l:bufnr, l:sl), 0, ''), l:range.start.character) : l:range.start.character + 1
+        let l:ec = l:bufnr > 0 ? s:lsp_character_to_col(get(getbufline(l:bufnr, l:el), 0, ''), l:range.end.character) : l:range.end.character + 1
         if a:lnum < l:sl || a:lnum > l:el | continue | endif
         if a:lnum == l:sl && a:col < l:sc | continue | endif
         if a:lnum == l:el && a:col > l:ec | continue | endif
@@ -1779,7 +1908,7 @@ endfunction
 
 function! wplus#lsp#open_document_link() abort
     let l:links = get(b:, 'wplus_lsp_document_links', [])
-    let l:link = s:find_document_link_at(l:links, line('.'), col('.'))
+    let l:link = s:find_document_link_at(l:links, line('.'), col('.'), bufnr('%'))
     if empty(l:link)
         call wplus#util#info_msg('lsp', 'no document link at cursor')
         return
@@ -1797,17 +1926,15 @@ function! wplus#lsp#call_hierarchy(mode) abort
     if !s:supports(l:ft, 'textDocument/prepareCallHierarchy') | return | endif
     let l:uri = s:get_buf_uri(bufnr('%'))
     if empty(l:uri) | return | endif
-    let l:pos = getcurpos()
-    call s:send(l:ft, 'textDocument/prepareCallHierarchy', {'textDocument': {'uri': l:uri}, 'position': {'line': l:pos[1] - 1, 'character': l:pos[2] - 1}}, 0, 1, a:mode)
+    call s:send(l:ft, 'textDocument/prepareCallHierarchy', {'textDocument': {'uri': l:uri}, 'position': s:cursor_lsp_position()}, 0, 1, a:mode)
 endfunction
 
-function! s:on_prepare_call_hierarchy(mode, result) abort
+function! s:on_prepare_call_hierarchy(ft, mode, result) abort
     if empty(a:result) | return | endif
     let l:item = type(a:result) == v:t_list ? a:result[0] : a:result
     if type(l:item) != v:t_dict | return | endif
-    let l:ft = &filetype
     let l:method = a:mode ==# 'outgoing' ? 'callHierarchy/outgoingCalls' : 'callHierarchy/incomingCalls'
-    call s:send(l:ft, l:method, {'item': l:item}, 0, 1, a:mode)
+    call s:send(a:ft, l:method, {'item': l:item}, 0, 1, a:mode)
 endfunction
 
 " Incoming calls: navigate to the call site (first fromRange).
@@ -1872,33 +1999,54 @@ function! wplus#lsp#request_fold_ranges(...) abort
 endfunction
 
 function! s:show_hover(result, ...) abort
-    if empty(a:result) | return | endif
+    let l:is_auto = a:0 ? a:1 : 0
+    if l:is_auto
+        if mode(1) !=# 'n' | return | endif
+        if exists('*popup_list')
+            let l:others = filter(popup_list(), 'v:val != s:hover_winid')
+            if !empty(l:others) | return | endif
+        endif
+    endif
+    if type(a:result) != v:t_dict || !has_key(a:result, 'contents') | return | endif
     let l:contents = a:result.contents
     let l:lines = []
     if type(l:contents) == v:t_string
         let l:lines = split(l:contents, "\n")
-    elseif type(l:contents) == v:t_dict
+    elseif type(l:contents) == v:t_dict && type(get(l:contents, 'value', v:null)) == v:t_string
         let l:lines = split(l:contents.value, "\n")
     elseif type(l:contents) == v:t_list
         for l:item in l:contents
-            let l:txt = type(l:item) == v:t_string ? l:item : l:item.value
-            call extend(l:lines, split(l:txt, "\n"))
+            if type(l:item) == v:t_string
+                call extend(l:lines, split(l:item, "\n"))
+            elseif type(l:item) == v:t_dict && type(get(l:item, 'value', v:null)) == v:t_string
+                call extend(l:lines, split(l:item.value, "\n"))
+            endif
         endfor
     endif
     if empty(l:lines) | return | endif
     call s:close_popup(s:hover_winid)
     let s:hover_winid = popup_create(l:lines, wplus#util#popup_options({'line': 'cursor-1', 'col': 'cursor', 'moved': 'any'}))
-    let s:auto_hover_popup = a:0 ? a:1 : 0
+    let s:auto_hover_popup = l:is_auto
 endfunction
 
-function! s:show_signature_help(result) abort
-    if empty(a:result) || empty(a:result.signatures) | return | endif
-    let l:idx = get(a:result, 'activeSignature', 0)
-    let l:sig = a:result.signatures[l:idx]
+function! s:show_signature_help(result, ...) abort
+    let l:req = a:0 ? a:1 : {}
+    let l:req_buf = type(l:req) == v:t_dict ? get(l:req, 'bufnr', bufnr('%')) : bufnr('%')
+    if bufnr('%') != l:req_buf | return | endif
+    if type(a:result) != v:t_dict | return | endif
+    let l:sigs = get(a:result, 'signatures', [])
+    if type(l:sigs) != v:t_list || empty(l:sigs) | return | endif
+    let l:raw_idx = get(a:result, 'activeSignature', 0)
+    let l:idx = type(l:raw_idx) == v:t_number ? max([0, min([l:raw_idx, len(l:sigs) - 1])]) : 0
+    let l:sig = l:sigs[l:idx]
+    if type(l:sig) != v:t_dict || type(get(l:sig, 'label', v:null)) != v:t_string | return | endif
     let l:lines = [l:sig.label]
     if has_key(l:sig, 'documentation')
-        let l:doc = type(l:sig.documentation) == v:t_string ? l:sig.documentation : l:sig.documentation.value
-        call extend(l:lines, split(l:doc, "\n"))
+        let l:raw_doc = l:sig.documentation
+        let l:doc = type(l:raw_doc) == v:t_string ? l:raw_doc : (type(l:raw_doc) == v:t_dict && type(get(l:raw_doc, 'value', v:null)) == v:t_string ? l:raw_doc.value : '')
+        if !empty(l:doc)
+            call extend(l:lines, split(l:doc, "\n"))
+        endif
     endif
     call s:close_popup(s:sig_winid)
     let s:sig_winid = popup_create(l:lines, wplus#util#popup_options({'line': 'cursor+1', 'col': 'cursor', 'moved': 'any'}))
@@ -1927,7 +2075,9 @@ function! s:goto_location(result) abort
     else
         execute 'edit ' . fnameescape(l:path)
     endif
-    call cursor(l:range.start.line + 1, l:range.start.character + 1)
+    let l:lnum = max([1, l:range.start.line + 1])
+    let l:col = s:lsp_character_to_col(getline(l:lnum), l:range.start.character)
+    call cursor(l:lnum, l:col)
 endfunction
 
 function! s:show_references(result) abort
@@ -1939,7 +2089,7 @@ function! s:show_references(result) abort
         call add(l:qflist, {
             \ 'filename': l:filename,
             \ 'lnum': l:lnum,
-            \ 'col': l:ref.range.start.character + 1,
+            \ 'col': s:uri_col(l:ref.uri, l:lnum, l:ref.range.start.character),
             \ 'text': s:read_location_text(l:ref.uri, l:lnum),
             \ })
     endfor
@@ -1978,10 +2128,45 @@ function! s:completion_item_text(item) abort
     return get(a:item, 'insertText', get(a:item, 'label', ''))
 endfunction
 
+function! s:utf16_len(text) abort
+    if strlen(a:text) == strchars(a:text)
+        return strlen(a:text)
+    endif
+    let l:units = 0
+    for l:char in split(a:text, '\zs')
+        let l:units += char2nr(l:char) > 0xffff ? 2 : 1
+    endfor
+    return l:units
+endfunction
+
+function! s:col_to_lsp_character(text, byte_col) abort
+    if a:byte_col <= 1
+        return 0
+    endif
+    return s:utf16_len(strpart(a:text, 0, a:byte_col - 1))
+endfunction
+
+function! s:cursor_lsp_position(...) abort
+    let l:pos = a:0 > 0 ? a:1 : getcurpos()
+    return {'line': l:pos[1] - 1, 'character': s:col_to_lsp_character(getline(l:pos[1]), l:pos[2])}
+endfunction
+
+function! s:uri_col(uri, lnum, character) abort
+    let l:path = s:decode_uri_path(a:uri)
+    let l:buf = bufnr(l:path)
+    let l:text = l:buf != -1 && bufloaded(l:buf)
+        \ ? get(getbufline(l:buf, a:lnum), 0, '')
+        \ : s:read_location_text(a:uri, a:lnum)
+    return empty(l:text) ? a:character + 1 : s:lsp_character_to_col(l:text, a:character)
+endfunction
+
 " Return the byte-based Vim column for an LSP UTF-16 character offset.
 " ASCII source is the common case, but this prevents completion from starting
 " in the middle of a multibyte identifier.
 function! s:lsp_character_to_col(text, character) abort
+    if strlen(a:text) == strchars(a:text)
+        return min([strlen(a:text), max([0, a:character])]) + 1
+    endif
     let l:units = 0
     let l:bytes = 0
     for l:char in split(a:text, '\zs')
@@ -1994,10 +2179,9 @@ endfunction
 
 function! s:completion_start(items) abort
     let l:line_text = getline('.')
-    let l:fallback = col('.') - 1
-    while l:fallback > 0 && strpart(l:line_text, l:fallback - 1, 1) =~# '\k'
-        let l:fallback -= 1
-    endwhile
+    let l:before = strpart(l:line_text, 0, col('.') - 1)
+    let l:kw_start = match(l:before, '\m\k\+$')
+    let l:fallback = l:kw_start >= 0 ? l:kw_start : strlen(l:before)
     let l:start = l:fallback
     let l:has_edit = 0
     for l:item in a:items
@@ -2207,11 +2391,14 @@ function! s:snippet_goto(stop) abort
 endfunction
 
 function! s:snippet_clear() abort
+    let l:was_active = get(b:, 'wplus_lsp_snippet_active', 0)
     silent! unlet b:wplus_lsp_snippet_stops
     silent! unlet b:wplus_lsp_snippet_pos
     silent! unlet b:wplus_lsp_snippet_active
-    silent! execute 'iunmap <buffer> <Tab>'
-    silent! execute 'iunmap <buffer> <S-Tab>'
+    if l:was_active
+        silent! execute 'iunmap <buffer> <Tab>'
+        silent! execute 'iunmap <buffer> <S-Tab>'
+    endif
 endfunction
 
 function! wplus#lsp#snippet_tab() abort
@@ -2316,14 +2503,15 @@ function! s:on_complete_done() abort
 endfunction
 
 function! s:apply_workspace_edit(edit) abort
-    if empty(a:edit) | return | endif
-    if has_key(a:edit, 'documentChanges')
-        for l:change in a:edit.documentChanges
-            if has_key(l:change, 'textDocument')
-                call s:apply_text_edits(s:decode_uri_path(l:change.textDocument.uri), l:change.edits)
+    if type(a:edit) != v:t_dict || empty(a:edit) | return | endif
+    let l:doc_changes = get(a:edit, 'documentChanges', v:null)
+    if type(l:doc_changes) == v:t_list
+        for l:change in l:doc_changes
+            if type(l:change) == v:t_dict && type(get(l:change, 'textDocument', v:null)) == v:t_dict
+                call s:apply_text_edits(s:decode_uri_path(l:change.textDocument.uri), get(l:change, 'edits', []))
             endif
         endfor
-    elseif has_key(a:edit, 'changes')
+    elseif type(get(a:edit, 'changes', v:null)) == v:t_dict
         for [l:uri, l:edits] in items(a:edit.changes)
             call s:apply_text_edits(s:decode_uri_path(l:uri), l:edits)
         endfor
@@ -2331,54 +2519,89 @@ function! s:apply_workspace_edit(edit) abort
 endfunction
 
 function! s:apply_text_edits(path, edits) abort
+    if type(a:edits) != v:t_list || empty(a:edits) | return | endif
     let l:bufnr = wplus#util#ensure_bufloaded(a:path)
+    if l:bufnr <= 0 || !bufloaded(l:bufnr) | return | endif
+    if !getbufvar(l:bufnr, '&modifiable', 0)
+        call wplus#util#warn_msg('lsp', 'skipped edit on nomodifiable buffer: ' . a:path)
+        return
+    endif
 
     let l:sorted = sort(copy(a:edits), {a, b ->
         \ a.range.start.line != b.range.start.line
         \   ? b.range.start.line - a.range.start.line
         \   : b.range.start.character - a.range.start.character})
 
+    let l:applied = 0
     for l:e in l:sorted
-        let l:sl = l:e.range.start.line + 1
+        if type(l:e) != v:t_dict | continue | endif
+        let l:buf_len = len(getbufline(l:bufnr, 1, '$'))
+        let l:sl = max([1, l:e.range.start.line + 1])
         let l:sc = l:e.range.start.character
         let l:el = l:e.range.end.line + 1
         let l:ec = l:e.range.end.character
 
-        let l:start_line = get(getbufline(l:bufnr, l:sl), 0, '')
-        let l:end_line   = l:el == l:sl ? l:start_line : get(getbufline(l:bufnr, l:el), 0, '')
+        let l:start_line = l:sl <= l:buf_len ? get(getbufline(l:bufnr, l:sl), 0, '') : ''
+        let l:end_line   = l:el == l:sl ? l:start_line : (l:el <= l:buf_len ? get(getbufline(l:bufnr, l:el), 0, '') : '')
         let l:start_byte = max([0, s:lsp_character_to_col(l:start_line, l:sc) - 1])
         let l:end_byte   = max([0, s:lsp_character_to_col(l:end_line, l:ec) - 1])
         let l:prefix = strpart(l:start_line, 0, l:start_byte)
         let l:suffix = strpart(l:end_line, l:end_byte)
 
         let l:replacement = split(l:prefix . l:e.newText . l:suffix, "\n", 1)
+        if l:el > l:buf_len && l:ec == 0 && len(l:replacement) > 1 && empty(l:replacement[-1])
+            call remove(l:replacement, -1)
+        endif
 
-        call deletebufline(l:bufnr, l:sl, l:el)
-        call appendbufline(l:bufnr, l:sl - 1, l:replacement)
+        if l:applied > 0 && l:bufnr == bufnr('%')
+            silent! undojoin
+        endif
+        let l:applied += 1
+
+        if l:sl > l:buf_len
+            call appendbufline(l:bufnr, l:buf_len, l:replacement)
+            continue
+        endif
+
+        let l:el_clamped = min([l:el, l:buf_len])
+        let l:old_count = l:el_clamped - l:sl + 1
+        let l:new_count = len(l:replacement)
+        let l:common = min([l:old_count, l:new_count])
+        if l:common > 0
+            call setbufline(l:bufnr, l:sl, l:replacement[: l:common - 1])
+        endif
+        if l:new_count > l:old_count
+            call appendbufline(l:bufnr, l:sl + l:old_count - 1, l:replacement[l:old_count :])
+        elseif l:old_count > l:new_count
+            call deletebufline(l:bufnr, l:sl + l:new_count, l:el_clamped)
+        endif
     endfor
 endfunction
 
-function! s:show_code_actions(result) abort
-    if empty(a:result) | return | endif
+function! s:show_code_actions(ft, result) abort
+    if type(a:result) != v:t_list || empty(a:result) | return | endif
     let l:actions = a:result
     let l:options = []
     for l:a in l:actions
-        call add(l:options, type(l:a) == v:t_string ? l:a : l:a.title)
+        call add(l:options, type(l:a) == v:t_string ? l:a : get(l:a, 'title', ''))
     endfor
     call popup_menu(l:options, {
-        \ 'callback': {id, idx -> idx > 0 ? s:execute_code_action(l:actions[idx - 1]) : 0},
+        \ 'callback': {id, idx -> idx > 0 ? s:execute_code_action(a:ft, l:actions[idx - 1]) : 0},
         \ 'title': ' Code Actions ',
         \ })
 endfunction
 
-function! s:execute_code_action(action) abort
+function! s:execute_code_action(ft, action) abort
     if type(a:action) == v:t_dict
-        if has_key(a:action, 'edit')
-            call s:apply_workspace_edit(a:action.edit)
+        let l:edit = get(a:action, 'edit', v:null)
+        if type(l:edit) == v:t_dict
+            call s:apply_workspace_edit(l:edit)
         endif
-        if has_key(a:action, 'command')
-            let l:cmd = type(a:action.command) == v:t_string ? a:action.command : a:action.command.command
-            call s:send(&filetype, 'workspace/executeCommand', {'command': l:cmd, 'arguments': get(a:action.command, 'arguments', [])})
+        let l:cmd_val = get(a:action, 'command', v:null)
+        if type(l:cmd_val) == v:t_string && !empty(l:cmd_val)
+            call s:send(a:ft, 'workspace/executeCommand', {'command': l:cmd_val, 'arguments': []})
+        elseif type(l:cmd_val) == v:t_dict && !empty(get(l:cmd_val, 'command', ''))
+            call s:send(a:ft, 'workspace/executeCommand', {'command': l:cmd_val.command, 'arguments': get(l:cmd_val, 'arguments', [])})
         endif
     endif
 endfunction
@@ -2422,6 +2645,12 @@ function! wplus#lsp#stop_all() abort
         call timer_stop(s:timeout_timer)
         let s:timeout_timer = -1
     endif
+    for l:t in values(s:diag_timers)
+        silent! call timer_stop(l:t)
+    endfor
+    let s:diag_timers = {}
+    call s:cancel_auto_hover_timer()
+    call s:cancel_auto_complete_timer()
 endfunction
 
 function! s:check_request_timeouts(timer) abort
@@ -2507,6 +2736,26 @@ endfunction
 
 function! wplus#lsp#_test_lsp_character_to_col(text, character) abort
     return s:lsp_character_to_col(a:text, a:character)
+endfunction
+
+function! wplus#lsp#_test_col_to_lsp_character(text, byte_col) abort
+    return s:col_to_lsp_character(a:text, a:byte_col)
+endfunction
+
+function! wplus#lsp#_test_show_hover(result, is_auto) abort
+    call s:show_hover(a:result, a:is_auto)
+endfunction
+
+function! wplus#lsp#_test_hover_winid() abort
+    return s:hover_winid
+endfunction
+
+function! wplus#lsp#_test_snippet_clear() abort
+    call s:snippet_clear()
+endfunction
+
+function! wplus#lsp#_test_did_close(bufnr) abort
+    call s:did_close(a:bufnr)
 endfunction
 
 function! wplus#lsp#_test_parse_snippet(snippet) abort

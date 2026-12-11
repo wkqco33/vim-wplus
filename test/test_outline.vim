@@ -52,3 +52,17 @@ function! Test_outline_parse_flat_symbol_information() abort
     call assert_equal('v', l:parsed[0].kind)
     call assert_equal(1, l:parsed[0].lnum)
 endfunction
+
+function! Test_outline_refresh_handles_wiped_source_buffer() abort
+    call wplus#outline#setup()
+    enew!
+    setlocal buftype=nofile bufhidden=wipe noswapfile filetype=python
+    call setline(1, ['def foo(): pass'])
+    let l:src = bufnr('%')
+
+    call wplus#outline#toggle()
+    execute 'bwipeout! ' . l:src
+    call wplus#outline#refresh()
+    call assert_true(1, 'outline refresh after source buffer wipeout must not throw E194')
+    call wplus#outline#toggle()
+endfunction

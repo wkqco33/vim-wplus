@@ -71,3 +71,35 @@ function! Test_fold_respects_min_lines_option() abort
     let g:wplus_fold_min_lines = 1
     bwipeout!
 endfunction
+
+function! Test_fold_same_end_line_nested_closes_outer_and_skips_single_line() abort
+    call wplus#fold#setup()
+    enew!
+    setlocal buftype=nofile bufhidden=wipe noswapfile filetype=python
+
+    let b:wplus_fold_ranges = [
+        \ {'startLine': 0, 'endLine': 10},
+        \ {'startLine': 2, 'endLine': 10},
+        \ {'startLine': 0, 'endLine': 0},
+        \ ]
+
+    call assert_equal('>1', wplus#fold#expr(1), '1-line range must not overwrite outer >1 start')
+    call assert_equal('>2', wplus#fold#expr(3), 'Inner fold starts at >2')
+    call assert_equal('<1', wplus#fold#expr(11), 'Shared end line must close outermost fold (<1) rather than <2')
+
+    bwipeout!
+endfunction
+
+function! Test_fold_respects_largefile_flag() abort
+    call wplus#fold#setup()
+    enew!
+    setlocal buftype=nofile bufhidden=wipe noswapfile filetype=python
+    setlocal foldmethod=manual nofoldenable
+    let b:wplus_largefile = 1
+
+    call wplus#fold#setup_buffer()
+    call assert_equal('manual', &l:foldmethod, 'fold setup_buffer must preserve manual foldmethod on large files')
+    call assert_equal(0, &l:foldenable, 'fold setup_buffer must keep foldenable=0 on large files')
+
+    bwipeout!
+endfunction

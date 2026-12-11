@@ -57,3 +57,24 @@ function! Test_lsp_navigation_goto_location_list() abort
     call delete(l:file)
     call delete(l:tmpdir, 'rf')
 endfunction
+
+function! Test_lsp_navigation_goto_location_utf16_multibyte() abort
+    call wplus#lsp#setup()
+    let l:tmpdir = tempname()
+    call mkdir(l:tmpdir, 'p')
+    let l:file = l:tmpdir . '/utf16.go'
+    " '// 한글 ' = 6 UTF-16 units, 10 UTF-8 bytes -> 'Target' starts at 1-based byte col 11.
+    call writefile(['// 한글 Target'], l:file)
+    execute 'edit ' . fnameescape(l:file)
+
+    let l:result = [{
+        \ 'uri': 'file://' . substitute(fnamemodify(l:file, ':p'), '\\', '/', 'g'),
+        \ 'range': {'start': {'line': 0, 'character': 6}, 'end': {'line': 0, 'character': 12}},
+        \ }]
+    call wplus#lsp#_test_goto_location(l:result)
+    call assert_equal(11, col('.'), 'goto_location must map UTF-16 character offset 6 after Korean text to byte col 11')
+
+    bwipeout!
+    call delete(l:file)
+    call delete(l:tmpdir, 'rf')
+endfunction

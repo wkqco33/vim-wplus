@@ -8,7 +8,7 @@ let s:root_cache = {}
 function! wplus#root#find_root() abort
     let l:dir = expand('%:p:h')
     " Skip empty, non-file, or special buffers
-    if empty(l:dir) || !isdirectory(l:dir) || &buftype != '' | return '' | endif
+    if empty(l:dir) || !isdirectory(l:dir) || &buftype !=# '' | return '' | endif
     
     if has_key(s:root_cache, l:dir)
         return s:root_cache[l:dir]
@@ -18,7 +18,7 @@ function! wplus#root#find_root() abort
     let l:curr = l:dir
     let l:prev = ''
     
-    while l:curr != l:prev
+    while l:curr !=# l:prev
         for l:marker in l:markers
             if filereadable(l:curr . '/' . l:marker) || isdirectory(l:curr . '/' . l:marker)
                 let s:root_cache[l:dir] = l:curr
@@ -35,7 +35,7 @@ endfunction
 
 function! wplus#root#change_dir() abort
     let l:root = wplus#root#find_root()
-    if !empty(l:root) && l:root != getcwd()
+    if !empty(l:root) && l:root !=# getcwd()
         " Use silent to avoid messages on every buffer switch
         silent! execute 'lcd ' . fnameescape(l:root)
     endif

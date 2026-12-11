@@ -136,3 +136,20 @@ function! Test_lsp_completion_sorts_and_deduplicates() abort
     call assert_equal('beta', l:matches[1].word, 'Items must be sorted by sortText')
 endfunction
 
+function! Test_lsp_autocomplete_multibyte_char_count_not_bytes() abort
+    call wplus#lsp#setup()
+    enew!
+    setlocal buftype=nofile bufhidden=wipe noswapfile filetype=python
+    call wplus#lsp#_test_set_caps('python', {'completionProvider': {'triggerCharacters': ['.']}})
+    let g:wplus_lsp_complete_min_chars = 2
+
+    " '가 ' -> 1 Korean character (3 bytes) before cursor at end of token
+    call setline(1, '가 ')
+    call cursor(1, 4)
+    call assert_false(wplus#lsp#_test_auto_completion_trigger_available('python'),
+        \ 'Single Korean character (3 UTF-8 bytes) must not satisfy min_chars=2')
+
+    bwipeout!
+    let g:wplus_lsp_complete_min_chars = 2
+endfunction
+

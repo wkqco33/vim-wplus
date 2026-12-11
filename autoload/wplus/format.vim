@@ -35,12 +35,13 @@ let g:wplus_format_on_save = get(g:, 'wplus_format_on_save', 0)
 
 " ── public API ───────────────────────────────────────────────────────────
 
-function! wplus#format#run() abort
+function! wplus#format#run(...) abort
+    let l:sync_only = a:0 > 0 ? a:1 : 0
     if &buftype !=# '' || !&modifiable
         call wplus#util#warn_msg('format', 'current buffer is not formattable')
         return
     endif
-    if s:try_lsp()      | return | endif
+    if !l:sync_only && s:try_lsp() | return | endif
     if s:try_external() | return | endif
     if s:try_ale()      | return | endif
     call s:vim_indent()
@@ -59,7 +60,7 @@ endfunction
 function! wplus#format#setup() abort
     augroup WplusFormat
         autocmd!
-        autocmd BufWritePre * if get(g:, 'wplus_format_on_save', 0) && &buftype ==# '' && &modifiable | call wplus#format#run() | endif
+        autocmd BufWritePre * if get(g:, 'wplus_format_on_save', 0) && &buftype ==# '' && &modifiable | call wplus#format#run(1) | endif
     augroup END
 
     command! -bar Wformat call wplus#format#run()
@@ -77,7 +78,10 @@ function! s:coc_ready() abort
     return exists('*CocHasProvider') && CocHasProvider('format')
 endfunction
 
-function! s:try_lsp() abort
+function! s:try_lsp(...) abort
+    if a:0 > 0 && a:1
+        return 0
+    endif
     if get(g:, 'wplus_lsp_enabled', 1) && !empty(&filetype) && wplus#lsp#format(bufnr('%'))
         return 1
     endif
@@ -104,7 +108,7 @@ function! s:try_external() abort
         if empty(l:fname)
             let l:fname = 'file.' . l:ft
         endif
-        let l:cmd .= ' ' . shellescape(l:fname)
+        let l:cmd .= ' ' . shellescape(l:fname, 1)
     endif
 
     " Check binary availability
@@ -156,7 +160,7 @@ function! s:run_stdin_fmt(cmd, bin) abort
     endif
 
     " Guard against empty output (some tools output nothing on failure)
-    if getline(1, '$') == ['']
+    if l:orig != [''] && getline(1, '$') == ['']
         call s:restore(l:orig)
         call wplus#util#warn_msg('format', 'formatter returned empty output: ' . a:bin)
         call winrestview(l:view)
@@ -187,6 +191,7 @@ function! s:run_tmpfile_fmt(cmd, bin) abort
 
     if v:shell_error != 0
         call delete(l:tmp)
+        call winrestview(l:view)
         call wplus#util#warn_msg('format', 'formatter failed: ' . a:bin . ' (exit ' . v:shell_error . ')')
         return 0
     endif
@@ -224,4 +229,12 @@ function! s:vim_indent() abort
     call winrestview(l:view)
     redraw!
     call wplus#util#info_msg('format', 'formatted (vim indent)')
+endfunction
+
+function! wplus#format#_test_try_lsp(sync_only) abort
+    return s:try_lsp(a:sync_only)
+endfunction
+
+function! wplus#format#_test_empty_stdin_ok() abort
+    return s:run_stdin_fmt('cat', 'cat')
 endfunction

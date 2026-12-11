@@ -60,7 +60,7 @@ endfunction
 " ── Ctags Parsing ────────────────────────────────────────────────────────────
 
 function! s:get_symbols_ctags(file) abort
-    if !executable('ctags') | return [] | endif
+    if !executable('ctags') || empty(a:file) || !filereadable(a:file) | return [] | endif
     let l:raw = systemlist(
         \ 'ctags -f - --sort=no --fields=+nK ' . shellescape(a:file) . ' ' . wplus#util#null_redirect())
     let l:syms = []
@@ -160,6 +160,11 @@ function! s:on_jump() abort
 endfunction
 
 function! s:on_refresh() abort
+    if s:src_buf <= 0 || !bufexists(s:src_buf)
+        let s:symbols = []
+        call s:render()
+        return
+    endif
     let l:file = expand('#' . s:src_buf . ':p')
     let s:symbols = s:get_symbols(s:src_buf, l:file)
     call s:render()
@@ -172,8 +177,14 @@ function! wplus#outline#toggle() abort
     if l:winid != -1
         let l:cur = win_getid()
         if win_gotoid(l:winid)
-            close
-            if l:cur != l:winid | call win_gotoid(l:cur) | endif
+            if winnr('$') == 1
+                enew
+            else
+                close
+            endif
+            if l:cur != l:winid && win_id2tabwin(l:cur) != [0, 0]
+                call win_gotoid(l:cur)
+            endif
         endif
         return
     endif
@@ -204,7 +215,7 @@ function! s:open() abort
 endfunction
 
 function! wplus#outline#refresh() abort
-    if s:src_buf == -1 | return | endif
+    if s:src_buf <= 0 || !bufexists(s:src_buf) | return | endif
     let l:file = expand('#' . s:src_buf . ':p')
     let s:symbols = s:get_symbols(s:src_buf, l:file)
     call s:render()

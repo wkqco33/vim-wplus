@@ -59,3 +59,65 @@ function! Test_lsp_apply_text_edits_utf16_multibyte_and_col0() abort
     bwipeout!
     call delete(l:tmp)
 endfunction
+
+function! Test_lsp_apply_text_edits_whole_document_no_extra_blank_lines() abort
+    call wplus#lsp#setup()
+    let l:tmp = tempname() . '.go'
+    call writefile(['line 1', 'line 2', 'line 3'], l:tmp)
+    execute 'edit ' . fnameescape(l:tmp)
+
+    " Case 1: past-EOF end {line: 3, character: 0} with trailing newline
+    let l:edits = [{
+        \ 'range': {'start': {'line': 0, 'character': 0}, 'end': {'line': 3, 'character': 0}},
+        \ 'newText': "fmt 1\nfmt 2\n",
+        \ }]
+    call wplus#lsp#_test_apply_text_edits(l:tmp, l:edits)
+    call assert_equal(['fmt 1', 'fmt 2'], getline(1, '$'),
+        \ 'Whole-document edit ending at EOF must not leave phantom blank lines')
+
+    " Case 2: inclusive end on last line
+    let l:edits2 = [{
+        \ 'range': {'start': {'line': 0, 'character': 0}, 'end': {'line': 1, 'character': 5}},
+        \ 'newText': "one\ntwo\nthree",
+        \ }]
+    call wplus#lsp#_test_apply_text_edits(l:tmp, l:edits2)
+    call assert_equal(['one', 'two', 'three'], getline(1, '$'),
+        \ 'Whole-document edit ending on last line must not leave phantom blank line')
+
+    " Case 3: nomodifiable buffer must not throw E21
+    setlocal nomodifiable
+    call wplus#lsp#_test_apply_text_edits(l:tmp, [{
+        \ 'range': {'start': {'line': 0, 'character': 0}, 'end': {'line': 0, 'character': 3}},
+        \ 'newText': 'changed',
+        \ }])
+    call assert_equal('one', getline(1), 'nomodifiable buffer must be skipped without E21')
+
+    bwipeout!
+    call delete(l:tmp)
+endfunction
+
+function! Test_lsp_workspace_edit_handles_null_document_changes() abort
+    call wplus#lsp#setup()
+    let l:tmp = tempname() . '.go'
+    call writefile(['old_name()'], l:tmp)
+    execute 'edit ' . fnameescape(l:tmp)
+    let l:uri = 'file://' . substitute(fnamemodify(l:tmp, ':p'), '\\', '/', 'g')
+
+    let l:edit = {
+        \ 'documentChanges': v:null,
+        \ 'changes': {
+        \   l:uri: [{
+        \     'range': {'start': {'line': 0, 'character': 0}, 'end': {'line': 0, 'character': 8}},
+        \     'newText': 'new_name',
+        \   }],
+        \ },
+        \ }
+    let l:lines = wplus#lsp#_test_rename_preview_lines(l:edit)
+    call assert_equal(1, len(l:lines), 'Null documentChanges must fall back to changes in preview')
+
+    call wplus#lsp#_test_apply_workspace_edit(l:edit)
+    call assert_equal('new_name()', getline(1), 'Null documentChanges must fall back to changes when applying edit')
+
+    bwipeout!
+    call delete(l:tmp)
+endfunction

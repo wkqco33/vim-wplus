@@ -72,7 +72,7 @@ function! s:rebuild_fold_index() abort
     for l:r in l:ranges
         let l:s = get(l:r, 'startLine', get(l:r, 'start', -1))
         let l:e = get(l:r, 'endLine', get(l:r, 'end', -1))
-        if l:s >= 0 && l:e >= l:s
+        if l:s >= 0 && l:e > l:s
             call add(l:items, {'start': l:s + 1, 'end': l:e + 1})
         endif
     endfor
@@ -97,12 +97,12 @@ function! s:rebuild_fold_index() abort
     " Populate index
     for l:item in l:items
         let l:cur_start = get(b:wplus_fold_index, l:item.start, '')
-        if empty(l:cur_start) || str2nr(l:cur_start[1:]) < l:item.depth
+        if empty(l:cur_start) || (l:cur_start[0] ==# '>' && str2nr(l:cur_start[1:]) < l:item.depth)
             let b:wplus_fold_index[l:item.start] = '>' . l:item.depth
         endif
 
         let l:cur_end = get(b:wplus_fold_index, l:item.end, '')
-        if empty(l:cur_end) || str2nr(l:cur_end[1:]) < l:item.depth
+        if empty(l:cur_end) || (l:cur_end[0] ==# '<' && str2nr(l:cur_end[1:]) > l:item.depth)
             let b:wplus_fold_index[l:item.end] = '<' . l:item.depth
         endif
     endfor
@@ -131,7 +131,7 @@ endfunction
 " ── public API ────────────────────────────────────────────────────────────
 
 function! wplus#fold#setup_buffer() abort
-    if s:is_excluded() | return | endif
+    if s:is_excluded() || get(b:, 'wplus_largefile', 0) | return | endif
     if g:wplus_fold_method ==# 'lsp'
         call s:request_lsp_ranges()
         " Immediately use indent as placeholder while waiting for LSP
@@ -201,9 +201,10 @@ function! wplus#fold#setup() abort
     augroup WplusFold
         autocmd!
         autocmd FileType * call wplus#fold#setup_buffer()
+        autocmd BufEnter * if !get(b:, 'wplus_largefile', 0) && g:wplus_fold_method ==# 'lsp' && has_key(s:lsp_folds, bufnr('%')) | call s:apply_lsp(bufnr('%')) | endif
         autocmd User WplusLspFoldsUpdate call s:on_lsp_folds_update()
         " Reload LSP folds on file write (server may push new ranges)
-        autocmd BufWritePost * if g:wplus_fold_method ==# 'lsp' | call s:request_lsp_ranges() | endif
+        autocmd BufWritePost * if !get(b:, 'wplus_largefile', 0) && g:wplus_fold_method ==# 'lsp' | call s:request_lsp_ranges() | endif
     augroup END
 endfunction
 
