@@ -5,6 +5,10 @@ let g:autoloaded_wplus_root = 1
 
 let s:root_cache = {}
 
+function! s:has_glob_marker(dir, pattern) abort
+    return !empty(globpath(escape(a:dir, ','), a:pattern, 1, 1))
+endfunction
+
 function! wplus#root#find_root() abort
     let l:dir = expand('%:p:h')
     " Skip empty, non-file, or special buffers
@@ -17,6 +21,7 @@ function! wplus#root#find_root() abort
     let l:markers = ['.git', 'go.mod', 'Makefile', 'package.json', 'Cargo.toml', 'pyproject.toml', 'setup.py', 'requirements.txt', '.geminiignore', '.wplus.vim']
     let l:curr = l:dir
     let l:prev = ''
+    let l:csproj_root = ''
     
     while l:curr !=# l:prev
         for l:marker in l:markers
@@ -25,10 +30,22 @@ function! wplus#root#find_root() abort
                 return l:curr
             endif
         endfor
+        if s:has_glob_marker(l:curr, '*.sln') || s:has_glob_marker(l:curr, '*.slnx')
+            let s:root_cache[l:dir] = l:curr
+            return l:curr
+        endif
+        if empty(l:csproj_root) && s:has_glob_marker(l:curr, '*.csproj')
+            let l:csproj_root = l:curr
+        endif
         let l:prev = l:curr
         let l:curr = fnamemodify(l:curr, ':h')
     endwhile
     
+    if !empty(l:csproj_root)
+        let s:root_cache[l:dir] = l:csproj_root
+        return l:csproj_root
+    endif
+
     let s:root_cache[l:dir] = ''
     return ''
 endfunction

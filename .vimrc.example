@@ -82,7 +82,12 @@ let g:wplus_lsp_servers = {
     \ 'bash': { 'cmd': ['bash-language-server', 'start'] },
     \ 'yaml': { 'cmd': ['yaml-language-server', '--stdio'] },
     \ 'vim': { 'cmd': ['vim-language-server', '--stdio'] },
-    \ 'markdown': { 'cmd': ['marksman', 'server'] }
+    \ 'markdown': { 'cmd': ['marksman', 'server'] },
+    \ 'cs': [
+    \   { 'cmd': ['csharp-ls'] },
+    \   { 'cmd': ['omnisharp', '--languageserver'] },
+    \   { 'cmd': ['OmniSharp', '--languageserver'] },
+    \ ]
 \ }
 let g:wplus_lsp_definition_split = 0    " 0=same, 1=split, 2=vsplit, 3=tab
 let g:wplus_lsp_cache_ttl = 300         " 캐시 유효시간(초)

@@ -60,7 +60,19 @@ let g:wplus_lsp_servers = get(g:, 'wplus_lsp_servers', {
     \ 'bash': ['bash-language-server', 'start'],
     \ 'lua': ['lua-language-server'],
     \ 'markdown': ['marksman', 'server'],
+    \ 'cs': [
+    \   {'cmd': ['csharp-ls']},
+    \   {'cmd': ['omnisharp', '--languageserver']},
+    \   {'cmd': ['OmniSharp', '--languageserver']},
+    \ ],
     \ })
+let s:language_id_map = {
+    \ 'cs': 'csharp',
+    \ }
+
+function! s:language_id(ft) abort
+    return get(s:language_id_map, a:ft, a:ft)
+endfunction
 let s:CONTENT_LENGTH_PREFIX     = 'Content-Length: '
 let s:timeout_timer             = -1
 let s:auto_complete_timer       = -1
@@ -240,7 +252,7 @@ function! s:did_open(ft, ...) abort
     call setbufvar(l:buf, 'wplus_lsp_version', 1)
     call setbufvar(l:buf, 'wplus_lsp_prev_lines', l:lines)
     let l:server.opened_uris[l:uri] = 1
-    let l:language = getbufvar(l:buf, '&filetype')
+    let l:language = s:language_id(getbufvar(l:buf, '&filetype'))
     let l:params = {'textDocument': {'uri': l:uri, 'languageId': l:language, 'version': 1, 'text': join(l:lines, "\n") . "\n"}}
     call s:send(a:ft, 'textDocument/didOpen', l:params, 1)
     if l:buf == bufnr('%')
@@ -639,11 +651,13 @@ function! s:start_server(ft) abort
     let s:servers[a:ft] = s:root_servers[l:key]
     let s:active_root_keys[a:ft] = l:key
     call setbufvar(bufnr('%'), 'wplus_lsp_server_key', l:key)
+    let l:root_uri = s:get_uri(l:root)
     call s:send(a:ft, 'initialize', {
         \ 'processId': getpid(),
-        \ 'rootUri': s:get_uri(l:root),
+        \ 'rootUri': l:root_uri,
+        \ 'workspaceFolders': [{'uri': l:root_uri, 'name': fnamemodify(l:root, ':t')}],
         \ 'capabilities': {
-        \   'workspace': {'configuration': v:true},
+        \   'workspace': {'configuration': v:true, 'workspaceFolders': v:true},
         \   'textDocument': {
         \   'synchronization': {'didChange': 1, 'willSave': v:true, 'didSave': v:true},
         \   'hover': {'contentFormat': ['plaintext', 'markdown']},
@@ -3170,6 +3184,10 @@ endfunction
 
 function! wplus#lsp#_test_resolve_server_config(ft, root) abort
     return s:resolve_server_config(a:ft, a:root)
+endfunction
+
+function! wplus#lsp#_test_language_id(ft) abort
+    return s:language_id(a:ft)
 endfunction
 
 function! wplus#lsp#_test_find_python_venv(root) abort

@@ -181,6 +181,9 @@ rustup component add rust-analyzer
 # Markdown (marksman)
 # macOS: brew install marksman
 # Linux: GitHub Releases (artempyanykh/marksman) 바이너리를 ~/.local/bin/marksman 등에 배치
+
+# C#
+dotnet tool install --global csharp-ls
 ```
 
 ---

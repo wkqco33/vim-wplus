@@ -123,10 +123,11 @@ stub_log="$tmp/stub.log"
 mkdir -p "$stub_bin"
 ln -s "$(command -v "$VIM")" "$stub_bin/vim"
 ln -s "$(command -v git)" "$stub_bin/git"
-# Provide fake rg (already installed) and stub npm/go to record invocations
+# Provide fake rg (already installed) and stub npm/go/dotnet to record invocations
 printf '#!/usr/bin/env bash\nexit 0\n' > "$stub_bin/rg"
 printf '#!/usr/bin/env bash\necho "NPM:$*" >> "%s"\n' "$stub_log" > "$stub_bin/npm"
 printf '#!/usr/bin/env bash\necho "GO:$*" >> "%s"\n' "$stub_log" > "$stub_bin/go"
+printf '#!/usr/bin/env bash\necho "DOTNET:$*" >> "%s"\n' "$stub_log" > "$stub_bin/dotnet"
 cat > "$stub_bin/curl" <<STUBCURL
 #!/usr/bin/env bash
 echo "CURL:\$*" >> "$stub_log"
@@ -142,7 +143,7 @@ if [[ -n "\$out" ]]; then
     printf '#!/usr/bin/env bash\nexit 0\n' > "\$out"
 fi
 STUBCURL
-chmod +x "$stub_bin/rg" "$stub_bin/npm" "$stub_bin/go" "$stub_bin/curl"
+chmod +x "$stub_bin/rg" "$stub_bin/npm" "$stub_bin/go" "$stub_bin/dotnet" "$stub_bin/curl"
 
 home3="$tmp/home3"
 mkdir -p "$home3"
@@ -169,6 +170,11 @@ if ! grep -q '^NPM:install -g ' "$stub_log"; then
 fi
 if ! grep -q '^GO:install golang.org/x/tools/gopls@latest' "$stub_log"; then
     echo "FAIL: expected go install for missing gopls" >&2
+    cat "$stub_log" >&2
+    exit 1
+fi
+if ! grep -q '^DOTNET:tool install --global csharp-ls' "$stub_log"; then
+    echo "FAIL: expected dotnet tool install for missing csharp-ls" >&2
     cat "$stub_log" >&2
     exit 1
 fi
