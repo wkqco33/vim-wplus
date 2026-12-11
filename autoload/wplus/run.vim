@@ -247,10 +247,120 @@ endfunction
 
 " ── setup ─────────────────────────────────────────────────────────────────
 
+function! wplus#run#collect_tasks(root) abort
+    if empty(a:root) | return [] | endif
+    let l:tasks = []
+
+    " 1. Taskfile.yml / Taskfile.yaml
+    for l:tf in ['Taskfile.yml', 'Taskfile.yaml']
+        let l:path = a:root . '/' . l:tf
+        if !filereadable(l:path) | continue | endif
+        let l:in_tasks = 0
+        for l:line in readfile(l:path)
+            if l:line =~# '\m^\s*#' || empty(trim(l:line))
+                continue
+            endif
+            if l:line =~# '\m^tasks:\s*$'
+                let l:in_tasks = 1
+                continue
+            endif
+            if l:in_tasks
+                if l:line =~# '\m^\S'
+                    let l:in_tasks = 0
+                    continue
+                endif
+                let l:m = matchlist(l:line, '\m^  \([A-Za-z0-9_.:-]\+\):')
+                if !empty(l:m)
+                    call add(l:tasks, {
+                        \ 'source': 'task',
+                        \ 'name': l:m[1],
+                        \ 'cmd': 'task ' . shellescape(l:m[1]),
+                        \ 'text': '[task] ' . l:m[1],
+                        \ })
+                endif
+            endif
+        endfor
+        break
+    endfor
+
+    " 2. Makefile
+    let l:mf = a:root . '/Makefile'
+    if filereadable(l:mf)
+        let l:seen_make = {}
+        for l:line in readfile(l:mf)
+            let l:m = matchlist(l:line, '\m^\([A-Za-z0-9_.-]\+\):\%([^=]\|$\)')
+            if !empty(l:m) && l:m[1][0] !=# '.' && !has_key(l:seen_make, l:m[1])
+                let l:seen_make[l:m[1]] = 1
+                call add(l:tasks, {
+                    \ 'source': 'make',
+                    \ 'name': l:m[1],
+                    \ 'cmd': 'make ' . shellescape(l:m[1]),
+                    \ 'text': '[make] ' . l:m[1],
+                    \ })
+            endif
+        endfor
+    endif
+
+    " 3. package.json scripts
+    let l:pkg = a:root . '/package.json'
+    if filereadable(l:pkg)
+        try
+            let l:data = json_decode(join(readfile(l:pkg), "\n"))
+            if type(l:data) == v:t_dict && type(get(l:data, 'scripts', v:null)) == v:t_dict
+                for l:name in sort(keys(l:data.scripts))
+                    let l:cmd_str = string(l:data.scripts[l:name])
+                    if type(l:data.scripts[l:name]) == v:t_string
+                        let l:cmd_str = l:data.scripts[l:name]
+                    endif
+                    call add(l:tasks, {
+                        \ 'source': 'npm',
+                        \ 'name': l:name,
+                        \ 'cmd': 'npm run ' . shellescape(l:name),
+                        \ 'text': printf('[npm]  %-16s %s', l:name, l:cmd_str),
+                        \ })
+                endfor
+            endif
+        catch
+        endtry
+    endif
+
+    return l:tasks
+endfunction
+
+function! s:execute_task(root, task) abort
+    if type(a:task) != v:t_dict || empty(get(a:task, 'cmd', ''))
+        return
+    endif
+    call s:save_if_writable()
+    let l:full_cmd = 'cd ' . shellescape(a:root) . ' && ' . a:task.cmd
+    call wplus#util#info_msg('run', a:task.cmd)
+    if g:wplus_run_use_terminal
+        call s:run_in_terminal(l:full_cmd)
+    else
+        call s:run_in_quickfix(l:full_cmd)
+    endif
+endfunction
+
+function! wplus#run#pick_task() abort
+    let l:root = wplus#root#find_root()
+    if empty(l:root) | let l:root = getcwd() | endif
+    let l:tasks = wplus#run#collect_tasks(l:root)
+    if empty(l:tasks)
+        call wplus#util#warn_msg('run', 'no tasks found in Taskfile.yml, Makefile, or package.json')
+        return
+    endif
+    if has('popupwin') && get(g:, 'wplus_finder_enabled', 1) && exists('*wplus#finder#open')
+        call wplus#finder#open(l:tasks, function('s:execute_task', [l:root]), 'Run Task', {'preview': 0})
+    else
+        call wplus#util#info_msg('run', 'Tasks: ' . join(map(copy(l:tasks), 'v:val.name'), ', '))
+    endif
+endfunction
+
 function! wplus#run#setup() abort
-    command! Wrun   call wplus#run#run()
-    command! Wbuild call wplus#run#build()
-    command! Wtest  call wplus#run#test()
+    command! Wrun     call wplus#run#run()
+    command! Wbuild   call wplus#run#build()
+    command! Wtest    call wplus#run#test()
+    command! WrunTask call wplus#run#pick_task()
 
     nnoremap <silent> <leader>rr :Wrun<CR>
     nnoremap <silent> <leader>rb :Wbuild<CR>

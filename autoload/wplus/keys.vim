@@ -29,7 +29,7 @@ let s:groups = [
 let s:module_groups = {
     \ 'finder': 'nav', 'history': 'nav', 'explorer': 'nav',
     \ 'harpoon': 'nav', 'altfile': 'nav', 'outline': 'nav', 'root': 'nav',
-    \ 'format': 'edit', 'undotree': 'edit', 'commentary': 'edit',
+    \ 'format': 'edit', 'editorconfig': 'edit', 'undotree': 'edit', 'commentary': 'edit',
     \ 'surround': 'edit', 'pairs': 'edit', 'textobj': 'edit',
     \ 'multicursor': 'edit', 'indent': 'edit', 'yankhighlight': 'edit',
     \ 'illuminate': 'edit', 'repeat': 'edit',

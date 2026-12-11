@@ -230,6 +230,14 @@ function! wplus#diffview#open_staged() abort
     call s:open('staged')
 endfunction
 
+function! wplus#diffview#commit(root, rev) abort
+    if empty(a:root) || empty(a:rev) || !executable('git') | return | endif
+    call s:open_diff_buf()
+    let b:wplus_diff_root = a:root
+    call s:fill_buf(['(loading commit ' . a:rev . '...)'])
+    call s:run_git(a:root, ['show', '--no-ext-diff', a:rev], function('s:show_result'))
+endfunction
+
 function! wplus#diffview#_test_parse_diff_location(lines, lnum) abort
     return s:parse_diff_location(a:lines, a:lnum)
 endfunction

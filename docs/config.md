@@ -174,11 +174,12 @@ let g:wplus_update_enabled        = 1      " 자체 업데이트 모듈 활성�
 let g:wplus_update_auto_check     = 0      " 1=Vim 시작 시 백그라운드로 업데이트 여부 확인 (opt-in)
 let g:wplus_update_check_interval = 86400  " 자동 업데이트 확인 최소 간격(초, 기본 24시간)
 
-" ── largefile / undotree / gitstatus ────────────────────────────────────
+" ── largefile / undotree / gitstatus / editorconfig ────────────────────────
 let g:wplus_largefile_enabled     = 1      " 대용량 파일 자동 경량 모드
+let g:wplus_editorconfig_enabled  = 1      " 내장 .editorconfig 자동 적용 (:WeditorconfigReload)
+let g:wplus_gitstatus_enabled     = 1      " Git 상태/브랜치/로그 팝업 (:WgitStatus, :WgitBranch, :WgitLog)
 let g:wplus_largefile_size        = 1048576 " 경량 모드 임계 크기(바이트, 기본 1MB)
 let g:wplus_undotree_enabled      = 1      " 내장 실행 취소 히스토리 팝업 (:WundoTree)
-let g:wplus_gitstatus_enabled     = 1      " 내장 Git 상태/스테이징 팝업 (:WgitStatus)
 
 " ── markdown ─────────────────────────────────────────────────────────────
 let g:wplus_markdown_enabled      = 1      " Markdown 브라우저 미리보기 (:WmdPreview)

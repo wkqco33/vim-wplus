@@ -205,7 +205,8 @@ let g:wplus_theme = 'github-dark'           " 'default' | 'github-dark' | 'gruvb
 let g:wplus_largefile_enabled = 1           " 대용량 파일 자동 경량 모드
 let g:wplus_largefile_size = 1048576        " 경량 모드 임계 크기(바이트, 기본 1MB)
 let g:wplus_undotree_enabled = 1            " 내장 실행 취소 히스토리 팝업 (:WundoTree)
-let g:wplus_gitstatus_enabled = 1           " 내장 Git 상태/스테이징 팝업 (:WgitStatus)
+let g:wplus_gitstatus_enabled = 1           " 내장 Git 상태/브랜치/로그 (:WgitStatus, :WgitBranch, :WgitLog)
+let g:wplus_editorconfig_enabled = 1        " 내장 .editorconfig 자동 적용 (:WeditorconfigReload)
 let g:wplus_markdown_enabled = 1            " 하이브리드 Markdown 브라우저 미리보기 (:WmdPreview)
 let g:wplus_markdown_backend = 'auto'       " 'auto' | 'vim' | 'pandoc' | 'cmark'
 let g:wplus_markdown_live = 1               " 1=python3 로컬 서버 자동 새로고침, 0=정적 HTML

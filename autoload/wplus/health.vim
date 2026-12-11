@@ -16,7 +16,7 @@ let s:owners = {
 
 let s:known_options = [
     \ 'wplus_theme', 'wplus_theme_enabled', 'wplus_commentary_enabled', 'wplus_pairs_enabled',
-    \ 'wplus_altfile_enabled', 'wplus_indent_enabled', 'wplus_indent_char', 'wplus_statusline_enabled',
+    \ 'wplus_altfile_enabled', 'wplus_editorconfig_enabled', 'wplus_indent_enabled', 'wplus_indent_char', 'wplus_statusline_enabled',
     \ 'wplus_tabline_enabled', 'wplus_gitgutter_enabled', 'wplus_blame_enabled', 'wplus_blame_delay',
     \ 'wplus_blame_prefix', 'wplus_blame_template', 'wplus_illuminate_enabled', 'wplus_illuminate_delay',
     \ 'wplus_surround_enabled', 'wplus_format_enabled', 'wplus_yankhighlight_enabled', 'wplus_yank_duration',

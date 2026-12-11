@@ -91,6 +91,7 @@ Plug 'wkqco33/vim-wplus'
 | `multicursor` | 다중 커서 | `<leader>vn` |
 | `register` | 레지스터 미리보기 | `<leader>rp`, `<leader>rP` |
 | `yankhighlight` | 복사 시각 피드백 | 자동 |
+| `editorconfig` | 내장 `.editorconfig` 자동 적용 | 자동 (`:WeditorconfigReload`) |
 
 ### 🧭 탐색
 
@@ -111,7 +112,7 @@ Plug 'wkqco33/vim-wplus'
 | `gitgutter` | Sign 컬럼 diff | 자동 |
 | `blame` | 인라인 Git Blame | `:BlamerToggle` |
 | `diffview` | Git Diff 뷰어 | `<leader>gd` |
-| `gitstatus` | Git 상태·스테이징·AI 커밋 팝업 | `:WgitStatus` |
+| `gitstatus` | Git 상태·스테이징·미리보기·브랜치·로그 | `:WgitStatus`, `:WgitBranch`, `:WgitLog` |
 | `conflict` | Git 충돌 해결 | `:WconflictOurs/Theirs` |
 
 ### 🎨 UI
@@ -132,7 +133,7 @@ Plug 'wkqco33/vim-wplus'
 | `format` | 스마트 포매터 | `<M-F>` |
 | `outline` | 코드 아웃라인 | `<leader>o` |
 | `fold` | 스마트 폴드 | `<leader>zz` |
-| `run` | 코드 실행/빌드/테스트 | `<leader>rr/rb/rt` |
+| `run` | 코드 실행/빌드/테스트/태스크 피커 | `<leader>rr/rb/rt`, `:WrunTask` |
 | `terminal` | 터미널 토글 | `<leader>tt` |
 | `root` | 프로젝트 루트 감지 | 자동 |
 | `session` | 세션 관리 | 자동 저장/복원 |
@@ -156,7 +157,7 @@ Plug 'wkqco33/vim-wplus'
 
 | 모듈 | 기능 | 핵심 키 |
 |------|------|---------|
-| `ai` | Ghost Text · 코드 리뷰 · 커밋 메시지 생성 · 요청 취소 | `<leader>am` (커밋), `<leader>ac` (취소), `<leader>ar/ae` |
+| `ai` | Ghost Text · 인라인 편집 · 리뷰 · 커밋 메시지 | `:WaiEdit`, `<leader>am`, `<leader>ac` |
 
 > AI 상세 설정 → **[docs/ai.md](docs/ai.md)**
 

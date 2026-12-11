@@ -113,6 +113,8 @@ function! wplus#ai#setup() abort
     command! WaiAcceptSuggest    call wplus#ai#accept_suggestion_insert()
     command! WaiDismissSuggest   call wplus#ai#dismiss_suggestion()
     command! WaiAcceptWord       call wplus#ai#accept_suggestion_insert_word()
+    command! WaiAcceptLine       call wplus#ai#accept_suggestion_insert_line()
+    command! -range -nargs=? WaiEdit <line1>,<line2>call wplus#ai#edit(<q-args>)
     command! -range WaiReview    <line1>,<line2>call wplus#ai#review()
     command! -range WaiExplain   <line1>,<line2>call wplus#ai#explain()
     command! WaiCancel           call wplus#ai#cancel()
@@ -123,12 +125,14 @@ function! wplus#ai#setup() abort
     xnoremap <silent> <Plug>WaiRefactor  :WaiRefactor<CR>
     nnoremap <silent> <Plug>WaiFixDiag   :WaiFixDiag<CR>
     nnoremap <silent> <Plug>WaiCommitMsg :WaiCommitMsg<CR>
+    xnoremap <silent> <Plug>WaiEdit      :WaiEdit<CR>
     xnoremap <silent> <Plug>WaiReview    :WaiReview<CR>
     xnoremap <silent> <Plug>WaiExplain   :WaiExplain<CR>
     nnoremap <silent> <Plug>WaiToggleSuggest :WaiToggleSuggest<CR>
     inoremap <silent> <Plug>WaiDismissSuggest <C-r>=wplus#ai#dismiss_suggestion()<CR>
     inoremap <silent> <expr> <Plug>WaiAcceptSuggest wplus#ai#accept_suggestion()
     inoremap <silent> <expr> <Plug>WaiAcceptWord wplus#ai#accept_word_suggestion()
+    inoremap <silent> <expr> <Plug>WaiAcceptLine wplus#ai#accept_line_suggestion()
     inoremap <silent> <expr> <Plug>WaiSmartTab wplus#ai#smart_tab()
     nnoremap <silent> <leader>ac :WaiCancel<CR>
 
@@ -181,6 +185,25 @@ function! wplus#ai#refactor() range abort
 
     let l:prompt = "Refactor this code to improve readability and performance while preserving behavior. Return only the refactored code without explanation or markdown blocks:\n\n" . l:code
     call s:send_ai_request(l:prompt, function('wplus#ai#ui#preview_replace_range', [l:bufnr, l:line_start, l:line_end]))
+endfunction
+
+function! wplus#ai#edit(...) range abort
+    let l:instruction = a:0 >= 1 && !empty(trim(a:1)) ? trim(a:1) : trim(input('AI Edit instruction: '))
+    if empty(l:instruction) | return | endif
+    let l:bufnr = bufnr('%')
+    let l:tick = getbufvar(l:bufnr, 'changedtick', 0)
+    let l:lines = getline(a:firstline, a:lastline)
+    let l:code = join(l:lines, "\n")
+    if empty(trim(l:code))
+        call wplus#util#warn_msg('ai', 'no code selected')
+        return
+    endif
+    let l:lang = empty(&filetype) ? 'plain text' : &filetype
+    let l:prompt = "Edit the following " . l:lang . " code according to the instruction below.\n"
+        \ . "Instruction: " . l:instruction . "\n\n"
+        \ . "Code:\n" . l:code . "\n\n"
+        \ . "Return ONLY the modified code without explanation or markdown code fences."
+    call s:send_ai_request(l:prompt, function('wplus#ai#ui#preview_edit_range', [l:bufnr, a:firstline, a:lastline, l:tick]))
 endfunction
 
 function! wplus#ai#fix_diagnostic() abort
@@ -378,6 +401,14 @@ endfunction
 
 function! wplus#ai#accept_suggestion_insert_word() abort
     call wplus#ai#suggest#accept_insert_word()
+endfunction
+
+function! wplus#ai#accept_line_suggestion() abort
+    return wplus#ai#suggest#accept_line()
+endfunction
+
+function! wplus#ai#accept_suggestion_insert_line() abort
+    call wplus#ai#suggest#accept_insert_line()
 endfunction
 
 function! wplus#ai#dismiss_suggestion() abort

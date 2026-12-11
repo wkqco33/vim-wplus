@@ -211,6 +211,8 @@ function! wplus#ai#suggest#apply_pending(...) abort
     endif
     if l:mode ==# 'word'
         let l:text = s:take_word()
+    elseif l:mode ==# 'line'
+        let l:text = s:take_line()
     else
         let l:text = wplus#ai#security#sanitize_text(s:suggest_content)
         call wplus#ai#suggest#dismiss()
@@ -292,6 +294,45 @@ function! wplus#ai#suggest#accept_insert_word() abort
         return
     endif
     call wplus#ai#suggest#apply_pending('word')
+endfunction
+
+function! s:take_line() abort
+    if empty(s:suggest_content)
+        return ''
+    endif
+    let l:nl = stridx(s:suggest_content, "\n")
+    if l:nl == -1
+        let l:line = wplus#ai#security#sanitize_text(s:suggest_content)
+        call wplus#ai#suggest#dismiss()
+        return l:line
+    elseif l:nl == 0
+        let l:nl2 = stridx(s:suggest_content, "\n", 1)
+        if l:nl2 == -1
+            let l:line = wplus#ai#security#sanitize_text(s:suggest_content)
+            call wplus#ai#suggest#dismiss()
+            return l:line
+        endif
+        let l:line = wplus#ai#security#sanitize_text(strpart(s:suggest_content, 0, l:nl2))
+        let s:suggest_content = strpart(s:suggest_content, l:nl2)
+        return l:line
+    endif
+    let l:line = wplus#ai#security#sanitize_text(strpart(s:suggest_content, 0, l:nl))
+    let s:suggest_content = strpart(s:suggest_content, l:nl)
+    return l:line
+endfunction
+
+function! wplus#ai#suggest#accept_line() abort
+    if empty(s:suggest_content)
+        return ''
+    endif
+    return s:accept_keys('line')
+endfunction
+
+function! wplus#ai#suggest#accept_insert_line() abort
+    if empty(s:suggest_content) || mode() !~# 'i'
+        return
+    endif
+    call wplus#ai#suggest#apply_pending('line')
 endfunction
 
 function! wplus#ai#suggest#toggle() abort

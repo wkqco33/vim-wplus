@@ -87,7 +87,7 @@ Modules organized by category.
 
   EDITING ~
     commentary    surround      pairs         textobj
-    multicursor   register      yankhighlight
+    multicursor   register      yankhighlight editorconfig
 
   NAVIGATION ~
     finder        explorer      harpoon       history
@@ -567,6 +567,7 @@ Mappings: >
     <leader>rr  /  :Wrun      Run current file
     <leader>rb  /  :Wbuild    Build project
     <leader>rt  /  :Wtest     Test project
+    :WrunTask                 Pick & run Taskfile/Makefile/package.json task
 <
 Default run commands: python, go, javascript, typescript, lua, sh, bash,
   ruby, rust, c, cpp.
@@ -724,6 +725,7 @@ Commands: >
     :WaiComment          Generate comment for current code
     :WaiComplete         Suggest code completion
     :'<,'>WaiRefactor    Refactor selected code (preview before applying)
+    :'<,'>WaiEdit        Edit selected code by natural-language instruction
     :'<,'>WaiReview      Review selected code (bugs, security, suggestions)
     :'<,'>WaiExplain     Explain selected code step by step
     :WaiCommitMsg        Generate commit message from staged diff
@@ -920,21 +922,22 @@ KEYMAPS ~
 COMMANDS ~
 
   altfile      :A  :AV  :AS
-  ai           :WaiComment  :WaiComplete  :WaiReview  :WaiExplain
+  ai           :WaiComment  :WaiComplete  :WaiEdit  :WaiReview  :WaiExplain
                :WaiRefactor  :WaiFixDiag  :WaiCommitMsg  :WaiCancel
                :WaiToggleSuggest  :WaiAcceptSuggest  :WaiAcceptWord
-               :WaiDismissSuggest
+               :WaiAcceptLine  :WaiDismissSuggest
   blame        :BlamerToggle
   bufdelete    :Bdelete  :Bwipeout
   conflict     :WconflictNext  :WconflictPrev  :WconflictOurs
                :WconflictTheirs  :WconflictBoth
   diffview     :WdiffviewFile  :WdiffviewRepo  :WdiffviewStaged
+  editorconfig :WeditorconfigReload
   explorer     :WexplorerToggle  :WexplorerFind
   finder       :WfindFiles  :WfindBuffers  :WfindMRU
   fold         :WfoldToggle  :WfoldOpenAll  :WfoldCloseAll  :WfoldCloseOthers
   format       :Wformat
   gitgutter    :WplusGitRevertHunk  :WplusGitStageHunk
-  gitstatus    :WgitStatus
+  gitstatus    :WgitStatus  :WgitBranch  :WgitLog
   grep         :Wgrep  :WgrepLive  :WgrepWord  :WgrepRx
   harpoon      :WharpoonAdd  :WharpoonRemove  :WharpoonList
   health       :WplusHealth
@@ -954,7 +957,7 @@ COMMANDS ~
                :WmulticursorSelectAll
   outline      :WoutlineToggle
   project      :WprojectEdit  :WprojectReload
-  run          :Wrun  :Wbuild  :Wtest
+  run          :Wrun  :Wbuild  :Wtest  :WrunTask
   scratch      :WscratchToggle  :WscratchVertical
   session      :WsessionSave  :WsessionLoad  :WsessionDelete
   theme        :WplusTheme

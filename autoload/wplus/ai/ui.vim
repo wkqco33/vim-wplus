@@ -80,10 +80,27 @@ function! s:apply_insert_after(bufnr, lnum, lines) abort
     call wplus#util#info_msg('ai', 'response inserted')
 endfunction
 
-function! s:apply_replace_range(bufnr, start, end, lines) abort
+function! s:apply_replace_range(bufnr, start, end, lines, ...) abort
     if !bufloaded(a:bufnr) | return | endif
-    call deletebufline(a:bufnr, a:start, a:end)
-    call appendbufline(a:bufnr, a:start - 1, a:lines)
+    if !getbufvar(a:bufnr, '&modifiable', 0)
+        call wplus#util#warn_msg('ai', 'target buffer is not modifiable')
+        return
+    endif
+    if a:0 >= 1 && a:1 > 0 && getbufvar(a:bufnr, 'changedtick', -1) != a:1
+        call wplus#util#warn_msg('ai', 'buffer changed while previewing; edit aborted')
+        return
+    endif
+    let l:old_count = a:end - a:start + 1
+    let l:new_count = len(a:lines)
+    let l:common = min([l:old_count, l:new_count])
+    if l:common > 0
+        call setbufline(a:bufnr, a:start, a:lines[: l:common - 1])
+    endif
+    if l:new_count > l:old_count
+        call appendbufline(a:bufnr, a:start + l:common - 1, a:lines[l:common :])
+    elseif l:old_count > l:new_count
+        call deletebufline(a:bufnr, a:start + l:new_count, a:end)
+    endif
     call wplus#util#info_msg('ai', 'replaced')
 endfunction
 
@@ -110,6 +127,28 @@ function! wplus#ai#ui#preview_replace_range(bufnr, start, end, content) abort
     if empty(l:lines) | call wplus#util#warn_msg('ai', 'empty response') | return | endif
     call wplus#ai#ui#open_preview(getbufvar(a:bufnr, '&filetype'), l:lines,
         \ function('s:apply_replace_range', [a:bufnr, a:start, a:end, l:lines]))
+endfunction
+
+function! s:strip_code_fences(lines) abort
+    let l:out = copy(a:lines)
+    if !empty(l:out) && l:out[0] =~# '\m^\s*```'
+        call remove(l:out, 0)
+    endif
+    if !empty(l:out) && l:out[-1] =~# '\m^\s*```\s*$'
+        call remove(l:out, -1)
+    endif
+    return l:out
+endfunction
+
+function! wplus#ai#ui#preview_edit_range(bufnr, start, end, expected_tick, content) abort
+    let l:clean = wplus#ai#security#sanitize_text(a:content)
+    let l:lines = s:strip_code_fences(split(l:clean, "\n", 1))
+    while !empty(l:lines) && empty(l:lines[-1])
+        call remove(l:lines, -1)
+    endwhile
+    if empty(l:lines) | call wplus#util#warn_msg('ai', 'empty response') | return | endif
+    call wplus#ai#ui#open_preview(getbufvar(a:bufnr, '&filetype'), l:lines,
+        \ function('s:apply_replace_range', [a:bufnr, a:start, a:end, l:lines, a:expected_tick]))
 endfunction
 
 function! wplus#ai#ui#preview_commit(content) abort
