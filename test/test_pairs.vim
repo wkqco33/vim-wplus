@@ -101,5 +101,14 @@ call s:at('()', 2)
 call assert_equal("\<BS>\<Del>", wplus#pairs#backspace(),
     \ 'pair-delete still works when no popup menu is visible')
 
+" ── multibyte char before cursor ──────────────────────────────────────────
+" After '한' (3 UTF-8 bytes) in '한 ', col('.') is 4 (on space).
+" Byte indexing getline('.')[col('.')-2] used to read trailing UTF-8 byte 0x9c.
+call s:at('한 ', 4)
+call assert_equal("''\<Left>", wplus#pairs#open("'", "'"),
+    \ 'quote after Korean char must pair cleanly (not misread trailing UTF-8 byte)')
+call assert_equal('한', wplus#pairs#_test_char_before(),
+    \ 'char_before must return full multibyte character')
+
 bwipeout!
 endfunction

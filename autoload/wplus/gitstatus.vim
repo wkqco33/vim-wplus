@@ -6,7 +6,7 @@ let g:autoloaded_wplus_gitstatus = 1
 let s:state = {'winid': -1, 'root': '', 'entries': [], 'idx': 0}
 
 function! s:git_cmd(root, args) abort
-    let l:cmd = ['git', '-C', a:root] + a:args
+    let l:cmd = ['git', '-c', 'core.quotePath=false', '-C', a:root] + a:args
     return systemlist(join(map(copy(l:cmd), 'shellescape(v:val)'), ' '))
 endfunction
 
@@ -24,6 +24,16 @@ function! wplus#gitstatus#action_unavailable() abort
         return 'Git repository required'
     endif
     return ''
+endfunction
+
+function! s:unquote_git_path(path) abort
+    if strlen(a:path) >= 2 && a:path[0] ==# '"' && a:path[-1:] ==# '"'
+        let l:s = a:path[1:-2]
+        let l:s = substitute(l:s, '\\"', '"', 'g')
+        let l:s = substitute(l:s, '\\\\', '\\', 'g')
+        return l:s
+    endif
+    return a:path
 endfunction
 
 function! wplus#gitstatus#collect(root) abort
@@ -44,6 +54,7 @@ function! wplus#gitstatus#collect(root) abort
         if l:path =~# '\m -> '
             let l:path = split(l:path, '\m -> ')[-1]
         endif
+        let l:path = s:unquote_git_path(l:path)
         let l:staged = (l:x !=# ' ' && l:x !=# '?') ? 1 : 0
         let l:badge = l:x ==# '?' ? '??' : (l:x . l:y)
         call add(l:entries, {
@@ -61,6 +72,10 @@ function! wplus#gitstatus#toggle_stage(root, entry) abort
     if empty(a:root) || empty(a:entry) | return 0 | endif
     if a:entry.staged
         call s:git_cmd(a:root, ['reset', 'HEAD', '--', a:entry.path])
+        if v:shell_error != 0
+            " Unborn HEAD (no commits yet) rejects `git reset HEAD`; remove from index instead.
+            call s:git_cmd(a:root, ['rm', '--cached', '--', a:entry.path])
+        endif
     else
         call s:git_cmd(a:root, ['add', '--', a:entry.path])
     endif
@@ -130,6 +145,7 @@ function! wplus#gitstatus#_filter(winid, key) abort
         let l:root = s:state.root
         call wplus#gitstatus#close()
         if !empty(l:e)
+            call wplus#util#goto_edit_window()
             execute 'edit ' . fnameescape(l:root . '/' . l:e.path)
         endif
         return 1
@@ -138,6 +154,7 @@ function! wplus#gitstatus#_filter(winid, key) abort
         let l:root = s:state.root
         call wplus#gitstatus#close()
         if !empty(l:e)
+            call wplus#util#goto_edit_window()
             execute 'edit ' . fnameescape(l:root . '/' . l:e.path)
             if exists(':WdiffviewFile') == 2
                 WdiffviewFile
@@ -175,12 +192,17 @@ function! wplus#gitstatus#open() abort
         \ 'entries': l:entries,
         \ 'idx': 0,
         \ }
+    let l:max_w = max([20, &columns - 4])
+    let l:min_w = min([72, l:max_w])
+    let l:max_h = max([5, &lines - 4])
+    let l:min_h = min([max([min([len(l:entries), 18]), 3]) + 2, l:max_h])
     let s:state.winid = popup_create([], wplus#util#popup_options({
         \ 'title': ' wplus git status ',
         \ 'pos': 'center',
-        \ 'minwidth': 72,
-        \ 'maxwidth': 90,
-        \ 'minheight': max([min([len(l:entries), 18]), 3]) + 2,
+        \ 'minwidth': l:min_w,
+        \ 'maxwidth': min([90, l:max_w]),
+        \ 'minheight': l:min_h,
+        \ 'maxheight': l:max_h,
         \ 'cursorline': 1,
         \ 'filter': 'wplus#gitstatus#_filter',
         \ 'mapping': 0,

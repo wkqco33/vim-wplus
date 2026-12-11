@@ -202,3 +202,17 @@ function! Test_gitgutter_clears_cached_changes_when_refresh_skips_a_large_file()
         call delete(l:file)
     endtry
 endfunction
+
+function! Test_gitgutter_top_of_file_deletion_anchored_at_line_1() abort
+    let l:diff = [
+        \ 'diff --git a/a.go b/a.go',
+        \ '--- a/a.go',
+        \ '+++ b/a.go',
+        \ '@@ -1,2 +0,0 @@',
+        \ '-deleted1',
+        \ '-deleted2',
+        \ ]
+    let l:signs = wplus#gitgutter#_test_parse_diff(l:diff)
+    call assert_equal([{'lnum': 1, 'type': 'WplusGGDelete'}], l:signs,
+        \ 'Deleting from line 1 (new_start=0) must anchor delete sign at line 1')
+endfunction

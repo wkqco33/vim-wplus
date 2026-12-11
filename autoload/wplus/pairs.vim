@@ -24,11 +24,12 @@ let s:pairs = get(g:, 'wplus_pairs_map', {
 " index `[col - 2]`, reading col('.') - 3: one character too far left. That made
 " wplus#pairs#backspace() test the wrong character and never delete a pair.
 function! s:char_before() abort
-    return col('.') > 1 ? getline('.')[col('.') - 2] : ''
+    if col('.') <= 1 | return '' | endif
+    return matchstr(strpart(getline('.'), 0, col('.') - 1), '\m.$')
 endfunction
 
 function! s:char_at() abort
-    return getline('.')[col('.') - 1]
+    return matchstr(getline('.'), '\m.', col('.') - 1)
 endfunction
 
 " Is the cursor position preceded by an odd number of backslashes?
@@ -96,19 +97,25 @@ endfunction
 
 function! wplus#pairs#setup() abort
     for [open, close] in items(s:pairs)
+        let l:lhs_open = open ==# '|' ? '<Bar>' : open
+        let l:lhs_close = close ==# '|' ? '<Bar>' : close
         " Symmetric pairs (quotes): one mapping handles both open & skip
         if open ==# close
             execute printf(
                 \ 'inoremap <expr> %s wplus#pairs#open(%s, %s)',
-                \ open, string(open), string(close))
+                \ l:lhs_open, string(open), string(close))
         else
             execute printf(
                 \ 'inoremap <expr> %s wplus#pairs#open(%s, %s)',
-                \ open, string(open), string(close))
+                \ l:lhs_open, string(open), string(close))
             execute printf(
                 \ 'inoremap <expr> %s wplus#pairs#close(%s)',
-                \ close, string(close))
+                \ l:lhs_close, string(close))
         endif
     endfor
     inoremap <expr> <BS> wplus#pairs#backspace()
+endfunction
+
+function! wplus#pairs#_test_char_before() abort
+    return s:char_before()
 endfunction

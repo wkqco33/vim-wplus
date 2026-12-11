@@ -47,7 +47,7 @@ function! s:find_conflicts() abort
     while l:idx < len(l:lines)
         let l:line = l:lines[l:idx]
         
-        if l:line =~# '^<<<<<<<'
+        if l:line =~# '\m^<<<<<<<\%(\s\|$\)'
             let l:start = l:idx + 1
             let l:ours_start = l:idx + 1
             let l:ours_lines = []
@@ -59,36 +59,36 @@ function! s:find_conflicts() abort
             
             " Collect ours until ||||||| or =======
             let l:idx += 1
-            while l:idx < len(l:lines) && l:lines[l:idx] !~# '^|||||||' && l:lines[l:idx] !~# '^======='
+            while l:idx < len(l:lines) && l:lines[l:idx] !~# '\m^|||||||\%(\s\|$\)' && l:lines[l:idx] !~# '\m^=======$'
                 call add(l:ours_lines, l:lines[l:idx])
                 let l:idx += 1
             endwhile
             
             " Collect diff3 base if present
-            if l:idx < len(l:lines) && l:lines[l:idx] =~# '^|||||||'
+            if l:idx < len(l:lines) && l:lines[l:idx] =~# '\m^|||||||\%(\s\|$\)'
                 let l:base_start = l:idx + 1
                 let l:idx += 1
-                while l:idx < len(l:lines) && l:lines[l:idx] !~# '^======='
+                while l:idx < len(l:lines) && l:lines[l:idx] !~# '\m^=======$'
                     call add(l:base_lines, l:lines[l:idx])
                     let l:idx += 1
                 endwhile
             endif
             
             " Separator =======
-            if l:idx < len(l:lines) && l:lines[l:idx] =~# '^======='
+            if l:idx < len(l:lines) && l:lines[l:idx] =~# '\m^=======$'
                 let l:sep_lnum = l:idx + 1
                 let l:idx += 1
             endif
             
             " Collect theirs
             let l:theirs_start = l:idx + 1
-            while l:idx < len(l:lines) && l:lines[l:idx] !~# '^>>>>>>>'
+            while l:idx < len(l:lines) && l:lines[l:idx] !~# '\m^>>>>>>>\%(\s\|$\)'
                 call add(l:theirs_lines, l:lines[l:idx])
                 let l:idx += 1
             endwhile
             
             " Found end (only record complete conflicts with both ======= and >>>>>>>)
-            if l:sep_lnum > 0 && l:idx < len(l:lines) && l:lines[l:idx] =~# '^>>>>>>>'
+            if l:sep_lnum > 0 && l:idx < len(l:lines) && l:lines[l:idx] =~# '\m^>>>>>>>\%(\s\|$\)'
                 let l:end = l:idx + 1
                 call add(b:wplus_conflicts, {
                     \ 'lnum_start': l:start,
@@ -113,7 +113,11 @@ function! s:find_conflicts() abort
 endfunction
 
 function! wplus#conflict#resolve_ours() abort
-    if empty(s:list()) && s:find_conflicts() == 0 | return | endif
+    if !&modifiable
+        call wplus#util#warn_msg('conflict', 'buffer is not modifiable')
+        return
+    endif
+    if s:find_conflicts() == 0 | return | endif
     let l:target_idx = s:target_conflict_index()
     if l:target_idx < 0 || l:target_idx >= len(s:list()) | return | endif
     
@@ -131,7 +135,11 @@ function! wplus#conflict#resolve_ours() abort
 endfunction
 
 function! wplus#conflict#resolve_theirs() abort
-    if empty(s:list()) && s:find_conflicts() == 0 | return | endif
+    if !&modifiable
+        call wplus#util#warn_msg('conflict', 'buffer is not modifiable')
+        return
+    endif
+    if s:find_conflicts() == 0 | return | endif
     let l:target_idx = s:target_conflict_index()
     if l:target_idx < 0 || l:target_idx >= len(s:list()) | return | endif
     
@@ -149,7 +157,11 @@ function! wplus#conflict#resolve_theirs() abort
 endfunction
 
 function! wplus#conflict#resolve_both() abort
-    if empty(s:list()) && s:find_conflicts() == 0 | return | endif
+    if !&modifiable
+        call wplus#util#warn_msg('conflict', 'buffer is not modifiable')
+        return
+    endif
+    if s:find_conflicts() == 0 | return | endif
     let l:target_idx = s:target_conflict_index()
     if l:target_idx < 0 || l:target_idx >= len(s:list()) | return | endif
     
@@ -196,7 +208,7 @@ function! s:highlight_conflicts() abort
 endfunction
 
 function! wplus#conflict#next() abort
-    if len(s:list()) == 0
+    if s:find_conflicts() == 0
         call wplus#util#info_msg('conflict', 'no conflicts found')
         return
     endif
@@ -208,7 +220,7 @@ function! wplus#conflict#next() abort
 endfunction
 
 function! wplus#conflict#prev() abort
-    if len(s:list()) == 0 | return | endif
+    if s:find_conflicts() == 0 | return | endif
     
     let b:wplus_conflict_current = max([s:current() - 1, 0])
     let l:conf = s:list()[s:current()]

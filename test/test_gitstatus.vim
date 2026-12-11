@@ -64,3 +64,32 @@ function! Test_gitstatus_unavailable_outside_git_repo() abort
         call delete(l:tmp, 'rf')
     endtry
 endfunction
+
+function! Test_gitstatus_korean_paths_and_unborn_head_unstage() abort
+    let l:tmp = tempname()
+    call mkdir(l:tmp, 'p')
+    try
+        call s:git(l:tmp, ['init', '-q'])
+        call s:git(l:tmp, ['config', 'user.email', 'test@example.com'])
+        call s:git(l:tmp, ['config', 'user.name', 'Test'])
+
+        let l:kr = '한글 파일.txt'
+        call writefile(['초기 내용'], l:tmp . '/' . l:kr)
+
+        " Stage on unborn HEAD (before first commit)
+        let l:entries = wplus#gitstatus#collect(l:tmp)
+        call assert_equal(1, len(l:entries))
+        call assert_equal(l:kr, l:entries[0].path, 'Korean path must not be C-quoted by git status')
+
+        call assert_equal(1, wplus#gitstatus#toggle_stage(l:tmp, l:entries[0]))
+        let l:staged = wplus#gitstatus#collect(l:tmp)
+        call assert_equal(1, l:staged[0].staged, 'Korean file should be staged before initial commit')
+
+        " Unstage on unborn HEAD must succeed via git rm --cached
+        call assert_equal(1, wplus#gitstatus#toggle_stage(l:tmp, l:staged[0]))
+        let l:unstaged = wplus#gitstatus#collect(l:tmp)
+        call assert_equal(0, l:unstaged[0].staged, 'Unstaging on unborn HEAD must succeed via rm --cached')
+    finally
+        call delete(l:tmp, 'rf')
+    endtry
+endfunction

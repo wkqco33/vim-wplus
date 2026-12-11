@@ -107,6 +107,52 @@ function! wplus#util#popup_options(overrides) abort
     return l:opts
 endfunction
 
+function! wplus#util#goto_edit_window() abort
+    if empty(&buftype) && !&previewwindow && bufname('%') !~# '\mWplusExplorer'
+        return win_getid()
+    endif
+    let l:cur_win = win_getid()
+    silent! wincmd p
+    if win_getid() != l:cur_win && empty(&buftype) && !&previewwindow && bufname('%') !~# '\mWplusExplorer'
+        return win_getid()
+    endif
+    for l:w in range(1, winnr('$'))
+        let l:buf = winbufnr(l:w)
+        if empty(getbufvar(l:buf, '&buftype')) && !getwinvar(l:w, '&previewwindow') && bufname(l:buf) !~# '\mWplusExplorer'
+            let l:id = win_getid(l:w)
+            call win_gotoid(l:id)
+            return l:id
+        endif
+    endfor
+    call win_gotoid(l:cur_win)
+    rightbelow vsplit
+    return win_getid()
+endfunction
+
+function! wplus#util#fit_display(text, max_width) abort
+    if a:max_width <= 0
+        return ''
+    endif
+    if strdisplaywidth(a:text) <= a:max_width
+        return a:text
+    endif
+    if a:max_width == 1
+        return '…'
+    endif
+    let l:chars = split(a:text, '\zs')
+    let l:out = ''
+    let l:used = 0
+    for l:ch in l:chars
+        let l:cw = strdisplaywidth(l:ch)
+        if l:used + l:cw > a:max_width - 1
+            break
+        endif
+        let l:out .= l:ch
+        let l:used += l:cw
+    endfor
+    return l:out . '…'
+endfunction
+
 augroup WplusUtil
     autocmd!
     autocmd DirChanged * call wplus#util#clear_git_root_cache()

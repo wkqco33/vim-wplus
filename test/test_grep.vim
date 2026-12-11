@@ -72,3 +72,24 @@ function! Test_grep_searches_project_files_with_ripgrep() abort
         call delete(l:dir, 'd')
     endtry
 endfunction
+
+function! Test_grep_uses_grepformat_not_errorformat_and_escapes_dash_queries() abort
+    call setqflist([], 'r')
+    let l:orig_efm = &errorformat
+    let l:orig_gfm = &grepformat
+    try
+        let &errorformat = 'UNMATCHABLE_ERRORFORMAT_%m'
+        let &grepformat = '%f:%l:%c:%m'
+        call wplus#grep#_test_push_line('autoload/wplus/grep.vim:12:3: matched text')
+        call wplus#grep#_test_flush()
+        let l:qf = getqflist()
+        call assert_equal(1, len(l:qf))
+        call assert_equal(1, l:qf[0].valid, 'flush_grep_buffer must parse with &grepformat even when &errorformat differs')
+        call assert_equal(12, l:qf[0].lnum)
+        call assert_equal(3, l:qf[0].col)
+    finally
+        let &errorformat = l:orig_efm
+        let &grepformat = l:orig_gfm
+        call setqflist([], 'r')
+    endtry
+endfunction

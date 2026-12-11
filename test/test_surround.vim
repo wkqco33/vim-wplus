@@ -102,5 +102,25 @@ call s:buf('    hello world', 5)
 call feedkeys("\<Space>ys)", 'x')
 call assert_equal('    (hello world)', getline(1), '<leader>ys) surrounds entire line preserving indentation')
 
+" ── Edge cases: Esc cancel, opening quote cursor, multiline ysj", nomodifiable ──
+call s:buf('hello', 1)
+call feedkeys("ysiw\<Esc>", 'x')
+call assert_equal('hello', getline(1), 'Pressing Esc during ys must cancel without inserting ^[')
+
+call s:buf('"a" "b"', 5)
+call feedkeys('ds"', 'x')
+call assert_equal('"a" b', getline(1), 'ds" on opening quote of second string must unwrap second string, not merge')
+
+call s:buf("line1\nline2", 1)
+call setline(1, ['line1', 'line2'])
+call cursor(1, 1)
+call feedkeys('ysj"', 'x')
+call assert_equal(['"line1"', '"line2"'], getline(1, '$'), 'ysj" should surround all lines in the linewise motion')
+
+call s:buf('"locked"', 3)
+setlocal nomodifiable
+call feedkeys('ds"', 'x')
+call assert_equal('"locked"', getline(1), 'nomodifiable buffer must skip surround edits without E21')
+
 bwipeout!
 endfunction

@@ -44,3 +44,20 @@ function! Test_finder_fuzzy_filtering() abort
     " Close popup with Esc
     call wplus#finder#filter(l:winid, "\<Esc>")
 endfunction
+
+function! Test_finder_cleans_up_before_callback_and_closes_previous_popup() abort
+    call wplus#finder#open(['first'], {item -> wplus#finder#open(['nested'], 'edit', 'Nested')}, 'Outer')
+    let l:outer = popup_list()[0]
+    call wplus#finder#filter(l:outer, "\<CR>")
+
+    let l:popups = popup_list()
+    call assert_equal(1, len(l:popups), 'Nested finder opened by callback must remain open after outer closes')
+    call wplus#finder#filter(l:popups[0], "\<Esc>")
+    call assert_equal([], popup_list(), 'All finder popups should close cleanly')
+
+    " Opening a second finder while one is open must close the first instead of leaking
+    call wplus#finder#open(['a'], 'edit', 'One')
+    call wplus#finder#open(['b'], 'edit', 'Two')
+    call assert_equal(1, len(popup_list()), 'Second finder#open must close previous popup')
+    call wplus#finder#filter(popup_list()[0], "\<Esc>")
+endfunction

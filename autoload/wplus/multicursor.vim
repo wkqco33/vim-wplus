@@ -63,11 +63,16 @@ function! s:unmap_edit_keys() abort
     silent! nunmap <buffer> <Esc>
 endfunction
 
+function! s:word_pattern(word) abort
+    let l:esc = '\V' . escape(a:word, '\')
+    return a:word =~# '\m^\k\+$' ? '\<' . l:esc . '\>' : l:esc
+endfunction
+
 " Move cursor to (lnum, col+1) and search forward for s:word.
 " Wraps around once if not found. Moves cursor to the match.
 " Returns [lnum, col] or [0,0] if not found anywhere.
 function! s:find_next_after(lnum, col) abort
-    let l:pat = '\<' . escape(s:word, '\/.*$^~[]') . '\>'
+    let l:pat = s:word_pattern(s:word)
     call cursor(a:lnum, a:col)
     let l:pos = searchpos(l:pat, 'W')
     if l:pos == [0, 0]
@@ -84,6 +89,10 @@ endfunction
 " ── public API ────────────────────────────────────────────────────────────
 
 function! wplus#multicursor#add_next() abort
+    if !&modifiable
+        call wplus#util#warn_msg('multicursor', 'buffer is not modifiable')
+        return
+    endif
     let l:word = expand('<cword>')
     if empty(l:word) | return | endif
 
@@ -91,13 +100,12 @@ function! wplus#multicursor#add_next() abort
         let s:word   = l:word
         let s:active = 1
 
-        " Locate exact start column of word under cursor
+        " Locate exact byte start column of word under cursor (multibyte-safe)
         let l:lnum = line('.')
         let l:line = getline(l:lnum)
-        let l:col0 = col('.') - 1
-        while l:col0 > 0 && l:line[l:col0 - 1] =~# '\w'
-            let l:col0 -= 1
-        endwhile
+        let l:before = strpart(l:line, 0, col('.') - 1)
+        let l:kw_start = match(l:before, '\m\k\+$')
+        let l:col0 = l:kw_start >= 0 ? l:kw_start : strlen(l:before)
         call s:add_cursor(l:lnum, l:col0 + 1, len(l:word))
         call s:map_edit_keys()
         call wplus#illuminate#set_paused(1)
@@ -148,6 +156,10 @@ function! wplus#multicursor#skip() abort
 endfunction
 
 function! wplus#multicursor#select_all() abort
+    if !&modifiable
+        call wplus#util#warn_msg('multicursor', 'buffer is not modifiable')
+        return
+    endif
     let l:word = expand('<cword>')
     if empty(l:word) | return | endif
 
@@ -157,7 +169,7 @@ function! wplus#multicursor#select_all() abort
     call s:map_edit_keys()
     call wplus#illuminate#set_paused(1)
 
-    let l:pat     = '\<' . escape(l:word, '\/.*$^~[]') . '\>'
+    let l:pat     = s:word_pattern(l:word)
     let l:savepos = getpos('.')
 
     call cursor(1, 1)
@@ -181,6 +193,11 @@ endfunction
 
 function! wplus#multicursor#change() abort
     if !s:active || empty(s:cursors) | return | endif
+    if !&modifiable
+        call s:clear_all()
+        call wplus#util#warn_msg('multicursor', 'buffer is not modifiable')
+        return
+    endif
 
     try
         let l:new = input('Replace "' . s:word . '" → ')
@@ -190,36 +207,45 @@ function! wplus#multicursor#change() abort
     endtry
     redraw
 
-    " Sort bottom-right first so column offsets stay stable during edits
-    let l:sorted = sort(copy(s:cursors), {a, b ->
-        \ a.lnum == b.lnum ? b.col - a.col : b.lnum - a.lnum})
-    for l:c in l:sorted
-        let l:line   = getline(l:c.lnum)
-        let l:before = l:c.col > 1 ? l:line[: l:c.col - 2] : ''
-        let l:after  = l:line[l:c.col + l:c.len - 1 :]
-        call setline(l:c.lnum, l:before . l:new . l:after)
-    endfor
-
     let l:count = len(s:cursors)
-    call s:clear_all()
-    echo '[wplus] Replaced ' . l:count . ' occurrence(s)'
+    try
+        " Sort bottom-right first so column offsets stay stable during edits
+        let l:sorted = sort(copy(s:cursors), {a, b ->
+            \ a.lnum == b.lnum ? b.col - a.col : b.lnum - a.lnum})
+        for l:c in l:sorted
+            let l:line   = getline(l:c.lnum)
+            let l:before = l:c.col > 1 ? strpart(l:line, 0, l:c.col - 1) : ''
+            let l:after  = strpart(l:line, l:c.col + l:c.len - 1)
+            call setline(l:c.lnum, l:before . l:new . l:after)
+        endfor
+        echo '[wplus] Replaced ' . l:count . ' occurrence(s)'
+    finally
+        call s:clear_all()
+    endtry
 endfunction
 
 function! wplus#multicursor#delete() abort
     if !s:active || empty(s:cursors) | return | endif
-
-    let l:sorted = sort(copy(s:cursors), {a, b ->
-        \ a.lnum == b.lnum ? b.col - a.col : b.lnum - a.lnum})
-    for l:c in l:sorted
-        let l:line   = getline(l:c.lnum)
-        let l:before = l:c.col > 1 ? l:line[: l:c.col - 2] : ''
-        let l:after  = l:line[l:c.col + l:c.len - 1 :]
-        call setline(l:c.lnum, l:before . l:after)
-    endfor
+    if !&modifiable
+        call s:clear_all()
+        call wplus#util#warn_msg('multicursor', 'buffer is not modifiable')
+        return
+    endif
 
     let l:count = len(s:cursors)
-    call s:clear_all()
-    echo '[wplus] Deleted ' . l:count . ' occurrence(s)'
+    try
+        let l:sorted = sort(copy(s:cursors), {a, b ->
+            \ a.lnum == b.lnum ? b.col - a.col : b.lnum - a.lnum})
+        for l:c in l:sorted
+            let l:line   = getline(l:c.lnum)
+            let l:before = l:c.col > 1 ? strpart(l:line, 0, l:c.col - 1) : ''
+            let l:after  = strpart(l:line, l:c.col + l:c.len - 1)
+            call setline(l:c.lnum, l:before . l:after)
+        endfor
+        echo '[wplus] Deleted ' . l:count . ' occurrence(s)'
+    finally
+        call s:clear_all()
+    endtry
 endfunction
 
 function! wplus#multicursor#clear() abort
@@ -246,7 +272,7 @@ function! wplus#multicursor#setup() abort
 
     augroup wplus_multicursor
         autocmd!
-        autocmd BufLeave    * call wplus#multicursor#clear()
+        autocmd BufLeave,WinLeave * call wplus#multicursor#clear()
         autocmd ColorScheme * call s:init_highlights()
     augroup END
 endfunction

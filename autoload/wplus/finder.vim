@@ -24,14 +24,21 @@ let s:state = {
     \ }
 
 function! wplus#finder#open(items, callback, title) abort
+    if s:state.winid != -1 && !empty(popup_getpos(s:state.winid))
+        silent! call popup_close(s:state.winid)
+    endif
+    call s:cleanup_state()
+
     let s:state.items = a:items
     let s:state.filtered = copy(a:items)
     let s:state.query = ''
     let s:state.callback = a:callback
     let s:state.selected = 0
 
-    let l:width = float2nr(&columns * g:wplus_finder_width_ratio)
-    let l:height = float2nr(&lines * g:wplus_finder_height_ratio)
+    let l:max_w = max([20, &columns - 4])
+    let l:max_h = max([6, &lines - 4])
+    let l:width = min([max([20, float2nr(&columns * g:wplus_finder_width_ratio)]), l:max_w])
+    let l:height = min([max([6, float2nr(&lines * g:wplus_finder_height_ratio)]), l:max_h])
     let s:state.width = l:width
     let s:state.height = l:height
     
@@ -55,16 +62,22 @@ function! wplus#finder#open(items, callback, title) abort
 endfunction
 
 function! wplus#finder#filter(winid, key) abort
-    if a:key == "\<Esc>" || a:key == "\<C-c>"
-        call popup_close(a:winid)
+    if s:state.winid == -1 || (a:winid != 0 && a:winid != s:state.winid)
+        return 0
+    endif
+    let l:popup_id = s:state.winid
+    if a:key ==# "\<Esc>" || a:key ==# "\<C-c>"
+        call popup_close(l:popup_id)
         call s:cleanup_state()
         return 1
-    elseif a:key == "\<CR>" || a:key == "\<C-v>" || a:key == "\<C-s>" || a:key == "\<C-t>"
+    elseif a:key ==# "\<CR>" || a:key ==# "\<C-v>" || a:key ==# "\<C-s>" || a:key ==# "\<C-t>"
         let l:res = get(s:state.filtered, s:state.selected, '')
-        call popup_close(a:winid)
+        let l:Callback = s:state.callback
+        call popup_close(l:popup_id)
+        call s:cleanup_state()
         if !empty(l:res)
-            if type(s:state.callback) == v:t_func
-                call call(s:state.callback, [l:res])
+            if type(l:Callback) == v:t_func
+                call call(l:Callback, [l:res])
             else
                 if a:key ==# "\<C-v>"
                     let l:cmd = 'vsplit'
@@ -73,25 +86,31 @@ function! wplus#finder#filter(winid, key) abort
                 elseif a:key ==# "\<C-t>"
                     let l:cmd = 'tabedit'
                 else
-                    let l:cmd = s:state.callback
+                    let l:cmd = l:Callback
+                endif
+                if l:cmd !=# 'tabedit'
+                    call wplus#util#goto_edit_window()
                 endif
                 execute l:cmd . ' ' . fnameescape(l:res)
             endif
         endif
-        call s:cleanup_state()
         return 1
-    elseif a:key == "\<C-n>" || a:key == "\<Down>" || a:key == "\<C-j>"
+    elseif a:key ==# "\<C-n>" || a:key ==# "\<Down>" || a:key ==# "\<C-j>"
         let s:state.selected = max([0, min([s:state.selected + 1, len(s:state.filtered) - 1])])
-    elseif a:key == "\<C-p>" || a:key == "\<Up>" || a:key == "\<C-k>"
+    elseif a:key ==# "\<C-p>" || a:key ==# "\<Up>" || a:key ==# "\<C-k>"
         let s:state.selected = max([s:state.selected - 1, 0])
-    elseif a:key == "\<BS>" || a:key == "\<C-h>"
+    elseif a:key ==# "\<BS>" || a:key ==# "\<C-h>"
         if !empty(s:state.query)
             let s:state.query = strcharpart(s:state.query, 0, strchars(s:state.query) - 1)
             call s:filter_items()
+        else
+            return 1
         endif
     elseif strchars(a:key) == 1 && char2nr(a:key) >= 32
         let s:state.query .= a:key
         call s:filter_items()
+    else
+        return 1
     endif
 
     call s:update_display()
@@ -123,6 +142,9 @@ function! s:get_visible_items() abort
 endfunction
 
 function! s:update_display() abort
+    if s:state.winid == -1 || empty(popup_getpos(s:state.winid))
+        return
+    endif
     let l:visible = s:get_visible_items()
     let l:display = [s:prompt . s:state.query, repeat('─', max([s:state.width - 2, 1]))]
     let l:display += l:visible.items
@@ -146,10 +168,21 @@ endfunction
 " ── Sources ────────────────────────────────────────────────────────────────
 
 function! s:on_file_job_output(request, channel, lines) abort
+    if a:request isnot s:file_request
+        return
+    endif
+    let l:limit = 50000
+    if len(a:request.items) >= l:limit
+        return
+    endif
     if type(a:lines) == v:t_list
-        call extend(a:request.items, a:lines)
+        let l:rem = l:limit - len(a:request.items)
+        call extend(a:request.items, a:lines[: l:rem - 1])
     else
         call add(a:request.items, a:lines)
+    endif
+    if len(a:request.items) >= l:limit && type(s:file_job) == v:t_job && job_status(s:file_job) ==# 'run'
+        silent! call job_stop(s:file_job)
     endif
 endfunction
 

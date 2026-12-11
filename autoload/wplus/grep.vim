@@ -106,35 +106,45 @@ endfunction
 
 let g:wplus_grep_max_results = get(g:, 'wplus_grep_max_results', 5000)
 let s:grep_job = v:null
+let s:grep_request = {}
 let s:grep_buffer = []
 let s:grep_count = 0
 
-function! s:flush_grep_buffer() abort
-    if empty(s:grep_buffer) | return | endif
-    call setqflist([], 'a', {'lines': s:grep_buffer})
-    let s:grep_buffer = []
+function! s:flush_grep_buffer(...) abort
+    let l:buf = a:0 > 0 ? a:1 : s:grep_buffer
+    if empty(l:buf) | return | endif
+    let l:efm = !empty(&grepformat) ? &grepformat : &errorformat
+    call setqflist([], 'a', {'lines': l:buf, 'efm': l:efm})
+    if a:0 == 0
+        let s:grep_buffer = []
+    endif
 endfunction
 
-function! s:on_grep_out(ch, msg) abort
-    if s:grep_count >= g:wplus_grep_max_results
-        if s:grep_job != v:null
-            silent! call job_stop(s:grep_job)
-            let s:grep_job = v:null
+function! s:on_grep_out(req, ch, msg) abort
+    if a:req isnot s:grep_request
+        return
+    endif
+    if a:req.count >= g:wplus_grep_max_results
+        if type(a:req.job) == v:t_job && job_status(a:req.job) ==# 'run'
+            silent! call job_stop(a:req.job)
         endif
         return
     endif
-    call add(s:grep_buffer, a:msg)
-    let s:grep_count += 1
-    if len(s:grep_buffer) >= 50
-        call s:flush_grep_buffer()
+    call add(a:req.buffer, a:msg)
+    let a:req.count += 1
+    if len(a:req.buffer) >= 50
+        call s:flush_grep_buffer(a:req.buffer)
+        let a:req.buffer = []
     endif
 endfunction
 
 function! wplus#grep#search_async(args) abort
     call s:configure_grep()
-    if s:grep_job != v:null
-        silent! call job_stop(s:grep_job)
-        let s:grep_job = v:null
+    let l:prev_job = s:grep_job
+    let s:grep_request = {}
+    let s:grep_job = v:null
+    if type(l:prev_job) == v:t_job && job_status(l:prev_job) ==# 'run'
+        silent! call job_stop(l:prev_job)
     endif
     call setqflist([], 'r')
     let s:grep_buffer = []
@@ -157,28 +167,40 @@ function! wplus#grep#search_async(args) abort
         " An explicit path keeps ripgrep from waiting on the job's stdin pipe.
         call extend(l:cmd, ['--', a:args, '.'])
     elseif l:b.name ==# 'git'
-        let l:cmd = ['git', 'grep', '-n', '--column', a:args]
+        let l:cmd = ['git', 'grep', '-n', '--column', '--', a:args]
     elseif l:b.name ==# 'grep'
-        let l:cmd = ['grep', '-RIn', a:args, '.']
+        let l:cmd = ['grep', '-RIn', '--', a:args, '.']
     elseif l:b.name ==# 'findstr'
         let l:cmd = ['findstr', '/S', '/N', '/P', a:args, '*']
     endif
 
+    let l:req = {'buffer': [], 'count': 0, 'job': v:null}
+    let s:grep_request = l:req
     let s:grep_job = job_start(l:cmd, {
-        \ 'out_cb': function('s:on_grep_out'),
-        \ 'close_cb': {ch -> s:on_grep_complete()},
+        \ 'out_cb': function('s:on_grep_out', [l:req]),
+        \ 'close_cb': {ch -> s:on_grep_complete(l:req)},
         \ })
+    let l:req.job = s:grep_job
 endfunction
 
-function! s:on_grep_complete() abort
-    call s:flush_grep_buffer()
+function! s:on_grep_complete(req) abort
+    if a:req isnot s:grep_request
+        return
+    endif
+    call s:flush_grep_buffer(a:req.buffer)
+    let a:req.buffer = []
     let s:grep_job = v:null
+    let s:grep_request = {}
     let l:qf = getqflist()
     if empty(l:qf)
-        cclose
+        if getcmdwintype() ==# ''
+            cclose
+        endif
         call wplus#util#warn_msg('grep', 'No matches found')
     else
-        botright copen
+        if getcmdwintype() ==# ''
+            botright copen
+        endif
         call wplus#util#info_msg('grep', 'Found ' . len(l:qf) . ' match(es)')
     endif
 endfunction

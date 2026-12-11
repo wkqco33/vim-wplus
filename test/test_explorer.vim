@@ -67,3 +67,48 @@ function! Test_explorer_reveal_current_file() abort
     execute 'cd' fnameescape(l:save_cwd)
     call delete(l:tmpdir, 'rf')
 endfunction
+
+function! Test_explorer_safe_add_delete_and_multibyte_truncation() abort
+    call wplus#explorer#setup()
+    let l:tmpdir = tempname()
+    call mkdir(l:tmpdir . '/only_hidden', 'p')
+    call writefile(['SECRET=1'], l:tmpdir . '/only_hidden/.env')
+    call writefile(['keep me'], l:tmpdir . '/existing.txt')
+    let l:long_kr = '한글매우긴파일이름테스트용문서입니다.txt'
+    call writefile(['kr'], l:tmpdir . '/' . l:long_kr)
+
+    let l:save_cwd = getcwd()
+    let l:saved_width = g:wplus_explorer_width
+    try
+        execute 'cd' fnameescape(l:tmpdir)
+        let g:wplus_explorer_width = 18
+        call wplus#explorer#toggle()
+
+        " Multibyte truncation must not leave invalid UTF-8 bytes
+        let l:lines = getline(1, '$')
+        let l:kr_lines = filter(copy(l:lines), 'v:val =~# "한글"')
+        call assert_equal(1, len(l:kr_lines), 'Korean file should appear in explorer')
+        call assert_true(strdisplaywidth(l:kr_lines[0]) <= 18, 'Rendered line must fit within explorer width')
+        call assert_equal('', matchstr(l:kr_lines[0], '[\x80-\xff]\%$'), 'Truncated UTF-8 line must not end with partial byte')
+
+        " Adding an already-existing file must be rejected without truncating it
+        let l:created = wplus#explorer#_test_create_entry(l:tmpdir, 'existing.txt')
+        call assert_equal(0, l:created, 'Creating an already existing file must abort')
+        call assert_equal(['keep me'], readfile(l:tmpdir . '/existing.txt'), 'Existing file contents must stay intact')
+
+        " Adding nested new path should create parent dir and file
+        let l:nested_ok = wplus#explorer#_test_create_entry(l:tmpdir, 'newsub/child.txt')
+        call assert_equal(1, l:nested_ok, 'Creating nested file should succeed')
+        call assert_equal(1, filereadable(l:tmpdir . '/newsub/child.txt'))
+
+        " Directory with only dotfiles must be detected as non-empty
+        call assert_true(wplus#explorer#_test_dir_is_nonempty(l:tmpdir . '/only_hidden'),
+            \ 'Directory containing only hidden dotfiles must require recursive confirmation')
+
+        call wplus#explorer#toggle()
+    finally
+        let g:wplus_explorer_width = l:saved_width
+        execute 'cd' fnameescape(l:save_cwd)
+        call delete(l:tmpdir, 'rf')
+    endtry
+endfunction

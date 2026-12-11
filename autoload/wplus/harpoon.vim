@@ -92,6 +92,7 @@ function! wplus#harpoon#jump(n) abort
         call wplus#util#warn_msg('harpoon', 'file no longer exists: ' . fnamemodify(l:file, ':~:.'))
         return
     endif
+    call wplus#util#goto_edit_window()
     execute 'edit ' . fnameescape(l:file)
 endfunction
 

@@ -41,7 +41,7 @@ endfunction
 " :execute, an unescaped | ends the :substitute early, so the trailing
 " '| update' was silently absorbed into the replacement text.
 function! s:escape_sub_pattern(text) abort
-    return escape(a:text, '\/|')
+    return escape(a:text, '/|')
 endfunction
 
 function! s:escape_sub_replacement(text) abort
@@ -85,10 +85,16 @@ function! wplus#quickfix#run_replace(mode, from, to) abort
     let l:pattern = s:escape_sub_pattern(a:from)
     let l:replacement = s:escape_sub_replacement(a:to)
     let l:flags = a:mode ==# 'confirm' ? 'gce' : 'ge'
-    " Two separate :cfdo passes rather than one bar-joined command, so a bar in
-    " the user's input cannot detach ':update' and leave every file unsaved.
-    execute 'cfdo keepjumps keeppatterns silent %s/' . l:pattern . '/' . l:replacement . '/' . l:flags
-    cfdo silent update
+    " Temporarily enable 'hidden' so :cfdo can advance past modified buffers
+    " before the ':cfdo silent update' pass writes all changes.
+    let l:saved_hidden = &hidden
+    set hidden
+    try
+        execute 'cfdo keepjumps keeppatterns silent %s/' . l:pattern . '/' . l:replacement . '/' . l:flags
+        cfdo silent update
+    finally
+        let &hidden = l:saved_hidden
+    endtry
     echomsg '[wplus] project replace done: ' . a:from . ' → ' . a:to . ' (' . a:mode . ')'
 endfunction
 

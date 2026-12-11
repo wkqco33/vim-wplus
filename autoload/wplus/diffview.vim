@@ -42,7 +42,7 @@ function! s:parse_diff_location(lines, lnum) abort
     let l:curr = l:hunk_idx + 1
     while l:curr < a:lnum - 1
         let l:prefix = a:lines[l:curr][0]
-        if l:prefix !=# '-'
+        if l:prefix !=# '-' && l:prefix !=# '\'
             let l:offset += 1
         endif
         let l:curr += 1
@@ -56,6 +56,9 @@ function! s:parse_diff_location(lines, lnum) abort
     while l:i >= 0
         let l:line = a:lines[l:i]
         if l:line =~# '^+++ '
+            if l:line ==# '+++ /dev/null'
+                return {}
+            endif
             let l:target_file = substitute(l:line, '^+++ [ab]/', '', '')
             break
         endif
@@ -73,11 +76,8 @@ function! s:on_jump() abort
     endif
     let l:root = get(b:, 'wplus_diff_root', '')
     let l:path = !empty(l:root) ? l:root . '/' . l:target.file : l:target.file
-    
-    wincmd p
-    if bufnr('%') == s:diff_buf
-        execute 'wincmd w'
-    endif
+
+    call wplus#util#goto_edit_window()
     execute 'edit +' . l:target.lnum . ' ' . fnameescape(l:path)
 endfunction
 
@@ -139,7 +139,7 @@ function! s:run_git(root, args, Done) abort
     if l:previous isnot v:null && job_status(l:previous) ==# 'run'
         call job_stop(l:previous)
     endif
-    let s:job = job_start(['git', '-C', a:root] + a:args, {
+    let s:job = job_start(['git', '-c', 'core.quotePath=false', '-C', a:root] + a:args, {
         \ 'in_io': 'null',
         \ 'out_cb': {_, line -> add(l:request.lines, line)},
         \ 'err_cb': {_, line -> add(l:request.errors, line)},

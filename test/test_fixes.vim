@@ -38,3 +38,29 @@ function! Test_statusline_reads_branch_in_git_worktree() abort
         call delete(l:tmp, 'rf')
     endtry
 endfunction
+
+function! Test_quickfix_project_replace_works_with_nohidden_and_regex() abort
+    let l:dir = tempname()
+    call mkdir(l:dir, 'p')
+    let l:f1 = l:dir . '/one.txt'
+    let l:f2 = l:dir . '/two.txt'
+    call writefile(['item_123'], l:f1)
+    call writefile(['item_456'], l:f2)
+    let l:saved_hidden = &hidden
+    try
+        set nohidden
+        call setqflist([
+            \ {'filename': l:f1, 'lnum': 1, 'text': 'item_123'},
+            \ {'filename': l:f2, 'lnum': 1, 'text': 'item_456'},
+            \ ], 'r')
+        call wplus#quickfix#run_replace('apply', 'item_\d\+', 'entry')
+        call assert_equal(['entry'], readfile(l:f1), 'First file must be replaced and saved with regex')
+        call assert_equal(['entry'], readfile(l:f2), 'Second file must not abort with E37 under nohidden')
+    finally
+        let &hidden = l:saved_hidden
+        call setqflist([], 'r')
+        silent! execute 'bwipeout!' fnameescape(l:f1)
+        silent! execute 'bwipeout!' fnameescape(l:f2)
+        call delete(l:dir, 'rf')
+    endtry
+endfunction

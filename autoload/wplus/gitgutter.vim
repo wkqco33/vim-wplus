@@ -41,9 +41,10 @@ function! s:parse_diff(lines) abort
             call add(hunks, {'lnum': new_lnum, 'type': 'WplusGGAdd'})
             let new_lnum += 1
         elseif in_hunk && line[0] ==# '-'
-            " deleted lines don't advance new file lnum
-            if new_lnum > 0
-                call add(hunks, {'lnum': new_lnum, 'type': 'WplusGGDelete'})
+            " deleted lines don't advance new file lnum; anchor line-1 deletions at line 1
+            let l:del_lnum = max([new_lnum, 1])
+            if empty(hunks) || hunks[-1].lnum != l:del_lnum || hunks[-1].type !=# 'WplusGGDelete'
+                call add(hunks, {'lnum': l:del_lnum, 'type': 'WplusGGDelete'})
             endif
         elseif in_hunk && line[0] ==# ' '
             let new_lnum += 1
@@ -113,7 +114,7 @@ endfunction
 
 function! wplus#gitgutter#refresh(bufnr) abort
     let bufnr = a:bufnr == 0 ? bufnr('%') : a:bufnr
-    if !bufloaded(bufnr) | return | endif
+    if !bufloaded(bufnr) || getbufvar(bufnr, '&buftype', '') !=# '' | return | endif
     if has_key(s:pending, bufnr)
         call job_stop(remove(s:pending, bufnr))
     endif
@@ -182,18 +183,28 @@ function! s:on_diff_complete(bufnr, lines, channel) abort
 endfunction
 
 function! s:update_branch(bufnr, root) abort
+    let l:bkey = 'branch_' . a:bufnr
+    if has_key(s:pending, l:bkey)
+        silent! call job_stop(remove(s:pending, l:bkey))
+    endif
     let lines = []
     let job = job_start(['git', '-C', a:root, 'rev-parse', '--abbrev-ref', 'HEAD'], {
         \ 'out_cb':  {_, l -> add(lines, l)},
-        \ 'close_cb': {_ -> s:set_branch(a:bufnr, lines)},
+        \ 'close_cb': {ch -> s:set_branch(a:bufnr, lines, ch)},
         \ 'err_cb':  {_ch, _msg -> 0},
         \ })
     if job isnot v:null
-        let s:pending['branch_' . a:bufnr] = job
+        let s:pending[l:bkey] = job
     endif
 endfunction
 
-function! s:set_branch(bufnr, lines) abort
+function! s:set_branch(bufnr, lines, ch) abort
+    let l:bkey = 'branch_' . a:bufnr
+    let l:job = get(s:pending, l:bkey, v:null)
+    if l:job is v:null || job_getchannel(l:job) isnot a:ch
+        return
+    endif
+    call remove(s:pending, l:bkey)
     if bufloaded(a:bufnr) && !empty(a:lines)
         call setbufvar(a:bufnr, 'wplus_git_branch', trim(a:lines[0]))
         " nudge statusline redraw
@@ -215,8 +226,9 @@ endfunction
 function! s:find_hunk_at(lnum, ...) abort
     let l:hunks = a:0 ? a:1 : get(b:, 'wplus_gitgutter_hunks', [])
     for l:h in l:hunks
-        let l:end = l:h.new_start + max([l:h.new_count - 1, 0])
-        if a:lnum >= l:h.new_start && a:lnum <= l:end
+        let l:start = max([l:h.new_start, 1])
+        let l:end = l:start + max([l:h.new_count - 1, 0])
+        if a:lnum >= l:start && a:lnum <= l:end
             return l:h
         endif
     endfor
@@ -362,13 +374,15 @@ endfunction
 
 function! s:on_buf_delete() abort
     let l:bufnr = str2nr(expand('<abuf>'))
-    if has_key(s:pending, l:bufnr)
-        let l:job = remove(s:pending, l:bufnr)
-        try
-            call job_stop(l:job)
-        catch
-        endtry
-    endif
+    for l:k in [l:bufnr, 'branch_' . l:bufnr]
+        if has_key(s:pending, l:k)
+            let l:job = remove(s:pending, l:k)
+            try
+                call job_stop(l:job)
+            catch
+            endtry
+        endif
+    endfor
 endfunction
 
 function! s:cleanup_jobs() abort

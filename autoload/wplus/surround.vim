@@ -43,33 +43,40 @@ function! s:bare_pair(char) abort
     return [trim(l:open), trim(l:close)]
 endfunction
 
+function! s:read_char() abort
+    let l:c = getcharstr()
+    if empty(l:c) || l:c ==# "\<Esc>" || l:c ==# "\<C-c>" || char2nr(l:c) == 128
+        return ''
+    endif
+    return l:c
+endfunction
+
 function! s:find_surrounding(char) abort
     " Returns [open_line, open_col, close_line, close_col] (1-indexed) or []
     let [open, close] = s:bare_pair(a:char)
-    " For symmetric chars (quotes, backtick) search forward from cursor
+    " For symmetric chars (quotes, backtick) search on current line
     if open ==# close
-        let line = getline('.')
-        let col  = col('.')  " 1-indexed
-        " search backwards for open
-        let start = -1
-        let i = col - 2  " 0-indexed
-        while i >= 0
-            if line[i] ==# open
-                let start = i
-                break
+        let l:line = getline('.')
+        let l:col0 = col('.') - 1  " 0-indexed byte offset
+        let l:at_ch = matchstr(l:line, '\m.', l:col0)
+        if l:at_ch ==# open
+            let l:before = strpart(l:line, 0, l:col0)
+            let l:cnt = count(split(l:before, '\zs'), open)
+            if l:cnt % 2 == 0
+                " Cursor is on opening quote: find closing quote to the right
+                let l:next = stridx(l:line, close, l:col0 + strlen(l:at_ch))
+                return l:next != -1 ? [line('.'), l:col0 + 1, line('.'), l:next + 1] : []
+            else
+                " Cursor is on closing quote: find opening quote to the left
+                let l:prev = strridx(l:before, open)
+                return l:prev != -1 ? [line('.'), l:prev + 1, line('.'), l:col0 + 1] : []
             endif
-            let i -= 1
-        endwhile
-        if start == -1 | return [] | endif
-        " search forwards for close
-        let i = col - 1
-        while i < len(line)
-            if line[i] ==# close
-                return [line('.'), start + 1, line('.'), i + 1]
-            endif
-            let i += 1
-        endwhile
-        return []
+        endif
+        let l:start = strridx(strpart(l:line, 0, l:col0), open)
+        if l:start == -1 | return [] | endif
+        let l:end = stridx(l:line, close, l:col0)
+        if l:end == -1 | return [] | endif
+        return [line('.'), l:start + 1, line('.'), l:end + 1]
     endif
     " Asymmetric pairs: use searchpairpos().
     " \V (very nomagic) so bracket delimiters are matched literally -- escaping
@@ -142,14 +149,19 @@ function! s:surround_line(lnum, char) abort
 endfunction
 
 function! wplus#surround#operator(type) abort
+    if !&modifiable | return | endif
     let l:char = s:pending_char
     let s:pending_char = ''
     if empty(l:char)
-        let l:char = nr2char(getchar())
+        let l:char = s:read_char()
     endif
     if empty(l:char) | return | endif
     if a:type ==# 'line'
-        call s:surround_line(line('.'), l:char)
+        let l:sl = line("'[")
+        let l:el = line("']")
+        for l:ln in range(l:sl, l:el)
+            call s:surround_line(l:ln, l:char)
+        endfor
     else
         let [l:sl, l:sc] = [line("'["), col("'[")]
         let [l:el, l:ec] = [line("']"), col("']")]
@@ -159,7 +171,8 @@ function! wplus#surround#operator(type) abort
 endfunction
 
 function! wplus#surround#yss() abort
-    let l:char = nr2char(getchar())
+    if !&modifiable | return | endif
+    let l:char = s:read_char()
     if empty(l:char) | return | endif
     call s:surround_line(line('.'), l:char)
     silent! call wplus#repeat#set("\<Plug>WplusSurroundYss" . l:char, v:count1)
@@ -173,29 +186,37 @@ endfunction
 " ── visual surround (S) ───────────────────────────────────────────────────
 
 function! wplus#surround#visual(char) abort
+    if !&modifiable || empty(a:char) | return | endif
     let [sl, sc] = [line("'<"), col("'<")]
     let [el, ec] = [line("'>"), col("'>")]
     call s:surround_range(sl, sc, el, ec, a:char)
 endfunction
 
 function! wplus#surround#visual_await() abort
-    let char = nr2char(getchar())
-    call wplus#surround#visual(char)
+    if !&modifiable | return | endif
+    let l:char = s:read_char()
+    if empty(l:char) | return | endif
+    call wplus#surround#visual(l:char)
 endfunction
 
 " ── delete/change surround ────────────────────────────────────────────────
 
 function! wplus#surround#ds() abort
-    let char = nr2char(getchar())
-    call s:delete_surround(char)
-    silent! call wplus#repeat#set("\<Plug>WplusSurroundDs" . char, v:count1)
+    if !&modifiable | return | endif
+    let l:char = s:read_char()
+    if empty(l:char) | return | endif
+    call s:delete_surround(l:char)
+    silent! call wplus#repeat#set("\<Plug>WplusSurroundDs" . l:char, v:count1)
 endfunction
 
 function! wplus#surround#cs() abort
-    let old  = nr2char(getchar())
-    let new  = nr2char(getchar())
-    call s:change_surround(old, new)
-    silent! call wplus#repeat#set("\<Plug>WplusSurroundCs" . old . new, v:count1)
+    if !&modifiable | return | endif
+    let l:old = s:read_char()
+    if empty(l:old) | return | endif
+    let l:new = s:read_char()
+    if empty(l:new) | return | endif
+    call s:change_surround(l:old, l:new)
+    silent! call wplus#repeat#set("\<Plug>WplusSurroundCs" . l:old . l:new, v:count1)
 endfunction
 
 " ── setup ─────────────────────────────────────────────────────────────────
@@ -204,6 +225,9 @@ function! wplus#surround#setup() abort
     " ys{motion}{char}
     nnoremap <silent> ys  :set operatorfunc=wplus#surround#operator<CR>g@
     " Namespaced whole-line / Visual mappings avoid native/prefix collisions.
+    nnoremap <silent> <Plug>WplusSurroundYss :<C-u>call wplus#surround#yss()<CR>
+    nnoremap <silent> <Plug>WplusSurroundDs  :<C-u>call wplus#surround#ds()<CR>
+    nnoremap <silent> <Plug>WplusSurroundCs  :<C-u>call wplus#surround#cs()<CR>
     nnoremap <silent> <leader>ys :<C-u>call wplus#surround#yss()<CR>
     " ds{char}
     nnoremap <silent> ds  :call wplus#surround#ds()<CR>

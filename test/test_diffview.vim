@@ -133,3 +133,30 @@ function! Test_diffview_recognizes_gitfiles_in_linked_worktrees() abort
         call delete(l:repo, 'rf')
     endtry
 endfunction
+
+function! Test_diffview_parse_ignores_no_newline_marker_and_dev_null() abort
+    let l:diff_lines = [
+        \ 'diff --git a/foo.txt b/foo.txt',
+        \ '--- a/foo.txt',
+        \ '+++ b/foo.txt',
+        \ '@@ -1,2 +1,2 @@',
+        \ '-old',
+        \ '\ No newline at end of file',
+        \ '+new',
+        \ ' after',
+        \ ]
+    let l:target = wplus#diffview#_test_parse_diff_location(l:diff_lines, 8)
+    call assert_equal('foo.txt', l:target.file)
+    call assert_equal(2, l:target.lnum, '\ No newline marker must not shift jump line number by +1')
+
+    let l:deleted = [
+        \ 'diff --git a/gone.txt b/gone.txt',
+        \ 'deleted file mode 100644',
+        \ '--- a/gone.txt',
+        \ '+++ /dev/null',
+        \ '@@ -1,1 +0,0 @@',
+        \ '-bye',
+        \ ]
+    call assert_equal({}, wplus#diffview#_test_parse_diff_location(l:deleted, 6),
+        \ 'Deleted file (+++ /dev/null) must not return /dev/null as jump target')
+endfunction

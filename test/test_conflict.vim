@@ -106,3 +106,44 @@ function! Test_conflict_ignores_incomplete_markers() abort
     call assert_equal(l:orig, getline(1, '$'), 'Unclosed conflict marker must not delete buffer lines')
     bwipeout!
 endfunction
+
+function! Test_conflict_rescans_after_edits_ignores_markdown_and_guards_nomodifiable() abort
+    enew!
+    setlocal buftype=nofile bufhidden=wipe noswapfile
+    call setline(1, [
+        \ '<<<<<<< HEAD',
+        \ 'ours',
+        \ '=======',
+        \ 'theirs',
+        \ '>>>>>>> branch',
+        \ ])
+    " Populate stale cache via setup + BufEnter
+    call wplus#conflict#setup()
+    doautocmd BufEnter
+    " Insert 2 lines above the conflict, shifting lines down without updating cache
+    call append(0, ['inserted 1', 'inserted 2'])
+    call cursor(4, 1)
+    call wplus#conflict#resolve_ours()
+    call assert_equal(['inserted 1', 'inserted 2', 'ours'], getline(1, '$'),
+        \ 'resolve_ours must rescan line numbers instead of using stale cached lines')
+
+    " Markdown Setext heading (========) must not trigger false conflict
+    call setline(1, [
+        \ '<<<<<<< not-a-conflict-prose',
+        \ 'Title',
+        \ '========',
+        \ '>>>>>>> end-prose',
+        \ ])
+    let l:before = getline(1, '$')
+    call cursor(2, 1)
+    call wplus#conflict#resolve_ours()
+    call assert_equal(l:before, getline(1, '$'), 'Markdown ======== underline must not be treated as conflict separator')
+
+    " nomodifiable buffer must not throw E21
+    call setline(1, ['<<<<<<< HEAD', 'a', '=======', 'b', '>>>>>>> c'])
+    setlocal nomodifiable
+    call wplus#conflict#resolve_ours()
+    call assert_equal('<<<<<<< HEAD', getline(1), 'nomodifiable buffer must skip conflict resolution without E21')
+
+    bwipeout!
+endfunction
