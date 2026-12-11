@@ -68,6 +68,23 @@ function! Test_actions_popup_accepts_q_and_cancels_in_place() abort
     endtry
 endfunction
 
+function! Test_actions_popup_dismisses_symbol_hover() abort
+    if !has('popupwin') | return | endif
+    call wplus#lsp#_test_show_hover({'contents': 'Symbol documentation'}, 0)
+    let l:hover = wplus#lsp#_test_hover_winid()
+    try
+        call assert_false(empty(popup_getpos(l:hover)), 'Symbol hover should be open')
+        WplusActions
+        call assert_equal({}, popup_getpos(l:hover), 'Opening actions should close the hover')
+        let l:popups = popup_list()
+        call assert_equal(1, len(l:popups), 'Only the action popup should be open')
+        call assert_match('Actions', s:popup_text(l:popups[0]))
+    finally
+        call wplus#keys#close()
+        call popup_close(l:hover)
+    endtry
+endfunction
+
 function! Test_actions_popup_describes_the_current_selection_in_korean() abort
     if !has('popupwin') | return | endif
     let l:columns = &columns

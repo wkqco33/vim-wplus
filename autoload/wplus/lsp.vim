@@ -1425,11 +1425,15 @@ endfunction
 
 function! s:close_auto_hover_popup() abort
     if s:auto_hover_popup
-        call s:close_popup(s:hover_winid)
-        let s:hover_winid = -1
-        let s:auto_hover_popup = 0
-        let s:hover_focused = 0
+        call wplus#lsp#close_hover()
     endif
+endfunction
+
+function! wplus#lsp#close_hover() abort
+    call s:close_popup(s:hover_winid)
+    let s:hover_winid = -1
+    let s:auto_hover_popup = 0
+    let s:hover_focused = 0
 endfunction
 
 function! s:auto_hover_callback(timer) abort
@@ -1462,9 +1466,7 @@ endfunction
 function! wplus#lsp#_hover_filter(winid, key) abort
     if a:winid != s:hover_winid | return 0 | endif
     if a:key ==# 'q' || a:key ==# "\<Esc>" || a:key ==# "\<C-c>"
-        call s:close_popup(s:hover_winid)
-        let s:hover_winid = -1
-        let s:hover_focused = 0
+        call wplus#lsp#close_hover()
         return 1
     elseif a:key ==# 'j' || a:key ==# "\<Down>" || a:key ==# "\<C-n>"
         silent! call win_execute(a:winid, "normal! \<C-e>")

@@ -43,6 +43,9 @@ function! wplus#keys#ui#open(view, query) abort
     endif
 
     call wplus#keys#ui#close()
+    if l:view ==# 'actions' && exists('*wplus#lsp#close_hover')
+        call wplus#lsp#close_hover()
+    endif
     let s:state.source_win = win_getid()
     let s:state.source_buf = bufnr('%')
     let s:state.group = 'all'
