@@ -3,6 +3,8 @@
 if exists('g:autoloaded_wplus_markdown') | finish | endif
 let g:autoloaded_wplus_markdown = 1
 
+let g:wplus_markdown_scroll_sync = get(g:, 'wplus_markdown_scroll_sync', 1)
+
 let s:state = {
     \ 'active': 0,
     \ 'bufnr': -1,
@@ -12,6 +14,7 @@ let s:state = {
     \ 'version': 0,
     \ 'job': v:null,
     \ 'timer': -1,
+    \ 'scroll_timer': -1,
     \ 'base_dir': '',
     \ 'opened': 0,
     \ }
@@ -370,6 +373,15 @@ function! s:css() abort
         \ ], "\n")
 endfunction
 
+function! wplus#markdown#scroll_ratio(lnum, total) abort
+    if a:total <= 1
+        return '0.0000'
+    endif
+    let l:clamped = max([1, min([a:lnum, a:total])])
+    let l:ratio = (l:clamped - 1.0) / (a:total - 1.0)
+    return printf('%.4f', l:ratio)
+endfunction
+
 function! wplus#markdown#render_document(lines, ...) abort
     let l:opts = a:0 > 0 && type(a:1) == v:t_dict ? a:1 : {}
     let l:title = s:escape_html(get(l:opts, 'title', 'Markdown Preview'))
@@ -379,16 +391,32 @@ function! wplus#markdown#render_document(lines, ...) abort
     endif
     let l:base_href = get(l:opts, 'base_href', '')
     let l:live = get(l:opts, 'live', 0)
+    let l:scroll_sync = get(l:opts, 'scroll_sync', get(g:, 'wplus_markdown_scroll_sync', 1))
     let l:backend = get(l:opts, 'backend', s:resolve_backend())
 
     let l:body = s:convert_body(a:lines, l:backend)
     let l:base_tag = empty(l:base_href) ? '' : printf("\n  <base href=\"%s\">", s:escape_html(l:base_href))
     let l:live_js = ''
     if l:live
+        let l:scroll_block = ''
+        if l:scroll_sync
+            let l:scroll_block = join([
+                \ '    fetch("/scroll", {cache:"no-store"}).then(function(r){ return r.ok ? r.text() : ""; }).then(function(s){',
+                \ '      s = s.trim();',
+                \ '      if (!s || s === lastScroll) return;',
+                \ '      var ratio = parseFloat(s);',
+                \ '      if (isNaN(ratio) || ratio < 0 || ratio > 1) return;',
+                \ '      lastScroll = s;',
+                \ '      var maxY = Math.max(0, document.documentElement.scrollHeight - window.innerHeight);',
+                \ '      window.scrollTo({top: Math.round(ratio * maxY), behavior: "smooth"});',
+                \ '    }).catch(function(){});',
+                \ ], "\n")
+        endif
         let l:live_js = join([
             \ '<script>',
             \ '(function(){',
             \ '  var cur = null;',
+            \ '  var lastScroll = null;',
             \ '  var key = "wplus_md_scroll_" + location.pathname;',
             \ '  var saved = sessionStorage.getItem(key);',
             \ '  if (saved !== null) { window.scrollTo(0, parseInt(saved, 10) || 0); }',
@@ -398,6 +426,7 @@ function! wplus#markdown#render_document(lines, ...) abort
             \ '      if (cur === null) { cur = v; return; }',
             \ '      if (v !== cur) { sessionStorage.setItem(key, String(window.scrollY)); location.reload(); }',
             \ '    }).catch(function(){});',
+            \ l:scroll_block,
             \ '  }, 600);',
             \ '})();',
             \ '</script>',
@@ -475,7 +504,22 @@ function! s:write_preview_files() abort
     let s:state.version += 1
     if s:state.mode ==# 'live' && !empty(s:state.tmp_dir)
         call writefile([string(s:state.version)], s:state.tmp_dir . '/version.txt')
+        call s:write_scroll_file()
     endif
+endfunction
+
+function! s:write_scroll_file() abort
+    if !s:state.active || s:state.mode !=# 'live' || empty(s:state.tmp_dir)
+        return
+    endif
+    if !bufexists(s:state.bufnr) || !get(g:, 'wplus_markdown_scroll_sync', 1)
+        return
+    endif
+    let l:winid = bufwinid(s:state.bufnr)
+    let l:lnum = l:winid != -1 ? line('.', l:winid) : 1
+    let l:total = len(getbufline(s:state.bufnr, 1, '$'))
+    let l:ratio = wplus#markdown#scroll_ratio(l:lnum, l:total)
+    silent! call writefile([l:ratio], s:state.tmp_dir . '/scroll.txt')
 endfunction
 
 function! s:python_server_script() abort
@@ -506,6 +550,9 @@ function! s:python_server_script() abort
         \ '            ct = "text/html; charset=utf-8"',
         \ '        elif path == "/version":',
         \ '            p = os.path.join(tmp_dir, "version.txt")',
+        \ '            ct = "text/plain; charset=utf-8"',
+        \ '        elif path == "/scroll":',
+        \ '            p = os.path.join(tmp_dir, "scroll.txt")',
         \ '            ct = "text/plain; charset=utf-8"',
         \ '        else:',
         \ '            rel = path.lstrip("/")',
@@ -564,12 +611,28 @@ function! s:debounced_refresh() abort
     call s:write_preview_files()
 endfunction
 
+function! s:on_cursor_move() abort
+    if !s:state.active || s:state.mode !=# 'live' || !get(g:, 'wplus_markdown_scroll_sync', 1)
+        return
+    endif
+    if s:state.scroll_timer != -1
+        call timer_stop(s:state.scroll_timer)
+    endif
+    let s:state.scroll_timer = timer_start(120, {-> s:debounced_scroll()})
+endfunction
+
+function! s:debounced_scroll() abort
+    let s:state.scroll_timer = -1
+    call s:write_scroll_file()
+endfunction
+
 function! s:register_autocmds(bufnr) abort
     augroup wplus_markdown_preview
         autocmd!
         execute printf('autocmd BufWritePost <buffer=%d> call wplus#markdown#refresh()', a:bufnr)
         if s:state.mode ==# 'live'
             execute printf('autocmd TextChanged,TextChangedI <buffer=%d> call s:on_buf_change()', a:bufnr)
+            execute printf('autocmd CursorMoved,CursorMovedI <buffer=%d> call s:on_cursor_move()', a:bufnr)
         endif
         execute printf('autocmd BufUnload,BufWipeout <buffer=%d> call wplus#markdown#stop()', a:bufnr)
     augroup END
@@ -645,6 +708,10 @@ function! wplus#markdown#stop() abort
     if s:state.timer != -1
         call timer_stop(s:state.timer)
         let s:state.timer = -1
+    endif
+    if s:state.scroll_timer != -1
+        call timer_stop(s:state.scroll_timer)
+        let s:state.scroll_timer = -1
     endif
     if type(s:state.job) == v:t_job
         silent! call job_stop(s:state.job)

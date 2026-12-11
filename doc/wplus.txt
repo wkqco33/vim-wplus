@@ -586,7 +586,9 @@ Configuration: >
 Toggle a terminal in a bottom split.
 
 Mappings: >
-    <leader>tt  /  :WplusTerminalToggle (:WterminalToggle)    Toggle terminal
+    <leader>tt  /  :WplusTerminalToggle [N] (:WterminalToggle [N])  Toggle terminal slot N
+    :WterminalNext                           Switch to next terminal slot (or create one)
+    :WterminalList                           Pick/create from active terminal slots
     <Esc><Esc>  (Terminal mode)            Return to Normal mode
 <
 
@@ -691,6 +693,7 @@ Configuration: >
     let g:wplus_markdown_theme = 'auto'      " 'auto' | 'light' | 'dark'
     let g:wplus_markdown_browser = ''        " custom browser command
     let g:wplus_markdown_auto_refresh = 1    " auto-refresh on save/change
+    let g:wplus_markdown_scroll_sync = 1     " sync cursor scroll position in live server
 <
 
 ==============================================================================
@@ -963,7 +966,7 @@ COMMANDS ~
   theme        :WplusTheme
   undotree     :WundoTree
   update       :WplusUpdate  :WplusUpdateCheck
-  terminal     :WterminalToggle  :WplusTerminalToggle
+  terminal     :WterminalToggle  :WplusTerminalToggle  :WterminalNext  :WterminalList
   todo         :WtodoFind  :WtodoQuickfix
 
 Modules can be turned off per option; the module view reports each one as

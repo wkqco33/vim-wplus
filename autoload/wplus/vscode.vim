@@ -66,6 +66,25 @@ function! wplus#vscode#setup() abort
     call s:map('n', '<C-Enter>', 'o')
     call s:map('n', '<C-S-Enter>', 'O')
     call s:map('n', '<C-S-\\>', '%')
+    call s:map('n', '<A-Up>', ':m .-2<CR>==')
+    call s:map('n', '<A-Down>', ':m .+1<CR>==')
+    call s:map('x', '<A-Up>', ":m '<-2<CR>gv=gv")
+    call s:map('x', '<A-Down>', ":m '>+1<CR>gv=gv")
+    call s:map('n', '<S-A-Up>', 'yyP')
+    call s:map('n', '<S-A-Down>', 'yyp')
+    if s:enabled('commentary')
+        call s:map('n', '<C-/>', ':call wplus#commentary#toggle_line()<CR>')
+        call s:map('n', '<C-_>', ':call wplus#commentary#toggle_line()<CR>')
+        call s:map('x', '<C-/>', ":<C-u>call wplus#commentary#toggle_range(line(\"'<\"), line(\"'>\"))<CR>")
+        call s:map('x', '<C-_>', ":<C-u>call wplus#commentary#toggle_range(line(\"'<\"), line(\"'>\"))<CR>")
+    endif
+    if s:enabled('multicursor')
+        call s:map('n', '<C-d>', ':WmulticursorAddNext<CR>')
+    endif
+    if s:enabled('keys')
+        call s:map('n', '<F1>', ':WplusActions<CR>')
+        call s:map('n', '<C-S-P>', ':WplusActions<CR>')
+    endif
 
     " ── Folding ───────────────────────────────────────────────────────────
     " Note: VS Code's fold-all (Ctrl+K Ctrl+0 / Ctrl+K Ctrl+J) is deliberately

@@ -188,6 +188,7 @@ let g:wplus_markdown_live         = 1      " 1=python3 로컬 HTTP 서버 자동
 let g:wplus_markdown_theme        = 'auto' " 'auto' | 'light' | 'dark'
 let g:wplus_markdown_browser      = ''     " 커스텀 브라우저 명령 (미지정 시 OS 기본값)
 let g:wplus_markdown_auto_refresh = 1      " 저장/편집 시 자동 갱신
+let g:wplus_markdown_scroll_sync  = 1      " 라이브 서버에서 커서 위치 기반 스크롤 동기화
 ```
 
 ---

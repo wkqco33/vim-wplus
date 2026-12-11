@@ -97,7 +97,7 @@ Plug 'wkqco33/vim-wplus'
 
 | 모듈 | 기능 | 핵심 키 |
 |------|------|---------|
-| `finder` | 퍼지 파일/버퍼 파인더 | `<leader>ff`, `<leader>fb` |
+| `finder` | 2-Pane 실시간 미리보기·퍼지 파일/버퍼 파인더 | `<leader>ff`, `<leader>fb` |
 | `explorer` | 사이드바 파일 탐색기 | `<leader>e` |
 | `harpoon` | 파일 북마크 (최대 4슬롯) | `<leader>ha`, `<leader>h1~4` |
 | `history` | 최근 파일 브라우저 | `<leader>fh` |
@@ -129,12 +129,12 @@ Plug 'wkqco33/vim-wplus'
 
 | 모듈 | 기능 | 핵심 키 |
 |------|------|---------|
-| `lsp` | LSP 클라이언트 (정의/참조/rename/완성/스니펫/시맨틱/호출계층) | `<leader>ld`, `<leader>lf`, `<leader>lh` |
+| `lsp` | LSP 클라이언트 (정의/참조/심볼점프/인라인진단/Breadcrumbs) | `<leader>ld/lf/ls/lh` |
 | `format` | 스마트 포매터 | `<M-F>` |
 | `outline` | 코드 아웃라인 | `<leader>o` |
 | `fold` | 스마트 폴드 | `<leader>zz` |
 | `run` | 코드 실행/빌드/테스트/태스크 피커 | `<leader>rr/rb/rt`, `:WrunTask` |
-| `terminal` | 터미널 토글 | `<leader>tt` |
+| `terminal` | 다중 터미널 슬롯 전환·목록·토글 | `<leader>tt`, `:WterminalNext`, `:WterminalList` |
 | `root` | 프로젝트 루트 감지 | 자동 |
 | `session` | 세션 관리 | 자동 저장/복원 |
 | `project` | 프로젝트별 설정 | `<leader>pe` |
@@ -143,7 +143,7 @@ Plug 'wkqco33/vim-wplus'
 | `todo` | TODO 관리 | `<leader>ft` |
 | `health` | 플러그인·환경 진단 보고서 | `:WplusHealth` |
 | `largefile` | 대용량 파일 자동 경량 모드 | 자동 |
-| `markdown` | Markdown 미리보기 (라이브 서버·브라우저 열기) | `:WmdPreview`, `:WmdPreviewStop` |
+| `markdown` | Markdown 미리보기 (라이브 서버·스크롤 동기화) | `:WmdPreview`, `:WmdPreviewStop` |
 | `undotree` | 내장 실행 취소 히스토리 팝업 | `:WundoTree` |
 | `update` | 플러그인 자체 업데이트·확인 | `:WplusUpdate`, `:WplusUpdateCheck` |
 

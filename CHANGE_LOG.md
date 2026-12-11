@@ -2,6 +2,19 @@
 
 ## [Unreleased]
 
+### ✨ IDE 기능 확장
+- **Finder & Live Grep 2-Pane 미리보기**: 넓은 터미널(`&columns >= 90`)에서 파일/심볼/검색 결과 좌측 리스트와 우측 구문 강조 미리보기 창을 동시 표시(`<C-o>` 토글, `<C-d>`/`<C-u>` 스크롤, 좁은 창 자동 1-Pane 축소), 실시간 미리보기 Grep `:WgrepLive` 추가.
+- **LSP 생산성 기능 강화**:
+  - **Fuzzy 심볼 점프**: `:WlspDocSymbols`(`<leader>ls`) 및 `:WlspSymbols` 결과를 2-Pane 미리보기 팝업으로 탐색·점프.
+  - **인라인 EOL 가상 진단 & `:WlspVirtualDiag`**: 각 줄 끝 최고 심각도 진단 가상 텍스트 표시(`g:wplus_lsp_virtual_diag`).
+  - **Hover 진단 병합 & 스크롤 포커스**: 현재 줄 진단을 Hover 상단에 함께 표시하며, 수동 `:WlspHover` 2회 호출 시 팝업 내부 스크롤(`j`/`k`/`<C-d>`/`<C-u>`/`q`) 전환.
+  - **`:WlspInfo` / `:WlspRestart`**: 현재 버퍼의 LSP 설정·실행 서버 상태 확인 및 크래시 백오프 초기화 후 즉시 재시작.
+  - **상태바 Breadcrumbs**: 캐시된 `documentSymbol` 기반으로 상태바에 현재 함수·클래스 경로 표시(`g:wplus_statusline_breadcrumbs`).
+- **Git 워크플로우 확장**: `:WgitStatus` 내 인라인 Diff 미리보기(`p` 토글) 및 변경 취소(`X` 확인), 브랜치 전환/생성 피커 `:WgitBranch`, 커밋 로그·Diff 뷰어 연계 `:WgitLog` 추가.
+- **AI 인라인 코드 편집 & 1줄 수락**: 범위 지정 자연어 편집 `:WaiEdit`(`changedtick` 검증 포함) 및 멀티라인 Ghost Text 1줄 단위 수락 `:WaiAcceptLine` / `<Plug>WaiAcceptLine` 추가.
+- **내장 `.editorconfig` & 프로젝트 태스크 피커**: 외부 플러그인 없이 계층형 `.editorconfig`(`root = true`, 글롭, 들여쓰기·개행·말미 공백 제거)를 적용하는 `editorconfig` 모듈과 `Taskfile.yml`/`Makefile`/`package.json` 태스크 선택 실행 `:WrunTask` 추가.
+- **Markdown 스크롤 동기화·다중 터미널·VS Code 키맵**: 라이브 미리보기 커서 비율 스크롤 동기화(`g:wplus_markdown_scroll_sync`), 다중 터미널 슬롯 관리(`:WterminalToggle [N]`, `:WterminalNext`, `:WterminalList`), VS Code 단축키 레이어 확장(`<F1>`, `<C-S-P>`, `<A-Up/Down>`, `<S-A-Up/Down>`, `<C-/>`, `<C-d>`).
+
 ### 🛡️ 전체 모듈 안정화·보안·호환성 개선
 - **LSP 프레이밍·UTF-16·비동기 안전성**: UTF-8 `Content-Length` 바이트 슬라이싱 오류 수정, UTF-16 ↔ UTF-8 컬럼 변환 일원화(`compute_change_range`/진단/하이라이트/인레이 힌트/링크/참조/자동완성), 전체 문서 편집 시 빈 줄 유령 추가 방지, 비동기 콜백의 버퍼·URI·모드 검증 및 서버 크래시 백오프(60초 내 3회 재시작 제한) 추가. `:WplusHealth`에서 활성 LSP 서버 상태 요약을 확인 가능.
 - **AI Fail-Closed 보안 & 스트림 보호**: `.env`/개인키/리터럴 비밀(JSON·YAML·TOML·JWT·Stripe 등) 탐지·차단 강화, 심볼릭 링크 해결 및 대소문자 무관 민감 파일 검사, 비 FIM 제안의 `prefix+suffix` 통합 검사, `0600` 임시 설정 사전 보호 및 `v:null`/non-Dict JSON 응답 방어.
