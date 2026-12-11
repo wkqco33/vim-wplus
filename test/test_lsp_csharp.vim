@@ -90,3 +90,29 @@ function! Test_lsp_csharp_root_detection_slnx_prefers_solution_over_csproj() abo
         call delete(l:tmp, 'rf')
     endtry
 endfunction
+
+function! Test_lsp_merges_default_servers_with_user_vimrc_config() abort
+    let l:had_servers = exists('g:wplus_lsp_servers')
+    let l:saved_servers = deepcopy(get(g:, 'wplus_lsp_servers', {}))
+    try
+        let g:wplus_lsp_servers = {'go': ['custom-gopls'], 'python': []}
+        unlet! g:autoloaded_wplus_lsp
+        runtime autoload/wplus/lsp.vim
+        call wplus#lsp#setup()
+
+        call assert_true(has_key(g:wplus_lsp_servers, 'cs'),
+            \ 'Default cs server must be merged when user .vimrc defines g:wplus_lsp_servers without cs')
+        call assert_equal(['custom-gopls'], g:wplus_lsp_servers['go'],
+            \ 'User override for go must be preserved')
+        call assert_equal([], g:wplus_lsp_servers['python'],
+            \ 'Explicitly disabled filetype in user config must be preserved')
+    finally
+        if l:had_servers
+            let g:wplus_lsp_servers = l:saved_servers
+        else
+            unlet! g:wplus_lsp_servers
+        endif
+        unlet! g:autoloaded_wplus_lsp
+        runtime autoload/wplus/lsp.vim
+    endtry
+endfunction

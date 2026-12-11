@@ -41,7 +41,7 @@ let g:wplus_lsp_virtual_diag    = get(g:, 'wplus_lsp_virtual_diag',    1)
 " server triggerCharacters for punctuation-driven member completion.
 let g:wplus_lsp_complete_min_chars = get(g:, 'wplus_lsp_complete_min_chars', 2)
 let g:wplus_python_venv            = get(g:, 'wplus_python_venv',            '')
-let g:wplus_lsp_servers = get(g:, 'wplus_lsp_servers', {
+let s:default_lsp_servers = {
     \ 'go': ['gopls'],
     \ 'c': ['clangd'],
     \ 'cpp': ['clangd'],
@@ -65,7 +65,11 @@ let g:wplus_lsp_servers = get(g:, 'wplus_lsp_servers', {
     \   {'cmd': ['omnisharp', '--languageserver']},
     \   {'cmd': ['OmniSharp', '--languageserver']},
     \ ],
-    \ })
+    \ }
+let s:user_lsp_servers = get(g:, 'wplus_lsp_servers', {})
+let g:wplus_lsp_servers = extend(
+    \ deepcopy(s:default_lsp_servers),
+    \ type(s:user_lsp_servers) == v:t_dict ? s:user_lsp_servers : {})
 let s:language_id_map = {
     \ 'cs': 'csharp',
     \ }
