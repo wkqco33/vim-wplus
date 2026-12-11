@@ -91,3 +91,23 @@ function! Test_lsp_sync_flush_changes() abort
     bwipeout!
 endfunction
 
+function! Test_lsp_stdout_multibyte_packet_framing() abort
+    call wplus#lsp#setup()
+    call wplus#lsp#_test_set_caps('python', {})
+
+    let l:body1 = json_encode({'jsonrpc': '2.0', 'id': 101, 'result': {'contents': '한글 설명 🚀 테스트'}})
+    let l:body2 = json_encode({'jsonrpc': '2.0', 'id': 102, 'result': {'contents': '두번째 응답'}})
+    let l:wire = 'Content-Length: ' . strlen(l:body1) . "\r\n\r\n" . l:body1
+        \ . 'Content-Length: ' . strlen(l:body2) . "\r\n\r\n" . l:body2
+
+    let l:reqs = {
+        \ 101: {'method': 'textDocument/hover', 'is_user': 0, 'bufnr': -1},
+        \ 102: {'method': 'textDocument/hover', 'is_user': 0, 'bufnr': -1},
+        \ }
+    let l:state = wplus#lsp#_test_process_stdout('python', l:wire, l:reqs)
+
+    call assert_false(has_key(l:state.requests, 101), 'First multibyte JSON-RPC packet must be parsed and dispatched')
+    call assert_false(has_key(l:state.requests, 102), 'Second JSON-RPC packet after multibyte packet must not be corrupted')
+    call assert_equal('', l:state.buffer, 'Stdout buffer should be empty after consuming both frames')
+endfunction
+

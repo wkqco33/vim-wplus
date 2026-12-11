@@ -28,7 +28,8 @@ endfunction
 
 function! s:sanitize_url(url) abort
     let l:trimmed = trim(a:url)
-    if l:trimmed =~? '\v^\s*(javascript|vbscript|data):'
+    let l:normalized = substitute(l:trimmed, '[\x00-\x20]', '', 'g')
+    if l:normalized =~? '\v^(javascript|vbscript|data):'
         return '#'
     endif
     return l:trimmed
@@ -183,11 +184,11 @@ function! wplus#markdown#to_html(lines) abort
         " Fenced code block (``` or ~~~)
         if l:line =~# '\v^\s*(`{3,}|\~{3,})'
             let l:fence = matchstr(l:line, '\v^\s*\zs(`{3,}|\~{3,})')
-            let l:lang = trim(strpart(l:line, match(l:line, '\v^\s*(`{3,}|\~{3,})') + len(l:fence)))
-            let l:lang = matchstr(l:lang, '\v^\S+')
+            let l:fence_ch = l:fence[0] ==# '~' ? '\~' : l:fence[0]
+            let l:lang = matchstr(l:line, '\v^\s*(`{3,}|\~{3,})\s*\zs\S*')
             let l:code = []
             let l:i += 1
-            while l:i < l:n && a:lines[l:i] !~# '\v^\s*' . l:fence[0] . '{' . len(l:fence) . ',}\s*$'
+            while l:i < l:n && a:lines[l:i] !~# '\v^\s*' . l:fence_ch . '{' . len(l:fence) . ',}\s*$'
                 call add(l:code, s:escape_html(a:lines[l:i]))
                 let l:i += 1
             endwhile
@@ -410,7 +411,12 @@ endfunction
 
 function! wplus#markdown#browser_command(target) abort
     let l:custom = get(g:, 'wplus_markdown_browser', '')
-    if !empty(l:custom)
+    if type(l:custom) == v:t_list && !empty(l:custom)
+        return copy(l:custom) + [a:target]
+    elseif type(l:custom) == v:t_string && !empty(l:custom)
+        if executable(l:custom)
+            return [l:custom, a:target]
+        endif
         return split(l:custom, '\v\s+') + [a:target]
     endif
     if has('macunix')
@@ -419,6 +425,13 @@ function! wplus#markdown#browser_command(target) abort
         return ['cmd', '/c', 'start', '', a:target]
     endif
     return ['xdg-open', a:target]
+endfunction
+
+function! s:on_opener_exit(err_lines, job, status) abort
+    if a:status != 0
+        let l:detail = empty(a:err_lines) ? ('exit ' . a:status) : trim(join(a:err_lines, ' '))
+        call wplus#util#warn_msg('markdown', 'Failed to open browser: ' . l:detail)
+    endif
 endfunction
 
 function! s:open_browser(target) abort
@@ -431,7 +444,15 @@ function! s:open_browser(target) abort
         call wplus#util#error_msg('markdown', 'Browser opener not found: ' . l:cmd[0])
         return
     endif
-    call job_start(l:cmd, {'stoponexit': ''})
+    let l:err = []
+    let l:job = job_start(l:cmd, {
+        \ 'stoponexit': '',
+        \ 'err_cb': {ch, msg -> add(l:err, msg)},
+        \ 'exit_cb': function('s:on_opener_exit', [l:err]),
+        \ })
+    if job_status(l:job) ==# 'fail'
+        call wplus#util#error_msg('markdown', 'Failed to start browser opener: ' . l:cmd[0])
+    endif
 endfunction
 
 function! s:write_preview_files() abort
@@ -459,7 +480,7 @@ endfunction
 
 function! s:python_server_script() abort
     return [
-        \ 'import http.server, os, shutil, sys, threading, time, urllib.parse',
+        \ 'import http.server, mimetypes, os, shutil, sys, threading, time, urllib.parse',
         \ 'tmp_dir = sys.argv[1]',
         \ 'base_dir = os.path.realpath(sys.argv[2])',
         \ 'orig_ppid = os.getppid()',
@@ -491,7 +512,7 @@ function! s:python_server_script() abort
         \ '            p = os.path.realpath(os.path.join(base_dir, rel))',
         \ '            if not (p == base_dir or p.startswith(base_dir + os.sep)):',
         \ '                self.send_error(403); return',
-        \ '            ct = "application/octet-stream"',
+        \ '            ct = mimetypes.guess_type(p)[0] or "application/octet-stream"',
         \ '        if not os.path.isfile(p):',
         \ '            self.send_error(404); return',
         \ '        with open(p, "rb") as f: data = f.read()',
@@ -520,6 +541,14 @@ function! s:on_server_stdout(ch, msg) abort
     endif
 endfunction
 
+function! s:on_server_exit(err_lines, job, status) abort
+    if s:state.active && a:status != 0
+        let l:detail = empty(a:err_lines) ? ('exit ' . a:status) : trim(join(a:err_lines, ' '))
+        call wplus#util#error_msg('markdown', 'Preview server stopped: ' . l:detail)
+        call wplus#markdown#stop()
+    endif
+endfunction
+
 function! s:on_buf_change() abort
     if !s:state.active || !get(g:, 'wplus_markdown_auto_refresh', 1)
         return
@@ -542,7 +571,7 @@ function! s:register_autocmds(bufnr) abort
         if s:state.mode ==# 'live'
             execute printf('autocmd TextChanged,TextChangedI <buffer=%d> call s:on_buf_change()', a:bufnr)
         endif
-        execute printf('autocmd BufWipeout <buffer=%d> call wplus#markdown#stop()', a:bufnr)
+        execute printf('autocmd BufUnload,BufWipeout <buffer=%d> call wplus#markdown#stop()', a:bufnr)
     augroup END
 endfunction
 
@@ -583,9 +612,16 @@ function! wplus#markdown#preview(...) abort
         call writefile(s:python_server_script(), l:srv_path)
         call s:write_preview_files()
         call s:register_autocmds(l:bufnr)
+        let l:srv_err = []
         let s:state.job = job_start(['python3', '-u', l:srv_path, s:state.tmp_dir, l:base_dir], {
             \ 'out_cb': function('s:on_server_stdout'),
+            \ 'err_cb': {ch, msg -> add(l:srv_err, msg)},
+            \ 'exit_cb': function('s:on_server_exit', [l:srv_err]),
             \ })
+        if job_status(s:state.job) ==# 'fail'
+            call wplus#util#error_msg('markdown', 'Failed to start markdown preview server')
+            call wplus#markdown#stop()
+        endif
     else
         let s:state.mode = 'static'
         let s:state.tmp_dir = ''

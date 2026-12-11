@@ -186,6 +186,12 @@ function! Test_update_prevents_concurrent_runs() abort
         call wplus#update#run()
         let l:res = wplus#update#_test_last_result()
         call assert_equal('busy', l:res.status)
+        call assert_equal(1, wplus#update#_test_is_busy(),
+            \ 'Rejected concurrent run must keep s:busy=1 while active job is running')
+
+        call wplus#update#check(1)
+        call assert_equal(1, wplus#update#_test_is_busy(),
+            \ 'Silent concurrent check must also preserve s:busy=1')
     finally
         call s:cleanup_fixture(l:fx)
     endtry

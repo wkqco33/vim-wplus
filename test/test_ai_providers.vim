@@ -436,3 +436,74 @@ function! Test_openai_reasoning_effort_payload() abort
     endtry
 endfunction
 
+function! Test_ai_security_blocks_quoted_json_literals_and_symlinks() abort
+    call wplus#ai#setup()
+    let g:wplus_ai_block_sensitive_context = 1
+    let g:wplus_ai_allow_sensitive_context = 0
+
+    " Quoted JSON/YAML/TOML keys and quoted secrets with dots/underscores/brackets
+    call assert_true(wplus#ai#_test_is_sensitive('{"api_key": "abcdefghijklmnop"}'),
+        \ 'JSON quoted api_key assignment must be blocked')
+    call assert_true(wplus#ai#_test_is_sensitive("'password': 'MySecret[2026]!'"),
+        \ 'Single-quoted key and bracketed password literal must be blocked')
+    let l:jwt_like = 'eyJ' . repeat('a', 12) . '.' . repeat('b', 12) . '.' . repeat('c', 12)
+    call assert_true(wplus#ai#_test_is_sensitive('access_token = "' . l:jwt_like . '"'),
+        \ 'Quoted JWT-shaped literal with dots must not be mistaken for member access')
+    call assert_true(wplus#ai#_test_is_sensitive('secret_key = "sk_live_' . repeat('x', 16) . '"'),
+        \ 'Quoted snake_case-shaped secret literal must be blocked')
+
+    " Truncated private key (missing END line) and PGP private key
+    call assert_true(wplus#ai#_test_is_sensitive("-----BEGIN RSA PRIVATE KEY-----\nMIIEowIBAAKCAQEA"),
+        \ 'Truncated private key header without END footer must still be blocked')
+    call assert_true(wplus#ai#_test_is_sensitive("-----BEGIN PGP PRIVATE KEY BLOCK-----\nVersion: GnuPG"),
+        \ 'PGP private key header must be blocked')
+
+    " Standalone token without assignment keyword
+    call assert_true(wplus#ai#_test_is_sensitive('export const t = "ghp_' . repeat('a', 24) . '"'),
+        \ 'Standalone GitHub token must be blocked even without api_key keyword')
+
+    " Case-insensitive sensitive filenames and symlink resolution
+    call assert_true(wplus#ai#security#is_sensitive_file('.ENV.LOCAL'),
+        \ 'Uppercase .ENV.LOCAL must be detected as sensitive')
+    if has('unix')
+        let l:dir = tempname()
+        call mkdir(l:dir, 'p')
+        let l:target = l:dir . '/.env'
+        let l:link = l:dir . '/notes.txt'
+        call writefile(['OK=1'], l:target)
+        call system('ln -s ' . shellescape(l:target) . ' ' . shellescape(l:link))
+        try
+            call assert_true(wplus#ai#security#is_sensitive_file(l:link),
+                \ 'Symlink pointing to .env must be blocked')
+        finally
+            call delete(l:dir, 'rf')
+        endtry
+    endif
+endfunction
+
+function! Test_ai_provider_handles_non_dict_json_and_commit_escapes() abort
+    call wplus#ai#setup()
+    let l:saved_provider = g:wplus_ai_provider
+    let l:saved_prompt = get(g:, 'wplus_ai_commit_prompt', '')
+    try
+        for l:prov in ['openai', 'claude', 'azure', 'ollama', 'gemini']
+            let g:wplus_ai_provider = l:prov
+            call assert_equal('', wplus#ai#provider#extract_content(v:null),
+                \ l:prov . ' extract_content must handle v:null safely')
+            call assert_equal('', wplus#ai#provider#extract_content([]),
+                \ l:prov . ' extract_content must handle list JSON safely')
+            call assert_equal('', wplus#ai#provider#extract_error(v:null),
+                \ l:prov . ' extract_error must handle v:null safely')
+        endfor
+
+        let g:wplus_ai_commit_prompt = "Stat:\n{stat}\nDiff:\n{diff}"
+        let l:diff = '+printf("hello\n"); // \0 \1 &'
+        let l:built = wplus#ai#provider#build_commit_prompt('1 file', l:diff)
+        call assert_true(stridx(l:built, l:diff) >= 0,
+            \ 'Custom commit prompt must preserve backslashes and backreferences verbatim')
+    finally
+        let g:wplus_ai_provider = l:saved_provider
+        let g:wplus_ai_commit_prompt = l:saved_prompt
+    endtry
+endfunction
+

@@ -7,6 +7,7 @@ let s:command_requests = {}
 let s:suggest_job = v:null
 let s:suggest_request = {}
 let s:suggest_curl_config = ''
+let s:last_suggest_blocked = 0
 
 function! s:channel_key(channel) abort
     return wplus#util#channel_key(a:channel)
@@ -23,11 +24,18 @@ function! wplus#ai#http#write_curl_config(headers) abort
         let l:value = substitute(substitute(l:header, '\\', '\\\\', 'g'), '"', '\\"', 'g')
         call add(l:lines, 'header = "' . l:value . '"')
     endfor
-    if writefile(l:lines, l:file) != 0
+    if writefile([], l:file) != 0
         return ''
     endif
     if exists('*setfperm')
-        call setfperm(l:file, 'rw-------')
+        if setfperm(l:file, 'rw-------') != 0
+            silent! call delete(l:file)
+            return ''
+        endif
+    endif
+    if writefile(l:lines, l:file) != 0
+        silent! call delete(l:file)
+        return ''
     endif
     return l:file
 endfunction
@@ -64,6 +72,9 @@ function! wplus#ai#http#write_payload_stdin(job, payload) abort
         let l:retries = 0
         let l:written = 0
         while l:retries < 50
+            if ch_status(l:ch) !=# 'open'
+                break
+            endif
             try
                 call ch_sendraw(l:ch, l:chunk)
                 let l:written = 1
@@ -79,7 +90,9 @@ function! wplus#ai#http#write_payload_stdin(job, payload) abort
         endif
         let l:offset += l:chunk_size
     endwhile
-    call ch_close_in(l:ch)
+    if ch_status(l:ch) ==# 'open'
+        call ch_close_in(l:ch)
+    endif
 endfunction
 
 function! wplus#ai#http#send_request(prompt, OnContent, ...) abort
@@ -187,6 +200,14 @@ function! s:on_response_complete(request_id, channel) abort
         call wplus#util#error_msg('ai', 'failed to parse JSON response: ' . v:exception)
         return
     endtry
+    if type(l:json) != v:t_dict
+        if !empty(l:req.error_buffer)
+            call wplus#util#error_msg('ai', 'request error: ' . trim(l:req.error_buffer))
+        else
+            call wplus#util#error_msg('ai', 'invalid JSON response: expected object')
+        endif
+        return
+    endif
 
     let l:content = wplus#ai#provider#extract_content(l:json)
     if empty(l:content)
@@ -213,30 +234,33 @@ function! s:suggest_ready() abort
 endfunction
 
 function! wplus#ai#http#send_suggest_request(prefix, suffix, prompt, OnComplete) abort
+    let s:last_suggest_blocked = 0
     if !s:suggest_ready()
-        return
+        return 0
     endif
 
     let l:fim = wplus#ai#provider#use_ollama_fim()
     if l:fim
         if wplus#ai#security#is_sensitive(a:prefix . "\n" . a:suffix)
-            return
+            let s:last_suggest_blocked = 1
+            return 0
         endif
         let l:endpoint = g:wplus_ai_ollama_host . '/api/generate'
         let l:headers = ['Content-Type: application/json', 'Authorization: Bearer ollama']
         let l:payload = wplus#ai#provider#build_ollama_fim_payload(a:prefix, a:suffix, g:wplus_ai_suggest_max_tokens, g:wplus_ai_suggest_temperature)
     else
-        if wplus#ai#security#is_sensitive(a:prompt)
-            return
+        if wplus#ai#security#is_sensitive(a:prefix . "\n" . a:suffix . "\n" . a:prompt)
+            let s:last_suggest_blocked = 1
+            return 0
         endif
         let l:endpoint = wplus#ai#provider#get_endpoint({'purpose': 'suggest'})
         let l:headers = wplus#ai#provider#get_headers()
-        if empty(l:headers) | return | endif
+        if empty(l:headers) | return 0 | endif
         let l:payload = wplus#ai#provider#build_suggest_payload(a:prefix, a:suffix)
     endif
 
     if empty(l:payload) || strlen(l:payload) > g:wplus_ai_request_max_bytes
-        return
+        return 0
     endif
 
     if type(s:suggest_job) == v:t_job
@@ -248,7 +272,7 @@ function! wplus#ai#http#send_suggest_request(prefix, suffix, prompt, OnComplete)
     let l:request_id = reltimestr(reltime())
     let l:transport = wplus#ai#http#build_curl_command(l:endpoint, l:headers, g:wplus_ai_suggest_timeout)
     if empty(l:transport.cmd)
-        return
+        return 0
     endif
     let s:suggest_curl_config = l:transport.config
 
@@ -276,6 +300,7 @@ function! wplus#ai#http#send_suggest_request(prefix, suffix, prompt, OnComplete)
     if type(l:job) == v:t_job
         let s:suggest_job = l:job
         call wplus#ai#http#write_payload_stdin(l:job, l:payload)
+        return 1
     else
         let l:request = copy(s:suggest_request)
         let s:suggest_request = {}
@@ -283,6 +308,7 @@ function! wplus#ai#http#send_suggest_request(prefix, suffix, prompt, OnComplete)
         if type(l:request.on_complete) == v:t_func
             call call(l:request.on_complete, [l:request, {'error': {'message': 'failed to start suggestion request'}}])
         endif
+        return 0
     endif
 endfunction
 
@@ -296,6 +322,7 @@ function! s:on_suggest_response(request_id, channel, msg) abort
             silent! call job_stop(s:suggest_job)
             let s:suggest_job = v:null
         endif
+        let s:suggest_request.response_buffer = ''
         let s:suggest_request.error_buffer = 'suggestion response exceeded g:wplus_ai_response_max_bytes'
     endif
 endfunction
@@ -323,6 +350,10 @@ function! s:on_suggest_response_complete(request_id, channel) abort
         catch
             let l:json = {'error': {'message': 'invalid suggestion response: ' . v:exception}}
         endtry
+        if type(l:json) != v:t_dict
+            let l:msg = !empty(l:request.error_buffer) ? trim(l:request.error_buffer) : 'invalid suggestion response: expected object'
+            let l:json = {'error': {'message': l:msg}}
+        endif
     endif
 
     if type(l:request.on_complete) == v:t_func
@@ -332,6 +363,10 @@ endfunction
 
 function! wplus#ai#http#_test_suggest_ready() abort
     return s:suggest_ready()
+endfunction
+
+function! wplus#ai#http#_test_suggest_blocked() abort
+    return s:last_suggest_blocked
 endfunction
 
 function! wplus#ai#http#cancel_suggest() abort

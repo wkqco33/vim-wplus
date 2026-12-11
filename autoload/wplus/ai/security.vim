@@ -131,7 +131,13 @@ function! wplus#ai#security#clean_commit_message(content) abort
     return trim(l:txt)
 endfunction
 
+let s:CREDENTIAL_KEY_RE = '\v\c["'']?%(api[_-]?key|secret[_-]?key|access[_-]?token|client[_-]?secret|private[_-]?key|password|aws_access_key_id|aws_secret_access_key)["'']?\s*[=:]'
+let s:STANDALONE_TOKEN_RE = '\v%(<(AKIA|ASIA)[A-Z0-9]{16}>|<(gh[pousr]|github_pat)_[A-Za-z0-9_+]{20,}|<(glpat|xox[baprs]|sk-ant)-[A-Za-z0-9_-]{20,})'
+
 " Return true for files or content that should not be sent automatically to an
+" AI provider. This is deliberately fail-closed for common credential files
+" and strong secret assignments, while avoiding broad matches such as the word
+" token in normal prose.
 function! wplus#ai#security#is_sensitive_file(filepath) abort
     if !get(g:, 'wplus_ai_block_sensitive_context', 1)
         return 0
@@ -139,26 +145,34 @@ function! wplus#ai#security#is_sensitive_file(filepath) abort
     if get(g:, 'wplus_ai_allow_sensitive_context', 0)
         return 0
     endif
-    let l:name = fnamemodify(a:filepath, ':t')
-    if empty(l:name) || l:name ==# 'COMMIT_EDITMSG'
+    if empty(a:filepath)
         return 0
     endif
-    for l:pattern in get(g:, 'wplus_ai_sensitive_files', [])
-        if exists('*glob2regpat')
-            let l:pat = glob2regpat(l:pattern)
-            if l:name =~# l:pat || a:filepath =~# l:pat
+    let l:candidates = [a:filepath]
+    let l:resolved = resolve(fnamemodify(a:filepath, ':p'))
+    if !empty(l:resolved) && l:resolved !=# a:filepath
+        call add(l:candidates, l:resolved)
+    endif
+    let l:patterns = get(g:, 'wplus_ai_sensitive_files', [])
+    for l:cand in l:candidates
+        let l:name = fnamemodify(l:cand, ':t')
+        if empty(l:name) || l:name ==# 'COMMIT_EDITMSG'
+            continue
+        endif
+        for l:pattern in l:patterns
+            if exists('*glob2regpat')
+                let l:pat = glob2regpat(l:pattern)
+                if l:name =~? l:pat || l:cand =~? l:pat
+                    return 1
+                endif
+            elseif tolower(l:name) ==# tolower(l:pattern) || tolower(l:cand) ==# tolower(l:pattern)
                 return 1
             endif
-        elseif l:name ==# l:pattern || a:filepath ==# l:pattern
-            return 1
-        endif
+        endfor
     endfor
     return 0
 endfunction
 
-" AI provider. This is deliberately fail-closed for common credential files
-" and strong secret assignments, while avoiding broad matches such as the word
-" token in normal prose.
 function! wplus#ai#security#is_sensitive(text) abort
     if !get(g:, 'wplus_ai_block_sensitive_context', 1)
         return 0
@@ -166,22 +180,25 @@ function! wplus#ai#security#is_sensitive(text) abort
     if get(g:, 'wplus_ai_allow_sensitive_context', 0)
         return 0
     endif
-    let l:name = expand('%:t')
-    if wplus#ai#security#is_sensitive_file(l:name)
+    let l:path = expand('%:p')
+    if wplus#ai#security#is_sensitive_file(l:path)
         return 1
     endif
     for l:line in split(a:text, "\n", 1)
-        " Match private key envelopes
-        if l:line =~? '-----BEGIN.*PRIVATE KEY-----' && a:text =~? '-----END.*PRIVATE KEY-----'
+        " Match private key envelopes even when truncated or PGP-armored
+        if l:line =~? '\v-----BEGIN\s+%(RSA |EC |OPENSSH |DSA |PGP )?PRIVATE KEY'
             return 1
         endif
         if l:line =~? '\cauthorization:\s*bearer\s\+\S\{16,}' || l:line =~? '\cbearer\s\+[A-Za-z0-9._~-]\{16,}'
             return 1
         endif
+        if l:line =~# s:STANDALONE_TOKEN_RE && l:line !~? 'your-\|example\|placeholder\|not-a-real-key'
+            return 1
+        endif
         " Check credential keyword assignments (api_key, secret_key, password, aws credentials)
-        if l:line =~? '\v\c%(api[_-]?key|secret[_-]?key|password|aws_access_key_id|aws_secret_access_key)\s*[=:]'
-            let l:value = s:extract_credential_rhs_value(l:line)
-            if s:value_is_literal_secret(l:value)
+        if l:line =~? s:CREDENTIAL_KEY_RE
+            let l:extracted = s:extract_credential_rhs_value(l:line)
+            if s:value_is_literal_secret(l:extracted.value, l:extracted.quoted)
                 return 1
             endif
         endif
@@ -192,22 +209,22 @@ endfunction
 " Extract only the right-hand side value after an assignment keyword, stripping
 " surrounding quotes, inline comments, and delimiters.
 function! s:extract_credential_rhs_value(line) abort
-    let l:parts = matchlist(a:line, '\v\c%(api[_-]?key|secret[_-]?key|password|aws_access_key_id|aws_secret_access_key)\s*[=:]\s*(.*)')
+    let l:parts = matchlist(a:line, s:CREDENTIAL_KEY_RE . '\s*(.*)')
     if empty(l:parts) || empty(l:parts[1])
-        return ''
+        return {'value': '', 'quoted': 0}
     endif
     let l:raw = trim(l:parts[1])
 
     " Single-quoted literal: 'secret_value' [optional comment]
     let l:sq = matchlist(l:raw, "^'\\([^']*\\)'")
     if !empty(l:sq)
-        return l:sq[1]
+        return {'value': l:sq[1], 'quoted': 1}
     endif
 
     " Double-quoted literal: "secret_value" [optional comment]
     let l:dq = matchlist(l:raw, '^"\([^"]*\)"')
     if !empty(l:dq)
-        return l:dq[1]
+        return {'value': l:dq[1], 'quoted': 1}
     endif
 
     " Unquoted identifier / expression / reference: strip trailing inline comments & punctuation
@@ -215,7 +232,7 @@ function! s:extract_credential_rhs_value(line) abort
     let l:val = substitute(l:val, '\s*//.*$', '', '')
     let l:val = substitute(l:val, '\s*".*$', '', '')
     let l:val = substitute(l:val, '[,;]\s*$', '', '')
-    return trim(l:val)
+    return {'value': trim(l:val), 'quoted': 0}
 endfunction
 
 " Return true only when the right-hand side of a credential assignment is a
@@ -223,7 +240,7 @@ endfunction
 " elsewhere. References (dotted member access, subscript/env lookups, function
 " calls, shell variables, documented placeholders) are common in real code and
 " must not be treated as leaked secrets.
-function! s:value_is_literal_secret(value) abort
+function! s:value_is_literal_secret(value, quoted) abort
     if strlen(a:value) < 12
         return 0
     endif
@@ -245,18 +262,20 @@ function! s:value_is_literal_secret(value) abort
     if a:value =~# '^\$'
         return 0
     endif
-    " Variable/function references: dotted member access (cfg.password,
-    " settings.API_KEY), subscript/env lookups (os.environ["X"]), and function
-    " calls (get_password_from_vault(), secrets.token_hex(32)).
-    if a:value =~# '\.' || a:value =~# '\[' || a:value =~# '\c^[a-z_][a-z0-9_]*(\s*'
-        return 0
-    endif
-    " A bare identifier that looks like a variable/constant name (snake_case or
-    " ALL_CAPS) is a reference, not a literal secret. Genuine literals almost
-    " always contain mixed case/digits/symbols or a leading non-letter.
-    if a:value =~# '^[A-Za-z_][A-Za-z0-9_]*$'
-        if a:value =~# '_' || a:value =~# '^[A-Z][A-Z0-9]*$'
+    if !a:quoted
+        " Variable/function references: dotted member access (cfg.password,
+        " settings.API_KEY), subscript/env lookups (os.environ["X"]), and function
+        " calls (get_password_from_vault(), secrets.token_hex(32)).
+        if a:value =~# '\.' || a:value =~# '\[' || a:value =~# '\c^[a-z_][a-z0-9_]*(\s*'
             return 0
+        endif
+        " A bare identifier that looks like a variable/constant name (snake_case or
+        " ALL_CAPS) is a reference, not a literal secret. Genuine literals almost
+        " always contain mixed case/digits/symbols or a leading non-letter.
+        if a:value =~# '^[A-Za-z_][A-Za-z0-9_]*$'
+            if a:value =~# '_' || a:value =~# '^[A-Z][A-Z0-9]*$'
+                return 0
+            endif
         endif
     endif
     return 1

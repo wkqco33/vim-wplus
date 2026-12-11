@@ -36,9 +36,13 @@ function! wplus#ai#provider#get_headers() abort
 endfunction
 
 function! wplus#ai#provider#extract_content(json) abort
+    if type(a:json) != v:t_dict
+        return ''
+    endif
     if g:wplus_ai_provider ==# 'ollama'
         if has_key(a:json, 'message') && type(a:json.message) == v:t_dict
-            return get(a:json.message, 'content', '')
+            let l:c = get(a:json.message, 'content', '')
+            return type(l:c) == v:t_string ? l:c : ''
         endif
         return ''
     endif
@@ -48,6 +52,9 @@ function! wplus#ai#provider#extract_content(json) abort
 endfunction
 
 function! wplus#ai#provider#extract_error(json) abort
+    if type(a:json) != v:t_dict
+        return ''
+    endif
     if has_key(a:json, 'error')
         if type(a:json.error) == v:t_dict
             return get(a:json.error, 'message', string(a:json.error))
@@ -158,8 +165,8 @@ endfunction
 function! wplus#ai#provider#build_commit_prompt(stat, diff) abort
     if !empty(get(g:, 'wplus_ai_commit_prompt', ''))
         let l:p = g:wplus_ai_commit_prompt
-        let l:p = substitute(l:p, '{stat}', escape(a:stat, '&~'), 'g')
-        let l:p = substitute(l:p, '{diff}', escape(a:diff, '&~'), 'g')
+        let l:p = substitute(l:p, '{stat}', escape(a:stat, '\&~'), 'g')
+        let l:p = substitute(l:p, '{diff}', escape(a:diff, '\&~'), 'g')
         return l:p
     endif
 
@@ -323,9 +330,12 @@ function! s:build_ollama_payload_spec(spec) abort
 endfunction
 
 function! s:extract_openai(json) abort
-    if has_key(a:json, 'choices') && len(a:json.choices) > 0
+    if type(a:json) != v:t_dict | return '' | endif
+    if has_key(a:json, 'choices') && type(a:json.choices) == v:t_list && len(a:json.choices) > 0
         let l:choice = a:json.choices[0]
+        if type(l:choice) != v:t_dict | return '' | endif
         let l:message = get(l:choice, 'message', {})
+        if type(l:message) != v:t_dict | return '' | endif
         let l:content = get(l:message, 'content', '')
         if type(l:content) == v:t_string
             return l:content
@@ -335,10 +345,11 @@ function! s:extract_openai(json) abort
 endfunction
 
 function! s:extract_claude(json) abort
-    if has_key(a:json, 'content') && len(a:json.content) > 0
+    if type(a:json) != v:t_dict | return '' | endif
+    if has_key(a:json, 'content') && type(a:json.content) == v:t_list && len(a:json.content) > 0
         let l:parts = []
         for l:item in a:json.content
-            if type(l:item) == v:t_dict && has_key(l:item, 'text')
+            if type(l:item) == v:t_dict && type(get(l:item, 'text', v:null)) == v:t_string
                 call add(l:parts, l:item.text)
             endif
         endfor
@@ -348,8 +359,10 @@ function! s:extract_claude(json) abort
 endfunction
 
 function! s:extract_ollama(json) abort
+    if type(a:json) != v:t_dict | return '' | endif
     if has_key(a:json, 'message') && type(a:json.message) == v:t_dict
-        return get(a:json.message, 'content', '')
+        let l:c = get(a:json.message, 'content', '')
+        return type(l:c) == v:t_string ? l:c : ''
     endif
     return ''
 endfunction
@@ -404,11 +417,14 @@ function! s:build_gemini_payload(spec) abort
 endfunction
 
 function! s:extract_gemini(json) abort
-    if has_key(a:json, 'candidates') && len(a:json.candidates) > 0
+    if type(a:json) != v:t_dict | return '' | endif
+    if has_key(a:json, 'candidates') && type(a:json.candidates) == v:t_list && len(a:json.candidates) > 0
         let l:candidate = a:json.candidates[0]
+        if type(l:candidate) != v:t_dict | return '' | endif
         let l:content = get(l:candidate, 'content', {})
+        if type(l:content) != v:t_dict | return '' | endif
         let l:parts = get(l:content, 'parts', [])
-        if len(l:parts) > 0 && has_key(l:parts[0], 'text')
+        if type(l:parts) == v:t_list && len(l:parts) > 0 && type(l:parts[0]) == v:t_dict && type(get(l:parts[0], 'text', v:null)) == v:t_string
             return l:parts[0].text
         endif
     endif

@@ -168,13 +168,13 @@ for s:module in s:modules
         try
             execute 'call wplus#' . s:module . '#setup()'
         catch
-            let l:err = '[wplus] Failed to load module ' . s:module . ': ' . v:exception
-            call add(g:wplus_load_errors, l:err)
-            echomsg l:err
+            let s:err = '[wplus] Failed to load module ' . s:module . ': ' . v:exception
+            call add(g:wplus_load_errors, s:err)
+            echomsg s:err
         endtry
     endif
 endfor
-unlet s:module s:toggle
+unlet! s:module s:toggle s:err
 
 function! s:on_session_load() abort
     let l:cur_tab = tabpagenr()

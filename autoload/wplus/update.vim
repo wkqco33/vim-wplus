@@ -9,6 +9,7 @@ let s:state_file_override = ''
 let s:busy = 0
 let s:last_result = {}
 let s:active_job = v:null
+let s:active_timer = -1
 let s:initialized = 0
 
 function! s:root() abort
@@ -38,7 +39,15 @@ function! wplus#update#action_unavailable() abort
     return ''
 endfunction
 
+function! s:stop_active_timer() abort
+    if s:active_timer > 0 && !empty(timer_info(s:active_timer))
+        call timer_stop(s:active_timer)
+    endif
+    let s:active_timer = -1
+endfunction
+
 function! s:finish(result, silent) abort
+    call s:stop_active_timer()
     let s:busy = 0
     let s:active_job = v:null
     let s:last_result = a:result
@@ -57,6 +66,17 @@ function! s:finish(result, silent) abort
     endif
 endfunction
 
+function! s:reject_preflight(pre, silent) abort
+    if a:pre.status ==# 'busy'
+        let s:last_result = {'status': 'busy', 'message': a:pre.message}
+        if !a:silent
+            call wplus#util#warn_msg('update', a:pre.message)
+        endif
+        return
+    endif
+    call s:finish({'status': a:pre.status, 'message': a:pre.message}, a:silent)
+endfunction
+
 function! s:touch_check_state() abort
     let l:file = s:state_file()
     let l:dir = fnamemodify(l:file, ':h')
@@ -71,10 +91,24 @@ function! s:maybe_complete(ctx) abort
         return
     endif
     let a:ctx.done = 1
+    call s:stop_active_timer()
     call a:ctx.on_done(a:ctx.status, a:ctx.out, a:ctx.err)
 endfunction
 
+function! s:on_git_timeout(ctx, timer) abort
+    let s:active_timer = -1
+    if a:ctx.done
+        return
+    endif
+    let a:ctx.done = 1
+    if type(s:active_job) == v:t_job && job_status(s:active_job) ==# 'run'
+        silent! call job_stop(s:active_job, 'kill')
+    endif
+    call a:ctx.on_done(124, a:ctx.out, ['git command timed out'])
+endfunction
+
 function! s:run_git(root, args, on_done) abort
+    call s:stop_active_timer()
     let l:cmd = ['git', '-C', a:root] + a:args
     let l:ctx = {
         \ 'out': [],
@@ -88,6 +122,7 @@ function! s:run_git(root, args, on_done) abort
 
     let l:job = job_start(l:cmd, {
         \ 'in_io': 'null',
+        \ 'env': {'GIT_TERMINAL_PROMPT': '0'},
         \ 'out_cb': {ch, msg -> add(l:ctx.out, msg)},
         \ 'err_cb': {ch, msg -> add(l:ctx.err, msg)},
         \ 'exit_cb': {job, status -> [extend(l:ctx, {'status': status, 'exited': 1}), s:maybe_complete(l:ctx)]},
@@ -97,7 +132,9 @@ function! s:run_git(root, args, on_done) abort
     if job_status(l:job) ==# 'fail'
         let l:ctx.done = 1
         call a:on_done(1, [], ['Failed to start git process'])
+        return
     endif
+    let s:active_timer = timer_start(30000, function('s:on_git_timeout', [l:ctx]))
 endfunction
 
 function! s:preflight(root) abort
@@ -134,7 +171,7 @@ function! wplus#update#check(...) abort
     let l:root = s:root()
     let l:pre = s:preflight(l:root)
     if !l:pre.ok
-        call s:finish({'status': l:pre.status, 'message': l:pre.message}, l:silent)
+        call s:reject_preflight(l:pre, l:silent)
         return
     endif
 
@@ -211,7 +248,7 @@ function! wplus#update#run() abort
     let l:root = s:root()
     let l:pre = s:preflight(l:root)
     if !l:pre.ok
-        call s:finish({'status': l:pre.status, 'message': l:pre.message}, 0)
+        call s:reject_preflight(l:pre, 0)
         return
     endif
 
@@ -403,6 +440,10 @@ function! wplus#update#_test_set_busy(flag) abort
     let s:busy = a:flag ? 1 : 0
 endfunction
 
+function! wplus#update#_test_is_busy() abort
+    return s:busy
+endfunction
+
 function! wplus#update#_test_last_result() abort
     return deepcopy(s:last_result)
 endfunction
@@ -421,6 +462,7 @@ function! wplus#update#_test_wait(timeout_ms) abort
 endfunction
 
 function! wplus#update#_test_reset() abort
+    call s:stop_active_timer()
     if type(s:active_job) == v:t_job && job_status(s:active_job) ==# 'run'
         call job_stop(s:active_job, 'kill')
     endif

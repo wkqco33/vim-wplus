@@ -715,19 +715,23 @@ function! s:process_stdout(ft, msg) abort
     let l:s = s:servers[a:ft]
     let l:s.buffer .= a:msg
     while 1
-        let l:idx = stridx(l:s.buffer, "Content-Length: ")
+        let l:idx = stridx(l:s.buffer, 'Content-Length: ')
         if l:idx == -1 | break | endif
         if l:idx > 0
-            let l:s.buffer = strpart(l:s.buffer, l:idx, strlen(l:s.buffer) - l:idx, 1)
+            let l:s.buffer = strpart(l:s.buffer, l:idx)
             let l:idx = 0
         endif
         let l:end = stridx(l:s.buffer, "\r\n\r\n")
         if l:end == -1 | break | endif
-        let l:len_str = strpart(l:s.buffer, len(s:CONTENT_LENGTH_PREFIX), l:end - len(s:CONTENT_LENGTH_PREFIX), 1)
+        let l:len_str = strpart(l:s.buffer, len(s:CONTENT_LENGTH_PREFIX), l:end - len(s:CONTENT_LENGTH_PREFIX))
         let l:len = str2nr(l:len_str)
+        if l:len <= 0
+            let l:s.buffer = strpart(l:s.buffer, l:end + 4)
+            continue
+        endif
         if strlen(l:s.buffer) < l:end + 4 + l:len | break | endif
-        let l:body = strpart(l:s.buffer, l:end + 4, l:len, 1)
-        let l:s.buffer = strpart(l:s.buffer, l:end + 4 + l:len, strlen(l:s.buffer) - (l:end + 4 + l:len), 1)
+        let l:body = strpart(l:s.buffer, l:end + 4, l:len)
+        let l:s.buffer = strpart(l:s.buffer, l:end + 4 + l:len)
         call s:handle_message(a:ft, l:body)
     endwhile
 endfunction
@@ -2600,6 +2604,14 @@ function! wplus#lsp#_test_set_caps(ft, caps) abort
         let s:servers[a:ft].caps = a:caps
         let s:servers[a:ft].initialized = 1
     endif
+endfunction
+
+function! wplus#lsp#_test_process_stdout(ft, msg, ...) abort
+    if a:0 && type(a:1) == v:t_dict && has_key(s:servers, a:ft)
+        call extend(s:servers[a:ft].requests, a:1)
+    endif
+    call s:process_stdout(a:ft, a:msg)
+    return has_key(s:servers, a:ft) ? {'requests': copy(s:servers[a:ft].requests), 'buffer': s:servers[a:ft].buffer} : {}
 endfunction
 
 function! wplus#lsp#setup() abort

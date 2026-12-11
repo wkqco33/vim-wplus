@@ -45,17 +45,23 @@ let g:wplus_run_use_terminal = get(g:, 'wplus_run_use_terminal', 1)
 
 function! s:expand_cmd(tpl, file) abort
     let l:stem = fnamemodify(a:file, ':t:r')   " filename without extension
-    let l:cmd = substitute(a:tpl, '%s', shellescape(a:file), 'g')
-    let l:cmd = substitute(l:cmd, '%r', shellescape(l:stem), 'g')
+    let l:cmd = substitute(a:tpl, '%s', escape(shellescape(a:file), '\&~'), 'g')
+    let l:cmd = substitute(l:cmd, '%r', escape(shellescape(l:stem), '\&~'), 'g')
     if l:cmd =~# '%o'
         let l:output = tempname()
         let l:quoted = shellescape(l:output)
-        let l:cmd = substitute(l:cmd, '%o', l:quoted, 'g')
-        " Ensure compiler artifacts do not persist and do not collide between
-        " concurrent Vim instances. The status is preserved for quickfix mode.
-        let l:cmd .= '; l:status=$?; rm -f ' . l:quoted . '; exit $l:status'
+        let l:cmd = substitute(l:cmd, '%o', escape(l:quoted, '\&~'), 'g')
+        " Run inside a POSIX subshell so cleanup + exit code work in quickfix
+        " without terminating an interactive terminal buffer.
+        let l:cmd = '( ' . l:cmd . '; rc=$?; rm -f ' . l:quoted . '; exit $rc )'
     endif
     return l:cmd
+endfunction
+
+function! s:save_if_writable() abort
+    if &modified && !&readonly && empty(&buftype) && !empty(expand('%'))
+        silent write
+    endif
 endfunction
 
 function! s:run_in_terminal(cmd) abort
@@ -133,8 +139,7 @@ endfunction
 " ── public API ────────────────────────────────────────────────────────────
 
 function! wplus#run#run() abort
-    " Write first if modified
-    if &modified | silent write | endif
+    call s:save_if_writable()
 
     let l:ft = &filetype
     let l:file = expand('%:p')
@@ -162,7 +167,7 @@ function! wplus#run#run() abort
 endfunction
 
 function! wplus#run#build() abort
-    if &modified | silent write | endif
+    call s:save_if_writable()
 
     let l:root = wplus#root#find_root()
     if empty(l:root) | let l:root = getcwd() | endif
@@ -207,7 +212,7 @@ function! s:resolve_test_cmd(root, ...) abort
 endfunction
 
 function! wplus#run#test() abort
-    if &modified | silent write | endif
+    call s:save_if_writable()
 
     let l:root = wplus#root#find_root()
     if empty(l:root) | let l:root = getcwd() | endif
@@ -233,6 +238,10 @@ endfunction
 
 function! wplus#run#_test_resolve_test_cmd(root, available) abort
     return s:resolve_test_cmd(a:root, a:available)
+endfunction
+
+function! wplus#run#_test_expand_cmd(tpl, file) abort
+    return s:expand_cmd(a:tpl, a:file)
 endfunction
 
 " ── setup ─────────────────────────────────────────────────────────────────

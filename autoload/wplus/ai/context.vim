@@ -104,7 +104,7 @@ function! wplus#ai#context#extract_symbols() abort
             let l:name = s:match_any(l:line, [
                 \ '\v^\s*%(class|struct|enum\s+class|enum)\s+\zs\w+',
                 \ '\v^\s*%(namespace)\s+\zs\w+',
-                \ '\v^\s*%(\w+%(::\w+)*\s+)+\zs\w+\ze\s*\%(\n|\([^)]*\)\s*\%(\{\|;\|const\|noexcept\|\)\s*$)',
+                \ '\v^\s*%(\w+%(::\w+)*\s+)+\zs\w+\ze\s*%($|\([^)]*\)\s*%(\s*%(const|noexcept|override|final))*\s*%(\{|;)?\s*$)',
                 \ ])
         elseif l:ft =~# '\v^(typescript|javascript)$'
             let l:name = s:match_any(l:line, [
@@ -253,7 +253,7 @@ function! s:compute_scope() abort
         elseif l:ft =~# '\v^(c|cpp)$'
             let l:name = s:match_any(l:line_text, [
                 \ '\v^\s*%(class|struct|enum\s+class|enum|namespace)\s+\zs\w+',
-                \ '\v^\s*%(\w+%(::\w+)*\s+)+\zs\w+\ze\s*\([^)]*\)\s*\%(\{\|;\|const\|noexcept\|\)\s*$',
+                \ '\v^\s*%(\w+%(::\w+)*\s+)+\zs\w+\ze\s*\([^)]*\)\s*%(\s*%(const|noexcept|override|final))*\s*%(\{|;)?\s*$',
                 \ ])
             if !empty(l:name)
                 let l:scope = l:name

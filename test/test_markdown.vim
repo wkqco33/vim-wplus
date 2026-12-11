@@ -253,3 +253,28 @@ function! Test_markdown_slugify_unicode_and_ascii_headings() abort
     call assert_match('<h2 id="hello_world---test">', l:html)
     call assert_match('<h3 id="section">', l:html)
 endfunction
+
+function! Test_markdown_tilde_indented_fences_and_url_control_chars() abort
+    let l:lines = [
+        \ '~~~python',
+        \ 'print("tilde")',
+        \ '~~~',
+        \ '',
+        \ '  ```js',
+        \ '  const x = 1;',
+        \ '  ```',
+        \ '',
+        \ '[xss](java' . "\t" . 'script:alert(1))',
+        \ ]
+    let l:html = wplus#markdown#to_html(l:lines)
+
+    call assert_match('<pre><code class="language-python">print(&quot;tilde&quot;)</code></pre>', l:html)
+    call assert_match('<pre><code class="language-js">  const x = 1;</code></pre>', l:html)
+    call assert_match('<a href="#" target="_blank"', l:html)
+    call assert_notmatch('javascript:', l:html)
+endfunction
+
+function! Test_markdown_server_script_uses_mimetypes() abort
+    let l:script = join(wplus#markdown#_test_server_script(), "\n")
+    call assert_match('mimetypes', l:script, 'Python server should detect MIME types for svg/css assets')
+endfunction

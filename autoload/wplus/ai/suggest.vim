@@ -419,7 +419,11 @@ function! s:on_suggest_complete(request, json) abort
     let l:content = wplus#ai#security#trim_suggest_content(
         \ l:content, get(a:request, 'suffix', ''), get(a:request, 'prefix', ''))
     if empty(l:content)
-        call wplus#ai#suggest#dismiss()
+        if s:suggest_timer is v:null
+            call wplus#ai#suggest#dismiss()
+        else
+            call wplus#ai#suggest#clear()
+        endif
         return
     endif
     let l:max_lines = get(g:, 'wplus_ai_suggest_max_lines', 3)
@@ -436,6 +440,7 @@ function! s:on_suggest_complete(request, json) abort
     if !s:handoff_lsp_popup()
         return
     endif
+    call s:stop_timer()
     let s:suggest_content = l:rest
     let s:suggest_line = line('.')
     let s:suggest_col = col('.')

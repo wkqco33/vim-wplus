@@ -238,3 +238,66 @@ function! Test_ai_suggest_dismisses_on_cursor_moved_in_insert() abort
         \ 'Moving cursor away from anchor in insert mode must dismiss ghost text')
     bwipeout!
 endfunction
+
+function! Test_ai_context_cpp_and_c_no_regex_error() abort
+    call wplus#ai#setup()
+    enew!
+    setlocal buftype=nofile bufhidden=wipe noswapfile filetype=cpp
+    call setline(1, [
+        \ 'class Widget {',
+        \ 'public:',
+        \ '    int compute(int x) const {',
+        \ '        return x + 1;',
+        \ '    }',
+        \ '};',
+        \ ])
+    call cursor(4, 9)
+
+    let l:symbols = wplus#ai#context#extract_symbols()
+    let l:scope = wplus#ai#context#get_scope()
+    call assert_true(index(l:symbols, 'Widget') >= 0, 'C++ class symbol should be extracted without E54')
+    call assert_true(index(l:symbols, 'compute') >= 0, 'C++ method symbol should be extracted without E54')
+    call assert_equal('compute', l:scope, 'C++ enclosing function scope should be detected without E54')
+
+    setlocal filetype=c
+    call setline(1, [
+        \ 'static int helper(void) {',
+        \ '    return 0;',
+        \ '}',
+        \ ])
+    call cursor(2, 5)
+    let l:c_symbols = wplus#ai#context#extract_symbols()
+    let l:c_scope = wplus#ai#context#get_scope()
+    call assert_true(index(l:c_symbols, 'helper') >= 0, 'C function symbol should be extracted without E54')
+    call assert_equal('helper', l:c_scope, 'C enclosing function scope should be detected without E54')
+
+    bwipeout!
+endfunction
+
+function! Test_ai_suggest_non_fim_blocks_sensitive_prefix() abort
+    call wplus#ai#setup()
+    let l:saved_provider = g:wplus_ai_provider
+    let l:saved_key = g:wplus_ai_api_key
+    let l:saved_model = g:wplus_ai_model
+    let l:saved_block = g:wplus_ai_block_sensitive_context
+    let l:saved_allow = g:wplus_ai_allow_sensitive_context
+    try
+        let g:wplus_ai_provider = 'openai'
+        let g:wplus_ai_api_key = 'dummy-key'
+        let g:wplus_ai_model = 'test-model'
+        let g:wplus_ai_block_sensitive_context = 1
+        let g:wplus_ai_allow_sensitive_context = 0
+
+        let s:suggest_cb_called = 0
+        let l:res = wplus#ai#http#send_suggest_request('{"api_key": "abcdefghijklmnop"}', '', '', {-> [execute('let s:suggest_cb_called = 1')]})
+        call assert_equal(0, l:res, 'Non-FIM suggest request must block sensitive prefix content before curl')
+        call assert_equal(1, wplus#ai#http#_test_suggest_blocked(), 'Non-FIM suggest request must trigger sensitive-content block')
+        call assert_equal(0, s:suggest_cb_called, 'Callback must not run for blocked suggest request')
+    finally
+        let g:wplus_ai_provider = l:saved_provider
+        let g:wplus_ai_api_key = l:saved_key
+        let g:wplus_ai_model = l:saved_model
+        let g:wplus_ai_block_sensitive_context = l:saved_block
+        let g:wplus_ai_allow_sensitive_context = l:saved_allow
+    endtry
+endfunction
