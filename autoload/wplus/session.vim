@@ -34,7 +34,7 @@ function! wplus#session#setup() abort
         augroup WplusSessionLoad
             autocmd!
             " Use nested to allow BufRead/FileType autocmds to fire
-            autocmd VimEnter * nested call s:load_session()
+            autocmd VimEnter * nested call s:autoload_session()
         augroup END
     endif
     
@@ -64,27 +64,44 @@ function! s:get_session_name() abort
 endfunction
 
 function! s:close_plugin_windows() abort
-    " Close sidebar/plugin windows that embed unrestorable state into sessions
-    " (e.g. tagbar#RestoreSession, NERDTree, etc.). Iterate in reverse so
-    " closing a window does not shift lower window numbers.
-    for l:winnr in reverse(range(1, winnr('$')))
-        let l:bt = getwinvar(l:winnr, '&buftype')
-        let l:ft = getwinvar(l:winnr, '&filetype')
-        if l:ft =~# '^\(tagbar\|nerdtree\|netrw\)$' || l:bt ==# 'nofile' || l:bt ==# 'terminal'
-            try
-                execute l:winnr . 'wincmd w'
-                close
-            catch
-                " last window, or already gone -- nothing to close
-            endtry
+    " Close sidebar/plugin windows across all tabs that embed unrestorable state
+    " into sessions (e.g. tagbar#RestoreSession, NERDTree, etc.). Iterate in
+    " reverse so closing windows/tabs does not shift remaining indices.
+    let l:orig_tab = tabpagenr()
+    for l:t in reverse(range(1, tabpagenr('$')))
+        silent! execute 'tabnext' l:t
+        for l:winnr in reverse(range(1, winnr('$')))
+            let l:bt = getwinvar(l:winnr, '&buftype')
+            let l:ft = getwinvar(l:winnr, '&filetype')
+            if l:ft =~# '\m^\%(tagbar\|nerdtree\|netrw\)$'
+                        \ || index(['nofile', 'terminal', 'quickfix'], l:bt) >= 0
+                try
+                    execute l:winnr . 'wincmd w'
+                    close
+                catch
+                    " last window, or already gone -- nothing to close
+                endtry
+            endif
+        endfor
+    endfor
+    if l:orig_tab <= tabpagenr('$')
+        silent! execute 'tabnext' l:orig_tab
+    endif
+endfunction
+
+function! s:has_real_buffer() abort
+    for l:b in getbufinfo({'buflisted': 1})
+        if getbufvar(l:b.bufnr, '&buftype') ==# '' && !empty(l:b.name)
+            return 1
         endif
     endfor
+    return 0
 endfunction
 
 function! s:save_session() abort
-    " Skip if in special buffer or no real buffers
-    if &buftype != '' || empty(bufname('%')) | return | endif
-    " Skip if session file is empty (e.g. just started and no file opened)
+    " Skip if no listed real file buffers exist
+    if !s:has_real_buffer() | return | endif
+    " Skip if session is empty (e.g. just started and no file opened)
     if argc() == 0 && line2byte('$') == -1 && bufnr('$') == 1 | return | endif
 
     let l:listed = len(getbufinfo({'buflisted': 1}))
@@ -146,11 +163,19 @@ function! s:restore_file(path) abort
     endtry
 endfunction
 
-function! s:load_session() abort
-    " Only load if starting Vim with no arguments and empty buffer
+function! s:autoload_session() abort
+    " Only auto-load when starting Vim with no arguments and an empty buffer
     if argc() > 0 || line2byte('$') != -1 || bufnr('$') > 1 | return | endif
+    call s:load_session()
+endfunction
 
-    let l:err = s:restore_file(s:get_session_name())
+function! s:load_session() abort
+    let l:file = s:get_session_name()
+    if !filereadable(l:file)
+        call wplus#util#info_msg('session', 'No saved session for current project.')
+        return
+    endif
+    let l:err = s:restore_file(l:file)
     if !empty(l:err)
         call wplus#util#warn_msg('session', 'session load error: ' . l:err)
     endif

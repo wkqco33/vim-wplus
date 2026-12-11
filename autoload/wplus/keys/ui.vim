@@ -196,13 +196,13 @@ function! s:refresh() abort
     for l:entry in s:state.filtered[l:offset : l:offset + l:max - 1]
         call add(l:window, l:actions
             \ ? s:action_line(l:entry, l:offset + len(l:window) == s:state.selected, l:width)
-            \ : l:entry.text)
+            \ : s:fit(l:entry.text, l:width))
     endfor
     if l:total == 0 | let l:window = ['  no matching entries'] | endif
     let l:shown = l:total == 0 ? 0 : s:state.selected + 1
-    let l:header = printf(' %s [%d/%d] query: %s',
+    let l:header = s:fit(printf(' %s [%d/%d] query: %s',
         \ s:view_titles[s:state.view], l:shown, l:total,
-        \ empty(s:state.query) ? '-' : s:state.query)
+        \ empty(s:state.query) ? '-' : s:state.query), l:width)
     let l:group_bar = s:group_bar(l:width)
     let l:hint = l:actions
         \ ? ' ↑↓ move  ←→ group  Enter run  Esc  Tab'
@@ -321,7 +321,14 @@ function! s:open_buffer(view, query) abort
 
     let l:existing = bufnr('__WplusKeys__')
     if l:existing != -1 && bufexists(l:existing)
-        execute 'buffer' l:existing
+        let l:win = bufwinid(l:existing)
+        if l:win != -1
+            call win_gotoid(l:win)
+        elseif &modified || &buftype !=# ''
+            execute 'botright sbuffer' l:existing
+        else
+            execute 'buffer' l:existing
+        endif
     else
         botright new
         silent! execute 'file __WplusKeys__'

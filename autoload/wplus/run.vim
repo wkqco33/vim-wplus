@@ -76,9 +76,10 @@ function! s:run_in_terminal(cmd) abort
 endfunction
 
 function! s:ensure_terminal() abort
-    " Reuse existing terminal buffer or create a new one
+    " Reuse existing running terminal buffer or create a new one
     for l:b in range(1, bufnr('$'))
         if getbufvar(l:b, '&buftype') ==# 'terminal' && bufloaded(l:b)
+                    \ && (!exists('*wplus#terminal#is_running') || wplus#terminal#is_running(l:b))
             let l:win = bufwinid(l:b)
             if l:win == -1
                 execute 'botright 12split'

@@ -36,35 +36,52 @@ function! s:git_branch() abort
     if &buftype !=# '' || empty(expand('%:p'))
         return ''
     endif
-    " Uses b:wplus_git_branch cached by gitgutter (or direct HEAD read)
+    " Uses b:wplus_git_branch cached by gitgutter (or direct HEAD read cached in b:wplus_sl_branch)
     if exists('b:wplus_git_branch') && !empty(b:wplus_git_branch)
         return ' ' . substitute(b:wplus_git_branch, '%', '%%', 'g')
     endif
-    " Fast fallback: read .git/HEAD
+    if has_key(b:, 'wplus_git_root') && has_key(b:, 'wplus_sl_branch')
+        return empty(b:wplus_sl_branch) ? '' : ' ' . substitute(b:wplus_sl_branch, '%', '%%', 'g')
+    endif
+    " Fast fallback: read .git/HEAD once and cache on buffer
     if !has_key(b:, 'wplus_git_root')
         let b:wplus_git_root = wplus#util#find_git_root(expand('%:p:h'))
     endif
-    let root = b:wplus_git_root
-    if empty(root) | return '' | endif
-    let l:marker = root . '/.git'
-    if isdirectory(l:marker)
-        let head = l:marker . '/HEAD'
-    elseif filereadable(l:marker)
-        let l:gitdir = matchstr(get(readfile(l:marker, '', 1), 0, ''), '\m^gitdir:\s*\zs.*')
-        if empty(l:gitdir) | return '' | endif
-        if l:gitdir !~# '\m^\%(/\|[A-Za-z]:[\\/]\)'
-            let l:gitdir = root . '/' . l:gitdir
-        endif
-        let head = l:gitdir . '/HEAD'
-    else
+    let l:root = b:wplus_git_root
+    if empty(l:root)
+        let b:wplus_sl_branch = ''
         return ''
     endif
-    if !filereadable(head) | return '' | endif
-    let lines = readfile(head)
-    if empty(lines) | return '' | endif
-    let line = lines[0]
-    let branch = line =~# '^ref: ' ? substitute(line, 'ref: refs/heads/', '', '') : line[:6]
-    return ' ' . substitute(branch, '%', '%%', 'g')
+    let l:marker = l:root . '/.git'
+    if isdirectory(l:marker)
+        let l:head = l:marker . '/HEAD'
+    elseif filereadable(l:marker)
+        let l:gitdir = matchstr(get(readfile(l:marker, '', 1), 0, ''), '\m^gitdir:\s*\zs.*')
+        if empty(l:gitdir)
+            let b:wplus_sl_branch = ''
+            return ''
+        endif
+        if l:gitdir !~# '\m^\%(/\|[A-Za-z]:[\\/]\)'
+            let l:gitdir = l:root . '/' . l:gitdir
+        endif
+        let l:head = l:gitdir . '/HEAD'
+    else
+        let b:wplus_sl_branch = ''
+        return ''
+    endif
+    if !filereadable(l:head)
+        let b:wplus_sl_branch = ''
+        return ''
+    endif
+    let l:lines = readfile(l:head)
+    if empty(l:lines)
+        let b:wplus_sl_branch = ''
+        return ''
+    endif
+    let l:line = l:lines[0]
+    let l:branch = l:line =~# '^ref: ' ? substitute(l:line, 'ref: refs/heads/', '', '') : l:line[:6]
+    let b:wplus_sl_branch = l:branch
+    return ' ' . substitute(l:branch, '%', '%%', 'g')
 endfunction
 
 function! s:diagnostics() abort
@@ -164,6 +181,7 @@ function! wplus#statusline#setup() abort
         autocmd!
         autocmd WinEnter,BufEnter * setlocal statusline=%!wplus#statusline#active()
         autocmd WinLeave           * setlocal statusline=%!wplus#statusline#inactive()
+        autocmd BufEnter,FocusGained,DirChanged,ShellCmdPost * unlet! b:wplus_sl_branch
         autocmd User WplusGitGutterUpdate redrawstatus
     augroup END
 endfunction

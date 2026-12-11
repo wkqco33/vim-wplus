@@ -428,6 +428,19 @@ function! wplus#lsp#status() abort
     return {'state': 'active', 'server': empty(l:name) ? l:ft : l:name}
 endfunction
 
+function! wplus#lsp#server_summary() abort
+    let l:out = []
+    for l:key in sort(keys(s:root_servers))
+        let l:srv = s:root_servers[l:key]
+        call add(l:out, {
+            \ 'key': l:key,
+            \ 'running': s:job_running(get(l:srv, 'job', v:null)),
+            \ 'initialized': get(l:srv, 'initialized', 0),
+            \ })
+    endfor
+    return l:out
+endfunction
+
 function! wplus#lsp#action_unavailable(method) abort
     let l:server = get(s:root_servers, s:server_key(&filetype, s:project_root()), {})
     if empty(l:server) || !s:job_running(l:server.job)

@@ -41,7 +41,7 @@ let s:known_options = [
     \ 'wplus_project_enabled', 'wplus_project_trust_all', 'wplus_history_enabled', 'wplus_history_max',
     \ 'wplus_fold_enabled', 'wplus_fold_method', 'wplus_fold_level', 'wplus_fold_column',
     \ 'wplus_ai_commit_diff_max_bytes', 'wplus_blame_date_format', 'wplus_blame_enabled_flag',
-    \ 'wplus_build_commands', 'wplus_finder_fuzzy_limit', 'wplus_finder_height_ratio',
+    \ 'wplus_finder_fuzzy_limit', 'wplus_finder_height_ratio',
     \ 'wplus_finder_width_ratio', 'wplus_fold_ft_exclude', 'wplus_fold_min_lines',
     \ 'wplus_gitgutter_sign_add', 'wplus_gitgutter_sign_change', 'wplus_gitgutter_sign_delete',
     \ 'wplus_health_enabled', 'wplus_keys_enabled', 'wplus_history_project_only', 'wplus_illuminate_ft_block',
@@ -83,11 +83,26 @@ function! wplus#health#owners() abort
     return copy(s:owners)
 endfunction
 
+function! wplus#health#known_options() abort
+    return copy(s:known_options)
+endfunction
+
+function! s:mode_matches(map_mode, target) abort
+    if a:map_mode ==# ' '
+        return a:target =~# '\C^[nxso]$'
+    elseif a:map_mode ==# '!'
+        return a:target =~# '\C^[ic]$'
+    elseif a:map_mode ==# 'v'
+        return a:target =~# '\C^[xs]$'
+    endif
+    return stridx(a:map_mode, a:target) >= 0
+endfunction
+
 function! s:collect(mode) abort
     let l:out = []
     if exists('*maplist')
         for l:m in maplist()
-            if l:m.mode !~# a:mode || get(l:m, 'buffer', 0)
+            if !s:mode_matches(get(l:m, 'mode', ''), a:mode) || get(l:m, 'buffer', 0)
                 continue
             endif
             call add(l:out, {
@@ -155,11 +170,30 @@ function! wplus#health#shadowed_maps(...) abort
     return sort(l:found, {a, b -> len(b.shadows) - len(a.shadows)})
 endfunction
 
+function! s:is_allowed_optin(mode, key, rhs) abort
+    if get(g:, 'wplus_vscode_keymaps', 0) && a:mode ==# 'n' && a:key ==# '<C-p>'
+                \ && a:rhs =~# '\mWfindFiles'
+        return 1
+    endif
+    if get(g:, 'wplus_lsp_native_keymaps', 0)
+        if a:mode ==# 'n' && index(['K', 'gd', 'gr', ']d', '[d'], a:key) >= 0
+                    \ && a:rhs =~# '\m\%(Wlsp\|wplus#lsp#\)'
+            return 1
+        endif
+        if a:mode ==# 'i' && a:key ==# '<C-s>'
+                    \ && a:rhs =~# '\m\%(Wlsp\|wplus#lsp#\)'
+            return 1
+        endif
+    endif
+    return 0
+endfunction
+
 function! wplus#health#hijacked_native_keys() abort
     let l:bad = []
     for [l:mode, l:keys] in items(s:native_key_modes)
         for l:key in l:keys
-            if !empty(maparg(l:key, l:mode))
+            let l:rhs = maparg(l:key, l:mode)
+            if !empty(l:rhs) && !s:is_allowed_optin(l:mode, l:key, l:rhs)
                 call add(l:bad, l:mode . ':' . l:key)
             endif
         endfor
@@ -220,13 +254,15 @@ function! wplus#health#check() abort
 
     " 3. External Binaries
     call add(l:lines, '3. External Tools & Binaries')
-    let l:tools = ['git', 'ctags', 'rg', 'ag', 'curl', 'python3', 'gopls', 'clangd', 'pyright-langserver', 'rust-analyzer', 'dart']
+    let l:tools = ['git', 'ctags', 'rg', 'ag', 'curl', 'python3', 'gopls', 'clangd',
+                \ 'pyright-langserver', 'basedpyright-langserver', 'typescript-language-server',
+                \ 'lua-language-server', 'rust-analyzer', 'dart', 'marksman', 'pandoc', 'cmark']
     for l:t in l:tools
         let l:path = exepath(l:t)
         if !empty(l:path)
-            call add(l:lines, printf('   %-20s [OK] %s', l:t, l:path))
+            call add(l:lines, printf('   %-28s [OK] %s', l:t, l:path))
         else
-            call add(l:lines, printf('   %-20s [NOT FOUND]', l:t))
+            call add(l:lines, printf('   %-28s [NOT FOUND]', l:t))
         endif
     endfor
     call add(l:lines, '')
@@ -235,6 +271,17 @@ function! wplus#health#check() abort
     call add(l:lines, '4. LSP Server Status')
     if exists('g:autoloaded_wplus_lsp')
         call add(l:lines, '   LSP module loaded.')
+        if exists('*wplus#lsp#server_summary')
+            let l:servers = wplus#lsp#server_summary()
+            if empty(l:servers)
+                call add(l:lines, '   Active servers: none')
+            else
+                for l:s in l:servers
+                    let l:state = l:s.running ? (l:s.initialized ? 'active' : 'starting') : 'stopped'
+                    call add(l:lines, printf('   - %-24s [%s]', l:s.key, l:state))
+                endfor
+            endif
+        endif
     else
         call add(l:lines, '   LSP module not loaded.')
     endif
@@ -276,6 +323,16 @@ function! wplus#health#check() abort
             call add(l:lines, printf('     - [%s] %s shadows %s', l:item.mode, l:item.short, join(l:item.shadows, ', ')))
         endfor
     endif
+
+    let l:misowned = wplus#health#misowned_maps()
+    if empty(l:misowned)
+        call add(l:lines, '   [OK] All contested key owners verified.')
+    else
+        call add(l:lines, printf('   [FAIL] %d misowned mapping(s):', len(l:misowned)))
+        for l:bad in l:misowned
+            call add(l:lines, printf('     - %s should map to %s (got: %s)', l:bad.lhs, l:bad.want, l:bad.got))
+        endfor
+    endif
     call add(l:lines, '')
 
     " 7. Global Options Validation
@@ -294,9 +351,20 @@ function! wplus#health#check() abort
     " Display in window
     let l:existing = bufnr('__WplusHealth__')
     if l:existing != -1 && bufexists(l:existing)
-        execute 'buffer' l:existing
+        let l:win = bufwinid(l:existing)
+        if l:win != -1
+            call win_gotoid(l:win)
+        elseif &modified || &buftype !=# ''
+            execute 'botright sbuffer' l:existing
+        else
+            execute 'buffer' l:existing
+        endif
     else
-        enew
+        if &modified || &buftype !=# ''
+            botright new
+        else
+            enew
+        endif
         silent! execute 'file __WplusHealth__'
     endif
     setlocal buftype=nofile bufhidden=wipe noswapfile nobuflisted nomodifiable
@@ -315,7 +383,7 @@ function! wplus#health#check() abort
     hi default link WplusHealthOk DiffAdd
     hi default link WplusHealthFail ErrorMsg
     hi default link WplusHealthWarn WarningMsg
-    nnoremap <buffer> <silent> q :close<CR>
+    nnoremap <buffer> <silent> q :execute winnr('$') == 1 ? 'enew' : 'close'<CR>
 endfunction
 
 function! wplus#health#setup() abort

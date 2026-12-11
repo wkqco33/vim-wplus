@@ -36,13 +36,19 @@ function! s:write_trust_store(store) abort
     if !isdirectory(l:dir)
         call mkdir(l:dir, 'p', 0700)
     endif
-    let l:tmp = tempname()
+    " Write temporary file in the same directory so rename() is atomic and avoids EXDEV.
+    let l:tmp = l:file . '.tmp.' . getpid()
     let l:json = json_encode(a:store)
     if writefile([l:json], l:tmp) != 0
+        call delete(l:tmp)
         return
     endif
     if exists('*setfperm') | call setfperm(l:tmp, 'rw-------') | endif
-    call rename(l:tmp, l:file)
+    if rename(l:tmp, l:file) != 0
+        call delete(l:tmp)
+        call wplus#util#warn_msg('project', 'failed to save trust store')
+        return
+    endif
     if exists('*setfperm') | call setfperm(l:file, 'rw-------') | endif
 endfunction
 
@@ -53,7 +59,8 @@ function! s:calc_hash(filepath) abort
         return sha256(join(l:lines, "\n"))
     elseif executable('shasum')
         let l:out = system('shasum -a 256 ' . shellescape(a:filepath))
-        return split(l:out)[0]
+        let l:parts = split(l:out)
+        return empty(l:parts) ? '' : l:parts[0]
     else
         return getfsize(a:filepath) . ':' . getftime(a:filepath)
     endif

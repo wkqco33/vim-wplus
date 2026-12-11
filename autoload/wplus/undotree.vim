@@ -71,9 +71,18 @@ function! wplus#undotree#_filter(winid, key) abort
         let l:item = get(s:state.items, s:state.idx, {})
         let l:win = s:state.source_win
         call wplus#undotree#close()
-        if !empty(l:item) && l:win != -1
-            call win_execute(l:win, 'silent! undo ' . l:item.seq)
-            call wplus#util#info_msg('undotree', 'Restored undo state #' . l:item.seq)
+        if !empty(l:item) && l:win != -1 && win_id2tabwin(l:win) != [0, 0]
+            let l:buf = winbufnr(l:win)
+            if !getbufvar(l:buf, '&modifiable', 0)
+                call wplus#util#warn_msg('undotree', 'Target buffer is not modifiable.')
+                return 1
+            endif
+            try
+                call win_execute(l:win, 'undo ' . l:item.seq)
+                call wplus#util#info_msg('undotree', 'Restored undo state #' . l:item.seq)
+            catch
+                call wplus#util#warn_msg('undotree', 'Failed to restore undo state: ' . v:exception)
+            endtry
         endif
         return 1
     elseif a:key ==# 'j' || a:key ==# "\<Down>" || a:key ==# "\<C-n>"
@@ -112,12 +121,16 @@ function! wplus#undotree#open() abort
         \ 'idx': l:cur_idx,
         \ 'source_win': win_getid(),
         \ }
+    let l:maxw = max([20, min([64, &columns - 4])])
+    let l:minw = min([52, l:maxw])
+    let l:maxh = max([4, min([len(l:items) + 2, 20, &lines - 4])])
     let s:state.winid = popup_create([], wplus#util#popup_options({
         \ 'title': ' wplus undotree ',
         \ 'pos': 'center',
-        \ 'minwidth': 52,
-        \ 'maxwidth': 64,
-        \ 'minheight': min([len(l:items), 18]) + 2,
+        \ 'minwidth': l:minw,
+        \ 'maxwidth': l:maxw,
+        \ 'minheight': l:maxh,
+        \ 'maxheight': l:maxh,
         \ 'cursorline': 1,
         \ 'filter': 'wplus#undotree#_filter',
         \ 'mapping': 0,

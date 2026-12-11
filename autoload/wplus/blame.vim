@@ -13,6 +13,7 @@ let g:wplus_blame_enabled_flag = get(g:, 'wplus_blame_enabled_flag', 1)  " runti
 
 let s:prop_type = 'WplusBlameProp'
 let s:timer     = -1
+let s:timer_buf = -1
 let s:blame_jobs = {} " channel_key -> {bufnr, lnum, lines}
 
 " ── highlight & prop type ─────────────────────────────────────────────────
@@ -66,7 +67,9 @@ function! s:format_blame_lines(lines) abort
 endfunction
 
 function! s:on_blame(bufnr, lnum, lines, chan) abort
-    if !bufloaded(a:bufnr) | return | endif
+    if !bufloaded(a:bufnr) || bufnr('%') != a:bufnr || line('.') != a:lnum || mode() !=# 'n'
+        return
+    endif
     let l:text = s:format_blame_lines(a:lines)
     if empty(l:text) | return | endif
 
@@ -87,31 +90,38 @@ function! s:trigger() abort
     if !g:wplus_blame_enabled_flag || get(b:, 'wplus_largefile', 0) | return | endif
     if &buftype !=# '' | return | endif  " skip special buffers
 
-    let bufnr = bufnr('%')
-    let lnum  = line('.')
-    let file  = expand('%:p')
-    if empty(file) | return | endif
-    let root = wplus#util#find_git_root(fnamemodify(file, ':p:h'))
-    if empty(root)
-        call s:clear_all(bufnr)
+    let l:bufnr = bufnr('%')
+    if &modified
+        call s:clear_all(l:bufnr)
+        return
+    endif
+    let l:lnum  = line('.')
+    let l:file  = expand('%:p')
+    if empty(l:file) | return | endif
+    let l:root = wplus#util#find_git_root(fnamemodify(l:file, ':p:h'))
+    if empty(l:root)
+        call s:clear_all(l:bufnr)
         return
     endif
 
     if s:timer != -1
         call timer_stop(s:timer)
     endif
-    call s:clear_all(bufnr)
+    call s:clear_all(l:bufnr)
 
-    let lines = []
+    let l:lines = []
+    let s:timer_buf = l:bufnr
     let s:timer = timer_start(g:wplus_blame_delay, {_ ->
-                \ s:start_job(bufnr, lnum, root, file, lines)})
+                \ s:start_job(l:bufnr, l:lnum, l:root, l:file, l:lines)})
 endfunction
 
 function! s:start_job(bufnr, lnum, root, file, lines) abort
     let s:timer = -1
+    let s:timer_buf = -1
+    let l:rel = wplus#util#relpath(a:root, a:file)
     let l:job = job_start(
                 \ ['git', '-C', a:root, 'blame', '--porcelain', '-L',
-                \   a:lnum . ',' . a:lnum, wplus#util#relpath(a:root, a:file)], {
+                \   a:lnum . ',' . a:lnum, '--', l:rel], {
                 \ 'out_cb':  {_, l -> add(a:lines, l)},
                 \ 'close_cb': function('s:on_blame_complete'),
                 \ 'err_cb':  {_ch, _msg -> 0},
@@ -162,10 +172,11 @@ function! wplus#blame#setup() abort
 endfunction
 
 function! s:on_buf_delete() abort
-    " Clean up any pending timer
-    if s:timer != -1
+    " Clean up any pending timer belonging to the deleted buffer
+    if s:timer != -1 && str2nr(expand('<abuf>')) == s:timer_buf
         silent! call timer_stop(s:timer)
         let s:timer = -1
+        let s:timer_buf = -1
     endif
 endfunction
 

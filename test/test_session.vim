@@ -163,3 +163,46 @@ function! Test_session_autoload_defaults_to_disabled() abort
         call wplus#session#setup()
     endtry
 endfunction
+
+function! Test_session_save_from_nofile_window_and_manual_load() abort
+    call wplus#session#setup()
+    let l:dir = tempname()
+    call mkdir(l:dir, 'p')
+    let l:file = l:dir . '/real.txt'
+    call writefile(['session payload line'], l:file)
+
+    try
+        enew!
+        execute 'edit' fnameescape(l:file)
+        setlocal noswapfile
+        let l:real_buf = bufnr('%')
+
+        " Split into a nofile sidebar window so cursor is in a special buffer
+        botright vnew
+        setlocal buftype=nofile bufhidden=wipe noswapfile
+        let l:side_win = win_getid()
+
+        WsessionSave
+        call assert_equal(-1, index(tabpagebuflist(), winbufnr(l:side_win)),
+            \ 'WsessionSave should close nofile sidebar windows')
+
+        let l:sessions = glob(wplus#session#_test_session_dir() . '/*.vim', 0, 1)
+        call assert_true(!empty(l:sessions),
+            \ 'WsessionSave should save when a listed real buffer exists even if focus was in nofile')
+
+        " Open another buffer so bufnr('$') > 1, then manually :WsessionLoad
+        silent! execute 'bwipeout!' l:real_buf
+        enew!
+        setlocal buftype=nofile bufhidden=wipe noswapfile
+        call setline(1, ['other buffer'])
+
+        WsessionLoad
+        call assert_true(bufexists(l:file) && index(tabpagebuflist(), bufnr(l:file)) >= 0,
+            \ 'Manual :WsessionLoad must restore session even when buffers are already open')
+    finally
+        silent! execute 'bwipeout!' bufnr(l:file)
+        only!
+        enew!
+        call delete(l:dir, 'rf')
+    endtry
+endfunction

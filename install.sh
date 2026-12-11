@@ -138,7 +138,7 @@ info "모드         : ${C_B}$MODE${C_N}"
 
 # ── 설치 / 업데이트 ────────────────────────────────────────────────────────
 if [[ "$MODE" == "update" ]]; then
-    if [[ ! -d "$DEST/.git" ]]; then
+    if [[ ! -e "$DEST/.git" ]]; then
         die "업데이트 대상이 없습니다: $DEST  (--update 없이 실행해 먼저 설치해 주세요.)"
     fi
     info "업데이트 진행 중..."
@@ -147,9 +147,11 @@ if [[ "$MODE" == "update" ]]; then
     info "업데이트 완료."
 else
     mkdir -p "$PACK_DIR/user/start"
-    if [[ -d "$DEST/.git" ]]; then
+    if [[ -e "$DEST/.git" ]]; then
         warn "이미 설치되어 있습니다. 최신 상태로 업데이트합니다."
         git -C "$DEST" pull --ff-only --rebase
+    elif [[ -d "$DEST" ]] && [[ -n "$(ls -A "$DEST" 2>/dev/null)" ]]; then
+        die "설치 경로가 이미 존재하지만 git 저장소가 아닙니다: $DEST"
     else
         info "복제 진행 중: $REPO_URL"
         git clone --depth 1 "$REPO_URL" "$DEST"
@@ -162,10 +164,13 @@ install_helptags() {
     # 주의: curl | bash 로 파이프 실행될 때 스크립트의 stdin 은 파이프(스크립트 본문)다.
     # vim -es / nvim --headless 는 stdin 에서 명령을 읽으므로, 남은 스크립트를
     # 삼키지 않도록 반드시 < /dev/null 로 stdin 을 닫는다.
-    if command -v nvim >/dev/null 2>&1 && [[ "$TARGET" == "nvim" ]]; then
-        nvim --headless "+helptags $DEST/doc" +qa </dev/null >/dev/null 2>&1 || true
+    local esc_doc="${DEST// /\\ }/doc"
+    if [[ "$TARGET" == "nvim" ]] && command -v nvim >/dev/null 2>&1; then
+        nvim --headless "+helptags $esc_doc" +qa </dev/null >/dev/null 2>&1 || true
     elif command -v vim >/dev/null 2>&1; then
-        vim -es "+helptags $DEST/doc" +qall </dev/null >/dev/null 2>&1 || true
+        vim -es "+helptags $esc_doc" +qall </dev/null >/dev/null 2>&1 || true
+    elif command -v nvim >/dev/null 2>&1; then
+        nvim --headless "+helptags $esc_doc" +qa </dev/null >/dev/null 2>&1 || true
     fi
     info "도움말 태그(helptags)를 생성했습니다.  :help wplus"
 }
@@ -177,10 +182,11 @@ copy_rc() {
     [[ -f "$src" ]] || die "예시 설정 파일을 찾을 수 없습니다: $src"
 
     mkdir -p "$(dirname "$RC_FILE")"
-    if [[ -f "$RC_FILE" ]]; then
+    if [[ -f "$RC_FILE" || -L "$RC_FILE" ]]; then
         local backup="$RC_FILE.wplus.bak.$(date +%Y%m%d%H%M%S)"
-        cp "$RC_FILE" "$backup"
+        cp -L "$RC_FILE" "$backup" 2>/dev/null || cp "$RC_FILE" "$backup"
         warn "기존 설정 백업: $backup"
+        rm -f "$RC_FILE"
     fi
     cp "$src" "$RC_FILE"
     info "예시 설정 복사 완료: $RC_FILE"

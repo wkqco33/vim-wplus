@@ -105,9 +105,9 @@ function! s:validate_config() abort
 
     " Validate string settings
     if exists('g:wplus_indent_char')
-        if type(g:wplus_indent_char) != v:t_string || len(g:wplus_indent_char) == 0
+        if type(g:wplus_indent_char) != v:t_string || strchars(g:wplus_indent_char) != 1
             let g:wplus_indent_char = '▏'
-            echomsg '[wplus] Warning: wplus_indent_char must be a non-empty string, reset to ▏'
+            echomsg '[wplus] Warning: wplus_indent_char must be a single character, reset to ▏'
         endif
     endif
     if exists('g:wplus_blame_prefix')

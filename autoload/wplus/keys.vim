@@ -118,8 +118,7 @@ endfunction
 
 function! s:truncate(text, width) abort
     let l:text = substitute(a:text, '\n', ' ', 'g')
-    if strchars(l:text) <= a:width | return l:text | endif
-    return strcharpart(l:text, 0, a:width - 1) . '…'
+    return wplus#util#fit_display(l:text, a:width)
 endfunction
 
 " ── collection: keymaps ───────────────────────────────────────────────────

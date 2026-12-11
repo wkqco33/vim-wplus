@@ -178,3 +178,29 @@ if ! grep -q '^CURL:.*artempyanykh/marksman/releases/latest/download/marksman-' 
     exit 1
 fi
 echo "PASS: --with-lsp --yes installs missing LSP servers via available runtimes"
+
+# ── 5. symlinked ~/.vimrc target is preserved on --with-rc ────────────────
+home4="$tmp/home4"
+mkdir -p "$home4"
+dot_target="$tmp/dotfiles_vimrc"
+printf '" original dotfiles target\n' > "$dot_target"
+ln -s "$dot_target" "$home4/.vimrc"
+
+HOME="$home4" \
+WPLUS_REPO_URL="$src_repo" \
+bash "$repo/install.sh" --vim --with-rc --no-deps >/dev/null 2>&1
+
+if [[ -L "$home4/.vimrc" ]]; then
+    echo "FAIL: ~/.vimrc remained a symlink after --with-rc" >&2
+    exit 1
+fi
+if [[ "$(cat "$dot_target")" != '" original dotfiles target' ]]; then
+    echo "FAIL: --with-rc overwrote symlink target instead of replacing symlink" >&2
+    exit 1
+fi
+sym_backup="$(find "$home4" -maxdepth 1 -name '.vimrc.wplus.bak.*' | wc -l | tr -d ' ')"
+if [[ "$sym_backup" -lt 1 ]]; then
+    echo "FAIL: symlinked ~/.vimrc was not backed up before replacement" >&2
+    exit 1
+fi
+echo "PASS: --with-rc backs up and replaces symlinked .vimrc without mutating target"

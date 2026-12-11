@@ -225,12 +225,16 @@ function! wplus#theme#pick() abort
         \ 'orig_colors': get(g:, 'colors_name', ''),
         \ 'orig_bg': &background,
         \ }
+    let l:maxw = max([20, min([56, &columns - 4])])
+    let l:minw = min([50, l:maxw])
+    let l:maxh = max([4, min([len(l:items) + 2, &lines - 4])])
     let s:picker.winid = popup_create([], wplus#util#popup_options({
         \ 'title': ' wplus theme ',
         \ 'pos': 'center',
-        \ 'minwidth': 50,
-        \ 'maxwidth': 56,
-        \ 'minheight': len(l:items) + 2,
+        \ 'minwidth': l:minw,
+        \ 'maxwidth': l:maxw,
+        \ 'minheight': l:maxh,
+        \ 'maxheight': l:maxh,
         \ 'cursorline': 1,
         \ 'filter': 'wplus#theme#_filter',
         \ 'mapping': 0,

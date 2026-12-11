@@ -16,6 +16,18 @@ endfunction
 
 function! wplus#bufdelete#delete(force, wipeout) abort
     let l:curbuf = bufnr('%')
+    let l:bt = getbufvar(l:curbuf, '&buftype')
+
+    if l:bt ==# 'quickfix'
+        call wplus#util#warn_msg('bufdelete', 'cannot delete quickfix buffer')
+        return
+    endif
+
+    if l:bt ==# 'terminal' && !a:force
+                \ && exists('*wplus#terminal#is_running') && wplus#terminal#is_running(l:curbuf)
+        call wplus#util#warn_msg('bufdelete', 'terminal is running (use ! to force)')
+        return
+    endif
 
     if !a:force && getbufvar(l:curbuf, '&modified')
         echohl WarningMsg
@@ -24,23 +36,28 @@ function! wplus#bufdelete#delete(force, wipeout) abort
         return
     endif
 
-    " Find a suitable buffer to switch to in each window that shows curbuf
+    " Find a suitable buffer to switch to in each window across all tabs
     let l:target = s:pick_altbuf(l:curbuf)
+    let l:orig_tab = tabpagenr()
+    let l:orig_win = win_getid()
 
-    " Switch every window showing this buffer to the target
-    let l:cur_win = winnr()
-    for l:win in range(1, winnr('$'))
-        if winbufnr(l:win) == l:curbuf
-            execute l:win . 'wincmd w'
+    for l:w in getwininfo()
+        if l:w.bufnr == l:curbuf && win_gotoid(l:w.winid)
             if l:target == -1
-                " No other buffer — open empty buffer
                 enew
+                let l:target = bufnr('%')
             else
                 execute 'buffer ' . l:target
             endif
         endif
     endfor
-    execute l:cur_win . 'wincmd w'
+
+    if l:orig_tab <= tabpagenr('$')
+        silent! execute 'tabnext' l:orig_tab
+    endif
+    if win_id2tabwin(l:orig_win) != [0, 0]
+        call win_gotoid(l:orig_win)
+    endif
 
     " Now delete/wipeout the original buffer
     let l:cmd = a:wipeout ? 'bwipeout' : 'bdelete'
