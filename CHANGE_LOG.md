@@ -8,6 +8,7 @@
   - **Fuzzy 심볼 점프**: `:WlspDocSymbols`(`<leader>ls`) 및 `:WlspSymbols` 결과를 2-Pane 미리보기 팝업으로 탐색·점프.
   - **인라인 EOL 가상 진단 & `:WlspVirtualDiag`**: 각 줄 끝 최고 심각도 진단 가상 텍스트 표시(`g:wplus_lsp_virtual_diag`).
   - **Hover 진단 병합 & 스크롤 포커스**: 현재 줄 진단을 Hover 상단에 함께 표시하며, 수동 `:WlspHover` 2회 호출 시 팝업 내부 스크롤(`j`/`k`/`<C-d>`/`<C-u>`/`q`) 전환.
+  - **Hover 설명 번역**: `g:wplus_lsp_hover_translate`를 켜면 설정한 AI 제공자가 심볼 설명을 한국어로 번역하고, 코드와 진단은 원문 그대로 표시.
   - **`:WlspInfo` / `:WlspRestart`**: 현재 버퍼의 LSP 설정·실행 서버 상태 확인 및 크래시 백오프 초기화 후 즉시 재시작.
   - **상태바 Breadcrumbs**: 캐시된 `documentSymbol` 기반으로 상태바에 현재 함수·클래스 경로 표시(`g:wplus_statusline_breadcrumbs`).
 - **Git 워크플로우 확장**: `:WgitStatus` 내 인라인 Diff 미리보기(`p` 토글) 및 변경 취소(`X` 확인), 브랜치 전환/생성 피커 `:WgitBranch`, 커밋 로그·Diff 뷰어 연계 `:WgitLog` 추가.
@@ -18,6 +19,7 @@
 ### 🛡️ 전체 모듈 안정화·보안·호환성 개선
 - **LSP 프레이밍·UTF-16·비동기 안전성**: UTF-8 `Content-Length` 바이트 슬라이싱 오류 수정, UTF-16 ↔ UTF-8 컬럼 변환 일원화(`compute_change_range`/진단/하이라이트/인레이 힌트/링크/참조/자동완성), 전체 문서 편집 시 빈 줄 유령 추가 방지, 비동기 콜백의 버퍼·URI·모드 검증 및 서버 크래시 백오프(60초 내 3회 재시작 제한) 추가. `:WplusHealth`에서 활성 LSP 서버 상태 요약을 확인 가능.
 - **AI Fail-Closed 보안 & 스트림 보호**: `.env`/개인키/리터럴 비밀(JSON·YAML·TOML·JWT·Stripe 등) 탐지·차단 강화, 심볼릭 링크 해결 및 대소문자 무관 민감 파일 검사, 비 FIM 제안의 `prefix+suffix` 통합 검사, `0600` 임시 설정 사전 보호 및 `v:null`/non-Dict JSON 응답 방어.
+- **AI 요청 전송 복구**: curl 임시 설정 파일의 권한 설정 결과를 올바르게 판정해 `0600` 권한을 설정한 뒤 요청을 전송.
 - **코드 실행(`run`) & 포매터(`format`)·아웃라인(`outline`)·폴드(`fold`)·대용량(`largefile`)**: `%o` 임시 바이너리 정리 및 종료 코드 보존, `\&~` 치환 이스케이프 보정, `BufWritePre` 동기 포매팅 전용 경로, `b:wplus_largefile` 일괄 보호 및 중첩 폴드 종료 경계 수정.
 - **Markdown 라이브 미리보기**: Python 로컬 서버 `mimetypes` 누락 수정, `~~~` 펜스 정규식 및 URL 제어문자 정제 수정, 버퍼 정리(`BufUnload`/`BufWipeout`)·오류 콜백·공백 포함 브라우저 경로 처리 개선.
 - **탐색·Git·검색·편집 데이터 안전성**: 멀티바이트(한글) 경로·팝업 너비 처리 및 `-c core.quotePath=false` 적용(`explorer`, `gitstatus`, `diffview`, `keys`), 덮어쓰기·비어있지 않은 숨김파일 디렉터리 삭제 보호, strict 충돌 마커 앵커, `:grep`/파인더/하푼 레이스·창 복원 가드, `surround` 멀티바이트/입력 취소 및 `multicursor` 버퍼 안전성 개선.

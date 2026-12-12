@@ -122,6 +122,7 @@ let g:wplus_lsp_diag_delay   = 300        " 진단 갱신 지연 (ms)
 let g:wplus_lsp_auto_complete = 1         " 타이핑 중 자동완성 트리거
 let g:wplus_lsp_auto_hover = 1            " 커서 정지 시 심볼 정보 자동 표시
 let g:wplus_lsp_hover_delay = 1000        " 자동 Hover 지연 (ms)
+let g:wplus_lsp_hover_translate = 0      " AI 제공자로 Hover 설명을 한국어로 번역 (선택)
 let g:wplus_lsp_virtual_diag = 1          " 줄 끝 인라인 진단 가상 텍스트 표시
 let g:wplus_lsp_complete_delay = 300      " 자동완성 트리거 지연 (ms)
 let g:wplus_lsp_complete_min_chars = 2    " 식별자 자동완성 최소 길이
@@ -192,6 +193,14 @@ let g:wplus_markdown_scroll_sync  = 1      " 라이브 서버에서 커서 위�
 ```
 
 ---
+
+### 호버 설명 번역
+
+`.vimrc`에서 `let g:wplus_lsp_hover_translate = 1`을 설정하고 Vim을 다시 시작하세요. [AI 제공자와 모델](#ai-모듈) 설정을 사용하며 자동 호버와 `:WlspHover`에 모두 적용됩니다.
+
+팝업은 원문을 먼저 열고, 같은 심볼에 머무르는 동안 번역이 도착하면 설명 부분을 갱신합니다. 코드 블록, 인라인 코드, 진단 메시지는 원문 그대로 표시됩니다. 코드와 설명의 경계가 모호한 평문, 지원하지 않는 Markdown 구조, 번역 실패 시에는 원문을 표시합니다.
+
+이 옵션을 켜면 설명 문구가 설정한 AI 제공자로 전송됩니다. 기존 AI 민감정보 검사 설정을 적용하며, 기본값은 `0`입니다.
 
 ## AI 모듈
 

@@ -507,3 +507,17 @@ function! Test_ai_provider_handles_non_dict_json_and_commit_escapes() abort
     endtry
 endfunction
 
+
+function! Test_ai_curl_config_has_private_permissions() abort
+    if !has('unix') | return | endif
+    let l:file = wplus#ai#http#write_curl_config(['Content-Type: application/json'])
+    try
+        call assert_false(empty(l:file), 'permission setup should allow the request')
+        if !empty(l:file)
+            call assert_equal('rw-------', getfperm(l:file))
+            call assert_equal(['header = "Content-Type: application/json"'], readfile(l:file))
+        endif
+    finally
+        call wplus#ai#http#cleanup_curl_config(l:file)
+    endtry
+endfunction

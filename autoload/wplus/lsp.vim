@@ -15,6 +15,7 @@ let s:auto_hover_popup = 0
 let s:hover_winid = -1
 let s:hover_focused = 0
 let s:hover_lines = []
+let s:hover_translation = {}
 let s:sig_winid   = -1
 let s:def_cache   = {} " uri:line:col -> {result, timestamp} (with TTL)
 let s:ref_cache   = {} " uri:line:col -> {result, timestamp} (with TTL)
@@ -35,13 +36,14 @@ let g:wplus_lsp_native_keymaps = get(g:, 'wplus_lsp_native_keymaps', 0)
 let g:wplus_lsp_auto_complete   = get(g:, 'wplus_lsp_auto_complete',   1)
 let g:wplus_lsp_auto_hover      = get(g:, 'wplus_lsp_auto_hover',      1)
 let g:wplus_lsp_hover_delay     = get(g:, 'wplus_lsp_hover_delay',     1000)
+let g:wplus_lsp_hover_translate = get(g:, 'wplus_lsp_hover_translate', 0)
 let g:wplus_lsp_complete_delay  = get(g:, 'wplus_lsp_complete_delay',  300)
 let g:wplus_lsp_virtual_diag    = get(g:, 'wplus_lsp_virtual_diag',    1)
 " Show identifier completion after a short token, while still relying on
 " server triggerCharacters for punctuation-driven member completion.
 let g:wplus_lsp_complete_min_chars = get(g:, 'wplus_lsp_complete_min_chars', 2)
 let g:wplus_python_venv            = get(g:, 'wplus_python_venv',            '')
-let g:wplus_lsp_servers = get(g:, 'wplus_lsp_servers', {
+let s:default_lsp_servers = {
     \ 'go': ['gopls'],
     \ 'c': ['clangd'],
     \ 'cpp': ['clangd'],
@@ -60,7 +62,23 @@ let g:wplus_lsp_servers = get(g:, 'wplus_lsp_servers', {
     \ 'bash': ['bash-language-server', 'start'],
     \ 'lua': ['lua-language-server'],
     \ 'markdown': ['marksman', 'server'],
-    \ })
+    \ 'cs': [
+    \   {'cmd': ['csharp-ls']},
+    \   {'cmd': ['omnisharp', '--languageserver']},
+    \   {'cmd': ['OmniSharp', '--languageserver']},
+    \ ],
+    \ }
+let s:user_lsp_servers = get(g:, 'wplus_lsp_servers', {})
+let g:wplus_lsp_servers = extend(
+    \ deepcopy(s:default_lsp_servers),
+    \ type(s:user_lsp_servers) == v:t_dict ? s:user_lsp_servers : {})
+let s:language_id_map = {
+    \ 'cs': 'csharp',
+    \ }
+
+function! s:language_id(ft) abort
+    return get(s:language_id_map, a:ft, a:ft)
+endfunction
 let s:CONTENT_LENGTH_PREFIX     = 'Content-Length: '
 let s:timeout_timer             = -1
 let s:auto_complete_timer       = -1
@@ -240,7 +258,7 @@ function! s:did_open(ft, ...) abort
     call setbufvar(l:buf, 'wplus_lsp_version', 1)
     call setbufvar(l:buf, 'wplus_lsp_prev_lines', l:lines)
     let l:server.opened_uris[l:uri] = 1
-    let l:language = getbufvar(l:buf, '&filetype')
+    let l:language = s:language_id(getbufvar(l:buf, '&filetype'))
     let l:params = {'textDocument': {'uri': l:uri, 'languageId': l:language, 'version': 1, 'text': join(l:lines, "\n") . "\n"}}
     call s:send(a:ft, 'textDocument/didOpen', l:params, 1)
     if l:buf == bufnr('%')
@@ -639,14 +657,16 @@ function! s:start_server(ft) abort
     let s:servers[a:ft] = s:root_servers[l:key]
     let s:active_root_keys[a:ft] = l:key
     call setbufvar(bufnr('%'), 'wplus_lsp_server_key', l:key)
+    let l:root_uri = s:get_uri(l:root)
     call s:send(a:ft, 'initialize', {
         \ 'processId': getpid(),
-        \ 'rootUri': s:get_uri(l:root),
+        \ 'rootUri': l:root_uri,
+        \ 'workspaceFolders': [{'uri': l:root_uri, 'name': fnamemodify(l:root, ':t')}],
         \ 'capabilities': {
-        \   'workspace': {'configuration': v:true},
+        \   'workspace': {'configuration': v:true, 'workspaceFolders': v:true},
         \   'textDocument': {
         \   'synchronization': {'didChange': 1, 'willSave': v:true, 'didSave': v:true},
-        \   'hover': {'contentFormat': ['plaintext', 'markdown']},
+        \   'hover': {'contentFormat': g:wplus_lsp_hover_translate is# 1 ? ['markdown', 'plaintext'] : ['plaintext', 'markdown']},
         \   'definition': {'dynamicRegistration': v:true},
         \   'references': {'dynamicRegistration': v:true},
         \   'completion': {'completionItem': {'snippetSupport': v:true, 'documentationFormat': ['plaintext', 'markdown']}},
@@ -1429,11 +1449,32 @@ function! s:close_auto_hover_popup() abort
     endif
 endfunction
 
-function! wplus#lsp#close_hover() abort
-    call s:close_popup(s:hover_winid)
+function! s:cancel_hover_translation() abort
+    let l:request = get(s:hover_translation, 'request', '')
+    let s:hover_translation = {}
+    if type(l:request) == v:t_string && !empty(l:request)
+        call wplus#ai#http#cancel_request(l:request)
+    endif
+endfunction
+
+function! s:detach_hover_popup() abort
+    let l:winid = s:hover_winid
     let s:hover_winid = -1
+    call s:close_popup(l:winid)
+endfunction
+
+function! wplus#lsp#close_hover() abort
+    call s:cancel_hover_translation()
+    call s:detach_hover_popup()
     let s:auto_hover_popup = 0
     let s:hover_focused = 0
+endfunction
+
+function! s:on_hover_closed(winid, result) abort
+    if a:winid == s:hover_winid
+        let s:hover_winid = -1
+        call wplus#lsp#close_hover()
+    endif
 endfunction
 
 function! s:auto_hover_callback(timer) abort
@@ -1486,7 +1527,7 @@ endfunction
 
 function! s:focus_hover_popup() abort
     if empty(s:hover_lines) || !exists('*popup_create') | return | endif
-    call s:close_popup(s:hover_winid)
+    call s:detach_hover_popup()
     let l:maxw = min([80, max([30, &columns - 6])])
     let l:maxh = min([20, max([5, &lines - 6])])
     let s:hover_winid = popup_create(s:hover_lines, wplus#util#popup_options({
@@ -1497,6 +1538,7 @@ function! s:focus_hover_popup() abort
         \ 'maxheight': l:maxh,
         \ 'scrollbar': 1,
         \ 'filter': 'wplus#lsp#_hover_filter',
+        \ 'callback': function('s:on_hover_closed'),
         \ 'mapping': 0,
         \ }))
     let s:auto_hover_popup = 0
@@ -2282,6 +2324,35 @@ function! wplus#lsp#request_fold_ranges(...) abort
     call s:send(l:ft, 'textDocument/foldingRange', {'textDocument': {'uri': l:uri}})
 endfunction
 
+function! s:apply_hover_translation(context, response) abort
+    if s:hover_translation isnot a:context | return | endif
+    let s:hover_translation = {}
+    if g:wplus_lsp_hover_translate isnot# 1 || !get(g:, 'wplus_ai_enabled', 1)
+        \ || [win_getid(), bufnr('%'), b:changedtick, getpos('.')] != a:context.location
+        \ || empty(popup_getpos(s:hover_winid))
+        return
+    endif
+    let l:lines = wplus#lsp#hover#apply(s:hover_lines, a:context.spans, a:context.offset, a:response)
+    if !empty(l:lines)
+        let s:hover_lines = l:lines
+        call popup_settext(s:hover_winid, s:hover_lines)
+    endif
+endfunction
+
+function! s:translate_hover(content, offset) abort
+    if empty(a:content.spans) || wplus#ai#security#is_sensitive(join(a:content.lines, "\n"))
+        return
+    endif
+    let l:context = {
+        \ 'location': [win_getid(), bufnr('%'), b:changedtick, getpos('.')],
+        \ 'spans': a:content.spans,
+        \ 'offset': a:offset,
+        \ }
+    let s:hover_translation = l:context
+    let l:fragments = map(copy(a:content.spans), 'v:val.text')
+    let l:context.request = wplus#ai#translate_hover(l:fragments, function('s:apply_hover_translation', [l:context]))
+endfunction
+
 function! s:show_hover(result, ...) abort
     let l:is_auto = a:0 ? a:1 : 0
     if l:is_auto
@@ -2292,21 +2363,9 @@ function! s:show_hover(result, ...) abort
         endif
     endif
     if type(a:result) != v:t_dict || !has_key(a:result, 'contents') | return | endif
-    let l:contents = a:result.contents
-    let l:lines = []
-    if type(l:contents) == v:t_string
-        let l:lines = split(l:contents, "\n")
-    elseif type(l:contents) == v:t_dict && type(get(l:contents, 'value', v:null)) == v:t_string
-        let l:lines = split(l:contents.value, "\n")
-    elseif type(l:contents) == v:t_list
-        for l:item in l:contents
-            if type(l:item) == v:t_string
-                call extend(l:lines, split(l:item, "\n"))
-            elseif type(l:item) == v:t_dict && type(get(l:item, 'value', v:null)) == v:t_string
-                call extend(l:lines, split(l:item.value, "\n"))
-            endif
-        endfor
-    endif
+    let l:translate = g:wplus_lsp_hover_translate is# 1 && get(g:, 'wplus_ai_enabled', 1)
+    let l:content = wplus#lsp#hover#content(a:result.contents, l:translate)
+    let l:lines = l:content.lines
     if empty(l:lines) | return | endif
     let l:line_diags = get(get(b:, 'wplus_lsp_diags', {}), line('.'), [])
     if !empty(l:line_diags)
@@ -2323,17 +2382,20 @@ function! s:show_hover(result, ...) abort
             let l:lines = l:diag_header + l:lines
         endif
     endif
-    let s:hover_lines = copy(l:lines)
-    let s:hover_focused = 0
-    call s:close_popup(s:hover_winid)
+    call wplus#lsp#close_hover()
+    let s:hover_lines = l:lines
     let s:hover_winid = popup_create(l:lines, wplus#util#popup_options({
         \ 'line': 'cursor-1',
         \ 'col': 'cursor',
         \ 'moved': 'any',
+        \ 'callback': function('s:on_hover_closed'),
         \ 'maxwidth': min([80, max([30, &columns - 6])]),
         \ 'maxheight': min([20, max([5, &lines - 6])]),
         \ }))
     let s:auto_hover_popup = l:is_auto
+    if s:hover_winid > 0 && l:translate
+        call s:translate_hover(l:content, len(l:lines) - len(l:content.lines))
+    endif
 endfunction
 
 function! s:show_signature_help(result, ...) abort
@@ -3170,6 +3232,10 @@ endfunction
 
 function! wplus#lsp#_test_resolve_server_config(ft, root) abort
     return s:resolve_server_config(a:ft, a:root)
+endfunction
+
+function! wplus#lsp#_test_language_id(ft) abort
+    return s:language_id(a:ft)
 endfunction
 
 function! wplus#lsp#_test_find_python_venv(root) abort

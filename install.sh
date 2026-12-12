@@ -303,6 +303,7 @@ install_lsp_servers() {
     local need_rust_analyzer=0
     local need_clangd=0
     local need_marksman=0
+    local need_csharp_ls=0
     local marksman_asset=""
 
     case "$(uname -s):$(uname -m)" in
@@ -352,6 +353,10 @@ install_lsp_servers() {
             missing_labels+=("marksman(Markdown)")
         fi
     fi
+    if command -v dotnet >/dev/null 2>&1 && ! command -v csharp-ls >/dev/null 2>&1 && ! command -v omnisharp >/dev/null 2>&1 && ! command -v OmniSharp >/dev/null 2>&1; then
+        need_csharp_ls=1
+        missing_labels+=("csharp-ls(C#)")
+    fi
 
     if [[ ${#missing_labels[@]} -eq 0 ]]; then
         info "설치 가능한 LSP 언어 서버가 이미 모두 준비되어 있습니다."
@@ -397,6 +402,10 @@ install_lsp_servers() {
                     warn "marksman 설치 실패"
                 fi
             fi
+        fi
+        if [[ "$need_csharp_ls" == "1" ]]; then
+            info "실행: dotnet tool install --global csharp-ls"
+            dotnet tool install --global csharp-ls || warn "csharp-ls 설치 실패"
         fi
     else
         info "LSP 서버 설치를 건너뛰었습니다. (나중에 SETUP.md 참고)"

@@ -69,6 +69,9 @@ npm install -g typescript-language-server
 
 # Rust
 rustup component add rust-analyzer
+
+# C#
+dotnet tool install --global csharp-ls
 ```
 
 **LSP Inlay Hints** (타입·파라미터 힌트):

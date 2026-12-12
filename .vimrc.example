@@ -63,6 +63,7 @@ let g:wplus_lsp_debug = 0
 let g:wplus_lsp_log_enabled = 0         " 디버그 로그 파일 (lsp.log)
 let g:wplus_lsp_auto_hover = 1           " 커서 정지 시 심볼 정보 자동 표시
 let g:wplus_lsp_hover_delay = 1000       " 자동 Hover 지연 (ms)
+let g:wplus_lsp_hover_translate = 0      " AI 제공자로 Hover 설명을 한국어로 번역 (선택)
 let g:wplus_lsp_inlay_hints = 1         " Inlay Hints 가상 텍스트 표시
 let g:wplus_lsp_virtual_diag = 1        " 줄 끝 인라인 진단 가상 텍스트 표시
 let g:wplus_statusline_breadcrumbs = 1  " 상태바 현재 심볼 경로 표시
@@ -82,7 +83,12 @@ let g:wplus_lsp_servers = {
     \ 'bash': { 'cmd': ['bash-language-server', 'start'] },
     \ 'yaml': { 'cmd': ['yaml-language-server', '--stdio'] },
     \ 'vim': { 'cmd': ['vim-language-server', '--stdio'] },
-    \ 'markdown': { 'cmd': ['marksman', 'server'] }
+    \ 'markdown': { 'cmd': ['marksman', 'server'] },
+    \ 'cs': [
+    \   { 'cmd': ['csharp-ls'] },
+    \   { 'cmd': ['omnisharp', '--languageserver'] },
+    \   { 'cmd': ['OmniSharp', '--languageserver'] },
+    \ ]
 \ }
 let g:wplus_lsp_definition_split = 0    " 0=same, 1=split, 2=vsplit, 3=tab
 let g:wplus_lsp_cache_ttl = 300         " 캐시 유효시간(초)
