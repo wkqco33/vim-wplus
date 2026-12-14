@@ -643,6 +643,7 @@ function! s:start_server(ft) abort
     let s:root_servers[l:key] = {
         \ 'key': l:key,
         \ 'ft': a:ft,
+        \ 'name': fnamemodify(l:cmd[0], ':t'),
         \ 'job': l:job,
         \ 'root': l:root,
         \ 'python_path': l:python_path,
@@ -896,7 +897,8 @@ function! s:handle_request_result(ft, method, result, ...) abort
     elseif a:method ==# 'textDocument/typeDefinition' || a:method ==# 'textDocument/implementation'
         call s:goto_location(a:result)
     elseif a:method ==# 'textDocument/hover'
-        call s:show_hover(a:result, get(l:req, 'tag', '') ==# 'auto_hover')
+        let l:server = get(get(s:servers, a:ft, {}), 'name', '')
+        call s:show_hover(a:result, get(l:req, 'tag', '') ==# 'auto_hover', l:server)
     elseif a:method ==# 'textDocument/references'
         call s:show_references(a:result)
     elseif a:method ==# 'textDocument/completion'
@@ -2353,9 +2355,8 @@ function! s:translate_hover(content, offset) abort
     let l:context.request = wplus#ai#translate_hover(l:fragments, function('s:apply_hover_translation', [l:context]))
 endfunction
 
-function! s:show_hover(result, ...) abort
-    let l:is_auto = a:0 ? a:1 : 0
-    if l:is_auto
+function! s:show_hover(result, is_auto, server) abort
+    if a:is_auto
         if mode(1) !=# 'n' | return | endif
         if exists('*popup_list')
             let l:others = filter(popup_list(), 'v:val != s:hover_winid')
@@ -2364,7 +2365,7 @@ function! s:show_hover(result, ...) abort
     endif
     if type(a:result) != v:t_dict || !has_key(a:result, 'contents') | return | endif
     let l:translate = g:wplus_lsp_hover_translate is# 1 && get(g:, 'wplus_ai_enabled', 1)
-    let l:content = wplus#lsp#hover#content(a:result.contents, l:translate)
+    let l:content = wplus#lsp#hover#content(a:result.contents, l:translate, &l:filetype, a:server)
     let l:lines = l:content.lines
     if empty(l:lines) | return | endif
     let l:line_diags = get(get(b:, 'wplus_lsp_diags', {}), line('.'), [])
@@ -2392,7 +2393,7 @@ function! s:show_hover(result, ...) abort
         \ 'maxwidth': min([80, max([30, &columns - 6])]),
         \ 'maxheight': min([20, max([5, &lines - 6])]),
         \ }))
-    let s:auto_hover_popup = l:is_auto
+    let s:auto_hover_popup = a:is_auto
     if s:hover_winid > 0 && l:translate
         call s:translate_hover(l:content, len(l:lines) - len(l:content.lines))
     endif
@@ -3186,8 +3187,8 @@ function! wplus#lsp#_test_col_to_lsp_character(text, byte_col) abort
     return s:col_to_lsp_character(a:text, a:byte_col)
 endfunction
 
-function! wplus#lsp#_test_show_hover(result, is_auto) abort
-    call s:show_hover(a:result, a:is_auto)
+function! wplus#lsp#_test_show_hover(result, is_auto, ...) abort
+    call s:show_hover(a:result, a:is_auto, get(a:000, 0, ''))
 endfunction
 
 function! wplus#lsp#_test_hover_winid() abort

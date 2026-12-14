@@ -1,5 +1,9 @@
 " Preserve the original hover lines and track only prose spans for translation.
 
+let s:documentation_servers = ['vscode-html-language-server', 'vscode-css-language-server',
+    \ 'vscode-json-language-server', 'yaml-language-server', 'marksman']
+let s:inline_markup = '\m\[[^][]*\](\%([^()[:space:]]\|([^()[:space:]]*)\)\+)\|`\+'
+
 function! s:add_span(line, row, start, end, spans) abort
     let l:text = strpart(a:line, a:start, a:end - a:start)
     let l:prose = trim(l:text)
@@ -14,40 +18,51 @@ function! s:add_span(line, row, start, end, spans) abort
 endfunction
 
 function! s:prose_spans(line, row) abort
-    " Keep indented code, compound Markdown, and apparent declarations intact.
-    let l:skip = a:line =~# '\v^( *([#>*+-]|\d+[.)])\s|\s*\k+\s*\(|\s*%(class|def|fn|func|let|const|var|type)\s)'
-        \ || a:line =~# '\m[][<>|\\]'
     if a:line =~# '\v^( {4}| *\t)' | return [] | endif
-    if a:line =~# '\m\\' && stridx(a:line, '`') >= 0 | return v:null | endif
+    " Some servers escape final punctuation in prose. Keep it in the popup.
+    let l:punctuation = match(a:line, '\m\%(\\[.!?]\)\+[ \t]*$')
+    let l:line = l:punctuation < 0 ? a:line : strpart(a:line, 0, l:punctuation)
+    if l:line =~# '\m\\' && stridx(l:line, '`') >= 0 | return v:null | endif
+
+    let l:prefix = matchstr(l:line, '\m^ \{0,3}\%(#\{1,6}\|[-+*]\|[0-9]\+[.)]\)\s\+')
+    let l:start = strlen(l:prefix)
+    " Preserve block quotes, images, indented list code, and encoded syntax tokens.
+    let l:skip = l:line =~# '\m^ *>\|!\[\|&[lg]t;'
+        \ || l:prefix =~# '\m \{5,}$\|\t'
+        \ || strpart(l:line, l:start) =~# '\v^(\s*\k+\s*\(|\s*%(class|def|fn|func|let|const|var|type)\s)'
     let l:spans = []
-    let l:start = 0
     while 1
-        let [l:ticks, l:open, l:after] = matchstrpos(a:line, '\m`\+', l:start)
-        if l:open < 0
-            call s:add_span(a:line, a:row, l:start, strlen(a:line), l:spans)
-            return l:skip ? [] : l:spans
+        let [l:markup, l:open, l:after] = matchstrpos(l:line, s:inline_markup, l:start)
+        let l:end = l:open < 0 ? strlen(l:line) : l:open
+        let l:skip = l:skip || strpart(l:line, l:start, l:end - l:start) =~# '\m[][<>|\\]'
+        if !l:skip
+            call s:add_span(l:line, a:row, l:start, l:end, l:spans)
         endif
-        call s:add_span(a:line, a:row, l:start, l:open, l:spans)
+        if l:open < 0 | return l:skip ? [] : l:spans | endif
+        if l:markup[0] ==# '['
+            let l:start = l:after
+            continue
+        endif
         " A closing run must have exactly as many backticks as the opening run.
-        let l:close = '\m`\@<!' . l:ticks . '`\@!'
-        let l:start = matchend(a:line, l:close, l:after)
+        let l:close = '\m`\@<!' . l:markup . '`\@!'
+        let l:start = matchend(l:line, l:close, l:after)
         if l:start < 0
             return v:null
         endif
     endwhile
 endfunction
 
-function! s:markdown_spans(lines, offset, has_typed_code) abort
+function! s:markdown_spans(lines, offset, has_context) abort
     let l:spans = []
     let l:fence = ''
-    let l:has_code = a:has_typed_code
+    let l:has_context = a:has_context
     let l:row = a:offset - 1
     for l:line in a:lines
         let l:row += 1
         if !empty(l:fence)
             if l:line =~# l:fence
                 let l:fence = ''
-                let l:has_code = 1
+                let l:has_context = 1
             endif
             continue
         endif
@@ -64,10 +79,20 @@ function! s:markdown_spans(lines, offset, has_typed_code) abort
             call extend(l:spans, l:line_spans)
         endif
     endfor
-    return empty(l:fence) && l:has_code ? l:spans : []
+    return empty(l:fence) && l:has_context ? l:spans : []
 endfunction
 
-function! wplus#lsp#hover#content(contents, translate) abort
+function! s:bash_comment_spans(lines, offset) abort
+    " Bash Language Server puts declaration comments in a literal text fence.
+    if len(a:lines) < 5 || a:lines[1] !=# '' || a:lines[2] !=# '```txt' || a:lines[-1] !=# '```'
+        return []
+    endif
+    " The server can include a shebang with its leading hash removed.
+    let l:start = a:lines[3] =~# '\m^!\S' ? 4 : 3
+    return s:markdown_spans(a:lines[l:start : -2], a:offset + l:start, 1)
+endfunction
+
+function! wplus#lsp#hover#content(contents, translate, filetype, server) abort
     let l:items = type(a:contents) == v:t_list ? a:contents : [a:contents]
     let l:has_typed_code = a:translate && type(a:contents) == v:t_list
         \ && !empty(filter(copy(l:items), 'type(v:val) == v:t_dict && type(get(v:val, "language", v:null)) == v:t_string && !empty(v:val.language) && type(get(v:val, "value", v:null)) == v:t_string && !empty(trim(v:val.value))'))
@@ -79,7 +104,15 @@ function! wplus#lsp#hover#content(contents, translate) abort
         let l:lines = split(l:value, "\n")
         let l:markdown = !l:dict || (get(l:item, 'kind', '') is# 'markdown' && !has_key(l:item, 'language'))
         if a:translate && l:markdown
-            call extend(l:content.spans, s:markdown_spans(l:lines, len(l:content.lines), l:has_typed_code))
+            let l:offset = len(l:content.lines)
+            " The JSON server also returns schema descriptions as MarkedString arrays.
+            let l:documentation = l:dict ? index(s:documentation_servers, a:server) >= 0
+                \ : a:server ==# 'vscode-json-language-server' && type(a:contents) == v:t_list
+            let l:bash_symbol = l:dict && a:filetype =~# '\m^\%(sh\|bash\|shellscript\)$'
+                \ && get(l:lines, 0, '') =~# '\m^\%(Function\|Variable\|Keyword\): \*\*.\+\*\* - \*defined \%(on line [0-9]\+\|in .\+\)\*$'
+            let l:spans = l:bash_symbol ? s:bash_comment_spans(l:lines, l:offset)
+                \ : s:markdown_spans(l:lines, l:offset, l:has_typed_code || l:documentation)
+            call extend(l:content.spans, l:spans)
         endif
         call extend(l:content.lines, l:lines)
     endfor

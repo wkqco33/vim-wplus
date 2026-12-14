@@ -28,8 +28,8 @@ function! s:cleanup(config) abort
     bwipeout!
 endfunction
 
-function! s:show(contents) abort
-    call wplus#lsp#_test_show_hover({'contents': a:contents}, 0)
+function! s:show(contents, ...) abort
+    call call('wplus#lsp#_test_show_hover', [{'contents': a:contents}, 0] + a:000)
 endfunction
 
 function! s:lines() abort
@@ -89,6 +89,117 @@ function! Test_lsp_hover_translates_fenced_legacy_markdown() abort
             let l:original[-1] = '파일을 읽습니다.'
             call assert_equal(l:original, s:lines())
         endif
+    finally
+        call s:cleanup(l:config)
+    endtry
+endfunction
+
+function! Test_lsp_hover_translates_documentation_without_code() abort
+    let l:config = s:setup()
+    try
+        let l:cases = [
+            \ ['vscode-html-language-server', {'kind': 'markdown', 'value': "The input element represents a typed data field.\n\n![Baseline icon](data:image/svg+xml;base64,abc) Browser support\n\n[MDN Reference](https://example.test/input)"},
+            \  ['The input element represents a typed data field.'], ['입력란입니다.'],
+            \  ['입력란입니다.', '', '![Baseline icon](data:image/svg+xml;base64,abc) Browser support', '', '[MDN Reference](https://example.test/input)']],
+            \ ['vscode-css-language-server', {'kind': 'markdown', 'value': "Sets the color of an element\\.\n\nSyntax: &lt;color&gt;"},
+            \  ['Sets the color of an element'], ['요소의 색을 지정합니다'], ['요소의 색을 지정합니다\.', '', 'Syntax: &lt;color&gt;']],
+            \ ['vscode-json-language-server', ['Return the configured value\.'],
+            \  ['Return the configured value'], ['설정값을 반환합니다'], ['설정값을 반환합니다\.']],
+            \ ['yaml-language-server', {'kind': 'markdown', 'value': "Choose the `safe` value.\n\n- Keep defaults."},
+            \  ['Choose the', 'value.', 'Keep defaults.'], ['선택할 값은', '입니다.', '기본값을 유지합니다.'],
+            \  ['선택할 값은 `safe` 입니다.', '', '- 기본값을 유지합니다.']],
+            \ ['marksman', {'kind': 'markdown', 'value': "# Config\n\nReturn the configured value.\n\n- Keep defaults."},
+            \  ['Config', 'Return the configured value.', 'Keep defaults.'], ['설정', '설정값을 반환합니다.', '기본값을 유지합니다.'],
+            \  ['# 설정', '', '설정값을 반환합니다.', '', '- 기본값을 유지합니다.']],
+            \ ]
+        for [l:server, l:contents, l:payload, l:reply, l:lines] in l:cases
+            let s:requests = []
+            call s:show(l:contents, l:server)
+            call assert_equal([l:payload], map(copy(s:requests), 'v:val.payload'), l:server)
+            if !empty(s:requests)
+                call call(s:requests[0].reply, [json_encode(l:reply)])
+                call assert_equal(l:lines, s:lines(), l:server)
+            endif
+        endfor
+    finally
+        call s:cleanup(l:config)
+    endtry
+endfunction
+
+function! Test_lsp_hover_translates_link_and_list_prose() abort
+    let l:config = s:setup()
+    try
+        let l:original = ['```go', 'func ReadConfig() int', '```', '',
+            \ 'See [fmt.Println](https://example.test/Println) for details.',
+            \ '- Keep the input unchanged.', '2. Uses `CONFIG_PATH` by default.',
+            \ '    example_call()', '| Name | Meaning |', '> Leave this block quote.', '-     indented shell command',
+            \ '[Broken link](https://example.test', '[reference]: https://example.test']
+        call s:show({'kind': 'markdown', 'value': join(l:original, "\n")})
+        call assert_equal([['See', 'for details.', 'Keep the input unchanged.', 'Uses', 'by default.']],
+            \ map(copy(s:requests), 'v:val.payload'))
+        if !empty(s:requests)
+            call call(s:requests[0].reply, [json_encode(['참고', '자세한 설명', '입력을 유지합니다.',
+                \ '사용 대상', '기본값입니다.'])])
+            let l:original[4:6] = ['참고 [fmt.Println](https://example.test/Println) 자세한 설명',
+                \ '- 입력을 유지합니다.', '2. 사용 대상 `CONFIG_PATH` 기본값입니다.']
+            call assert_equal(l:original, s:lines())
+        endif
+    finally
+        call s:cleanup(l:config)
+    endtry
+endfunction
+
+function! Test_lsp_hover_preserves_unverified_documentation() abort
+    let l:config = s:setup()
+    try
+        call s:show({'kind': 'markdown', 'value': 'Read the configured value.'}, 'custom-server')
+        call s:show({'kind': 'plaintext', 'value': "read_config settings.conf\nRead the configured value."}, 'yaml-language-server')
+        call s:show(['read_config settings.conf'], 'custom-server')
+        call s:show({'kind': 'markdown', 'value': "Read the configured value.\n\n- ```sh\nread_config settings.conf"}, 'marksman')
+        call s:show({'kind': 'markdown', 'value': "Read the configured value.\n[Broken link and `code\nUnclosed inline code."}, 'marksman')
+        call s:show({'kind': 'markdown', 'value': "Read the configured value.\napi_key='dummy-hover-credential'"}, 'yaml-language-server')
+        call assert_equal([], s:requests)
+    finally
+        call s:cleanup(l:config)
+    endtry
+endfunction
+
+function! Test_lsp_hover_translates_bash_symbol_comments() abort
+    let l:config = s:setup()
+    try
+        let &l:filetype = 'sh'
+        let l:original = ['Function: **read_config** - *defined on line 4*', '', '```txt',
+            \ '!/bin/bash', 'Read the configuration file.', 'Uses `CONFIG_PATH` by default.',
+            \ '~~~sh', 'read_config settings.conf', '~~~', '```']
+        call s:show({'kind': 'markdown', 'value': join(l:original, "\n")})
+        call assert_equal(l:original, s:lines())
+        call assert_equal([['Read the configuration file.', 'Uses', 'by default.']],
+            \ map(copy(s:requests), 'v:val.payload'))
+        if !empty(s:requests)
+            call call(s:requests[-1].reply, [json_encode(['설정 파일을 읽습니다.', '사용 값은', '기본값입니다.'])])
+            let l:original[4:5] = ['설정 파일을 읽습니다.', '사용 값은 `CONFIG_PATH` 기본값입니다.']
+            call assert_equal(l:original, s:lines())
+        endif
+
+        let &l:filetype = 'bash'
+        call s:show({'kind': 'markdown', 'value': "Variable: **CONFIG_PATH** - *defined on line 8*\n\n```txt\nPath to the configuration file.\n```"})
+        call assert_equal(['Path to the configuration file.'], get(get(s:requests, 1, {}), 'payload', []))
+    finally
+        call s:cleanup(l:config)
+    endtry
+endfunction
+
+function! Test_lsp_hover_preserves_unknown_and_sensitive_bash_content() abort
+    let l:config = s:setup()
+    try
+        let &l:filetype = 'sh'
+        let l:header = 'Function: **read_config** - *defined in lib/config.sh*'
+        call s:show({'kind': 'markdown', 'value': l:header})
+        call s:show({'kind': 'markdown', 'value': l:header . "\n\n```txt\nRead the configuration file."})
+        call s:show({'kind': 'markdown', 'value': l:header . "\n\n```txt\nRead the configuration file.\napi_key='dummy-hover-credential'\n```"})
+        call s:show({'kind': 'markdown', 'value': "```txt\nRead the configuration file.\n```"})
+        call s:show({'kind': 'markdown', 'value': "``` man\necho: echo [-neE] [arg ...]\n    Write arguments to the standard output.\n```"})
+        call assert_equal([], s:requests)
     finally
         call s:cleanup(l:config)
     endtry
