@@ -116,30 +116,41 @@ endfunction
 
 function! wplus#ai#provider#build_suggest_payload(prefix, suffix) abort
     if wplus#ai#provider#use_ollama_fim()
-        return wplus#ai#provider#build_ollama_fim_payload(a:prefix, a:suffix, g:wplus_ai_suggest_max_tokens, g:wplus_ai_suggest_temperature)
+        let l:bundle = wplus#ai#project_context#build_bundle(a:prefix, a:suffix, line('.'))
+        let l:fim_prefix = wplus#ai#project_context#format_fim_prefix(a:prefix, l:bundle, &filetype)
+        return wplus#ai#provider#build_ollama_fim_payload(l:fim_prefix, a:suffix, g:wplus_ai_suggest_max_tokens, g:wplus_ai_suggest_temperature)
     endif
     let l:prov = wplus#ai#provider#get(g:wplus_ai_provider)
     if empty(l:prov) | return '' | endif
 
-    " extract_symbols() must run first: it fills the cache with symbols, and
-    " get_scope() then reuses that cached entry. The reverse order would cache
-    " an empty symbol list and starve the suggestion prompt.
-    let l:symbols = wplus#ai#context#extract_symbols()
-    let l:scope = wplus#ai#context#get_scope()
-    let l:max_lines = get(g:, 'wplus_ai_suggest_max_lines', 3)
+    " build_bundle() runs extract_symbols() before get_scope() so get_scope()
+    " reuses the populated context cache entry.
+    let l:bundle = wplus#ai#project_context#build_bundle(a:prefix, a:suffix, line('.'))
+    let l:max_lines = get(g:, 'wplus_ai_suggest_max_lines', 5)
 
     let l:language = empty(&filetype) ? 'plain text' : &filetype
-    let l:filename = expand('%:t')
     let l:prompt = "Complete the code at <CURSOR>.\n"
         \ . "Language: " . l:language . "\n"
-    if !empty(l:filename)
-        let l:prompt .= "File: " . l:filename . "\n"
+    if !empty(l:bundle.path)
+        let l:prompt .= "File: " . l:bundle.path . "\n"
     endif
-    if !empty(l:scope)
-        let l:prompt .= "Enclosing scope: " . l:scope . "\n"
+    if !empty(l:bundle.scope)
+        let l:prompt .= "Enclosing scope: " . l:bundle.scope . "\n"
     endif
-    if !empty(l:symbols)
-        let l:prompt .= "Symbols defined nearby: " . join(l:symbols[:39], ', ') . "\n"
+    if !empty(l:bundle.symbols)
+        let l:prompt .= "Symbols defined nearby: " . join(l:bundle.symbols[:39], ', ') . "\n"
+    endif
+    if !empty(l:bundle.header)
+        let l:prompt .= "\n<FILE_HEADER>\n" . l:bundle.header . "\n</FILE_HEADER>\n"
+    endif
+    if !empty(l:bundle.diagnostics)
+        let l:prompt .= "\nDiagnostics nearby:\n" . l:bundle.diagnostics . "\n"
+    endif
+    if !empty(l:bundle.recent_edits)
+        let l:prompt .= "\n<RECENT_EDITS>\n" . l:bundle.recent_edits . "\n</RECENT_EDITS>\n"
+    endif
+    if !empty(l:bundle.snippets)
+        let l:prompt .= "\n<RELATED_CONTEXT>\n" . l:bundle.snippets . "\n</RELATED_CONTEXT>\n"
     endif
     " The marker is placed inline, exactly between prefix and suffix. Putting
     " it on its own line told the model the cursor was at the start of a new

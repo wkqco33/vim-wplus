@@ -75,6 +75,10 @@ function! s:find_alternate() abort
     return l:base . '.' . s:alt_map[l:ext][0]
 endfunction
 
+function! wplus#altfile#find() abort
+    return s:find_alternate()
+endfunction
+
 function! wplus#altfile#jump(cmd) abort
     let l:alt = s:find_alternate()
     if empty(l:alt)

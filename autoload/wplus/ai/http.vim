@@ -251,7 +251,7 @@ function! wplus#ai#http#send_suggest_request(prefix, suffix, prompt, OnComplete)
         endif
         let l:endpoint = g:wplus_ai_ollama_host . '/api/generate'
         let l:headers = ['Content-Type: application/json', 'Authorization: Bearer ollama']
-        let l:payload = wplus#ai#provider#build_ollama_fim_payload(a:prefix, a:suffix, g:wplus_ai_suggest_max_tokens, g:wplus_ai_suggest_temperature)
+        let l:payload = wplus#ai#provider#build_suggest_payload(a:prefix, a:suffix)
     else
         if wplus#ai#security#is_sensitive(a:prefix . "\n" . a:suffix . "\n" . a:prompt)
             let s:last_suggest_blocked = 1

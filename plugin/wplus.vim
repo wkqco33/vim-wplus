@@ -53,7 +53,7 @@ function! s:validate_config() abort
         let g:wplus_lsp_hover_translate = 0
         echomsg '[wplus] Warning: wplus_lsp_hover_translate must be 0 or 1, reset to 0'
     endif
-    for l:flag in ['wplus_finder_preview', 'wplus_lsp_virtual_diag', 'wplus_statusline_breadcrumbs', 'wplus_markdown_scroll_sync']
+    for l:flag in ['wplus_finder_preview', 'wplus_lsp_virtual_diag', 'wplus_statusline_breadcrumbs', 'wplus_markdown_scroll_sync', 'wplus_ai_suggest_project_context']
         if exists('g:' . l:flag)
             if type(g:[l:flag]) != v:t_number || index([0, 1], g:[l:flag]) < 0
                 let g:[l:flag] = 1
@@ -113,6 +113,12 @@ function! s:validate_config() abort
         if type(g:wplus_largefile_size) != v:t_number || g:wplus_largefile_size < 0
             let g:wplus_largefile_size = 1048576
             echomsg '[wplus] Warning: wplus_largefile_size must be a non-negative number, reset to 1048576'
+        endif
+    endif
+    if exists('g:wplus_ai_suggest_context_chars')
+        if type(g:wplus_ai_suggest_context_chars) != v:t_number || g:wplus_ai_suggest_context_chars < 0
+            let g:wplus_ai_suggest_context_chars = 3000
+            echomsg '[wplus] Warning: wplus_ai_suggest_context_chars must be a non-negative number, reset to 3000'
         endif
     endif
 

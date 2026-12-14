@@ -11,13 +11,15 @@ let s:cache_ttl = 5  " seconds
 
 " Invalidate cache for a buffer (or all when bufnr <= 0).
 function! wplus#ai#context#invalidate(...) abort
-    if a:0 >= 1 && a:1 > 0
-        if has_key(s:cache, a:1)
-            call remove(s:cache, a:1)
+    let l:target = a:0 >= 1 ? a:1 : 0
+    if l:target > 0
+        if has_key(s:cache, l:target)
+            call remove(s:cache, l:target)
         endif
-        return
+    else
+        let s:cache = {}
     endif
-    let s:cache = {}
+    call wplus#ai#project_context#invalidate(l:target)
 endfunction
 
 function! s:cache_fresh(bufnr, ft) abort
@@ -308,4 +310,151 @@ function! wplus#ai#context#is_in_comment() abort
     catch
         return v:false
     endtry
+endfunction
+
+function! s:strip_root_prefix(path, root) abort
+    if empty(a:path) || empty(a:root)
+        return ''
+    endif
+    let l:prefix = substitute(a:root, '/\+$', '', '') . '/'
+    if strpart(a:path, 0, strlen(l:prefix)) ==# l:prefix
+        return strpart(a:path, strlen(l:prefix))
+    endif
+    return ''
+endfunction
+
+" Return path relative to detected project root, or filename tail as fallback.
+function! wplus#ai#context#get_relative_path(...) abort
+    let l:path = a:0 >= 1 && !empty(a:1) ? a:1 : expand('%:p')
+    if empty(l:path)
+        return ''
+    endif
+    let l:root = wplus#root#find_root()
+    if !empty(l:root)
+        let l:rel = s:strip_root_prefix(l:path, l:root)
+        if !empty(l:rel)
+            return l:rel
+        endif
+        let l:rel_resolved = s:strip_root_prefix(resolve(l:path), resolve(l:root))
+        if !empty(l:rel_resolved)
+            return l:rel_resolved
+        endif
+    endif
+    return fnamemodify(l:path, ':t')
+endfunction
+
+" Extract top-of-file imports and key type/class definitions when prefix starts
+" below line 1 so long files keep imports and type declarations visible.
+function! wplus#ai#context#get_file_header(prefix_start_line, ...) abort
+    if a:prefix_start_line <= 1
+        return ''
+    endif
+    let l:max_lines = a:0 >= 1 ? max([1, a:1]) : 30
+    let l:scan_end = min([a:prefix_start_line - 1, 80])
+    if l:scan_end < 1
+        return ''
+    endif
+
+    let l:lines = getline(1, l:scan_end)
+    let l:header = []
+    let l:in_block = 0
+    for l:line in l:lines
+        if len(l:header) >= l:max_lines
+            break
+        endif
+        let l:trimmed = trim(l:line)
+        if empty(l:trimmed)
+            continue
+        endif
+        if l:in_block
+            call add(l:header, l:line)
+            if l:trimmed =~# '\m^\s*[)}]' || l:trimmed =~# '\m[)}]\s*$'
+                let l:in_block = 0
+            endif
+            continue
+        endif
+        if l:trimmed =~# '\v^%(package|import|from\s+\S+\s+import|use\s+|using\s+|#include\s+|#define\s+|require\s*\()'
+            call add(l:header, l:line)
+            if (l:trimmed =~# '\v^%(import|from\s+.*\s+import)\s*\(' && l:trimmed !~# '\m)')
+                let l:in_block = 1
+            endif
+            continue
+        endif
+        if l:trimmed =~# '\v^%(export\s+)?%(pub\s+)?%(abstract\s+)?%(class|struct|interface|enum|trait|type|namespace)\s+\w+'
+            call add(l:header, l:line)
+            if l:trimmed =~# '\m{\s*$' && l:trimmed !~# '\m}'
+                let l:in_block = 1
+            endif
+        endif
+    endfor
+    return join(l:header, "\n")
+endfunction
+
+function! s:diag_sev_label(sev) abort
+    if a:sev == 1
+        return 'error'
+    elseif a:sev == 2
+        return 'warn'
+    elseif a:sev == 3
+        return 'info'
+    endif
+    return 'hint'
+endfunction
+
+function! s:cmp_diag(a, b) abort
+    if a:a.dist != a:b.dist
+        return a:a.dist < a:b.dist ? -1 : 1
+    endif
+    if a:a.sev != a:b.sev
+        return a:a.sev < a:b.sev ? -1 : 1
+    endif
+    return a:a.lnum == a:b.lnum ? 0 : (a:a.lnum < a:b.lnum ? -1 : 1)
+endfunction
+
+" Return formatted LSP diagnostics near a:line_nr, filtering sensitive text.
+function! wplus#ai#context#get_nearby_diagnostics(line_nr, ...) abort
+    let l:radius = a:0 >= 1 ? max([0, a:1]) : 5
+    let l:max_items = a:0 >= 2 ? max([1, a:2]) : 3
+    let l:diags = get(b:, 'wplus_lsp_diags', {})
+    if type(l:diags) != v:t_dict || empty(l:diags)
+        return []
+    endif
+
+    let l:items = []
+    for [l:key, l:val] in items(l:diags)
+        let l:lnum = str2nr(l:key)
+        let l:dist = abs(l:lnum - a:line_nr)
+        if l:lnum <= 0 || l:dist > l:radius
+            continue
+        endif
+        let l:entries = type(l:val) == v:t_list ? l:val : (type(l:val) == v:t_dict ? [l:val] : [])
+        for l:d in l:entries
+            if type(l:d) != v:t_dict
+                continue
+            endif
+            let l:raw_msg = get(l:d, 'msg', get(l:d, 'text', ''))
+            let l:msg = trim(substitute(l:raw_msg, '\_s\+', ' ', 'g'))
+            if empty(l:msg) || wplus#ai#security#is_sensitive_content(l:msg)
+                continue
+            endif
+            if strchars(l:msg) > 160
+                let l:msg = strcharpart(l:msg, 0, 157) . '...'
+            endif
+            let l:sev = str2nr(get(l:d, 'sev', get(l:d, 'severity', 1)))
+            call add(l:items, {
+                \ 'dist': l:dist,
+                \ 'sev': l:sev,
+                \ 'lnum': l:lnum,
+                \ 'label': s:diag_sev_label(l:sev),
+                \ 'msg': l:msg,
+                \ })
+        endfor
+    endfor
+
+    call sort(l:items, function('s:cmp_diag'))
+    let l:out = []
+    for l:item in l:items[:l:max_items - 1]
+        call add(l:out, 'L' . l:item.lnum . ' [' . l:item.label . ']: ' . l:item.msg)
+    endfor
+    return l:out
 endfunction

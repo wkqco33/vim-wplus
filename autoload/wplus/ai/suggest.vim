@@ -467,7 +467,7 @@ function! s:on_suggest_complete(request, json) abort
         endif
         return
     endif
-    let l:max_lines = get(g:, 'wplus_ai_suggest_max_lines', 3)
+    let l:max_lines = get(g:, 'wplus_ai_suggest_max_lines', 5)
     let l:lines = split(l:content, "\n", 1)
     if len(l:lines) > l:max_lines
         let l:content = join(l:lines[:l:max_lines - 1], "\n")

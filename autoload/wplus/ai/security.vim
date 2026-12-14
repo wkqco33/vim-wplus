@@ -173,16 +173,12 @@ function! wplus#ai#security#is_sensitive_file(filepath) abort
     return 0
 endfunction
 
-function! wplus#ai#security#is_sensitive(text) abort
+function! wplus#ai#security#is_sensitive_content(text) abort
     if !get(g:, 'wplus_ai_block_sensitive_context', 1)
         return 0
     endif
     if get(g:, 'wplus_ai_allow_sensitive_context', 0)
         return 0
-    endif
-    let l:path = expand('%:p')
-    if wplus#ai#security#is_sensitive_file(l:path)
-        return 1
     endif
     for l:line in split(a:text, "\n", 1)
         " Match private key envelopes even when truncated or PGP-armored
@@ -204,6 +200,23 @@ function! wplus#ai#security#is_sensitive(text) abort
         endif
     endfor
     return 0
+endfunction
+
+function! wplus#ai#security#is_sensitive_source(filepath, text) abort
+    if !get(g:, 'wplus_ai_block_sensitive_context', 1)
+        return 0
+    endif
+    if get(g:, 'wplus_ai_allow_sensitive_context', 0)
+        return 0
+    endif
+    if wplus#ai#security#is_sensitive_file(a:filepath)
+        return 1
+    endif
+    return wplus#ai#security#is_sensitive_content(a:text)
+endfunction
+
+function! wplus#ai#security#is_sensitive(text) abort
+    return wplus#ai#security#is_sensitive_source(expand('%:p'), a:text)
 endfunction
 
 " Extract only the right-hand side value after an assignment keyword, stripping

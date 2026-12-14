@@ -164,11 +164,13 @@ let g:wplus_ai_suggest_enabled       = 1     " 활성화
 let g:wplus_ai_suggest_delay         = 500   " 제안 지연 (ms)
 let g:wplus_ai_suggest_context_lines = 100   " 커서 앞 컨텍스트 줄 수
 let g:wplus_ai_suggest_suffix_lines  = 30    " 커서 뒤 컨텍스트 줄 수
-let g:wplus_ai_suggest_max_tokens    = 256   " 제안 최대 토큰 (3줄 UI에 맞춘 빠른 기본값)
-let g:wplus_ai_suggest_max_lines     = 3     " 제안 최대 줄 수
-let g:wplus_ai_suggest_temperature   = 0.2   " 코드 완성 온도 (낮을수록 정확)
-let g:wplus_ai_suggest_timeout       = 10    " 자동완성 타임아웃 (초)
-let g:wplus_ai_suggest_debug         = 0     " 디버그 로그
+let g:wplus_ai_suggest_max_tokens      = 256   " 제안 최대 토큰
+let g:wplus_ai_suggest_max_lines       = 5     " 제안 최대 줄 수
+let g:wplus_ai_suggest_temperature     = 0.2   " 코드 완성 온도 (낮을수록 정확)
+let g:wplus_ai_suggest_timeout         = 10    " 자동완성 타임아웃 (초)
+let g:wplus_ai_suggest_project_context = 1     " 프로젝트·교차파일·편집이력 컨텍스트 포함
+let g:wplus_ai_suggest_context_chars   = 3000  " 추가 프로젝트 컨텍스트 최대 문자 예산
+let g:wplus_ai_suggest_debug           = 0     " 디버그 로그
 ```
 
 ### 완성 전용 모델 분리
@@ -220,16 +222,20 @@ let g:wplus_ai_suggest_timeout  = 10  " 자동완성 타임아웃 (초)
 
 ---
 
-## 컨텍스트 추출 (`ai/context.vim`)
+## 컨텍스트 추출 (`ai/context.vim`, `ai/project_context.vim`)
 
 Ghost Text와 명령어는 다음 컨텍스트를 자동으로 수집합니다:
 
-- **prefix** — 커서 앞 `suggest_context_lines` 줄 (함수 경계에서 자르지 않음)
-- **suffix** — 커서 뒤 `suggest_suffix_lines` 줄
-- **scope** — 현재 함수/클래스 선언부
-- **symbols** — 현재 버퍼와 열린 동일 언어 버퍼의 주요 심볼 (tags 파일 전체 스캔은 입력을 막을 수 있어 사용하지 않음)
+- **prefix / suffix** — 커서 앞 `suggest_context_lines` 줄(함수 경계에서 자르지 않음)과 커서 뒤 `suggest_suffix_lines` 줄
+- **상대 경로 & 상단 헤더** — 프로젝트 루트 기준 상대 경로와, 긴 파일에서 잘린 상단 `import`/`#include`/주요 타입 선언(`<FILE_HEADER>`)
+- **scope & symbols** — 현재 함수/클래스 선언부와 주변 심볼 (tags 파일 전체 스캔은 입력을 막을 수 있어 사용하지 않음)
+- **근처 LSP 진단** — 커서 주변(`±5`줄)의 `b:wplus_lsp_diags` 오류·경고 요약
+- **교차 파일 시그니처 & Jaccard 관련 청크** — 짝 파일(`altfile`), 로컬 `import`/`#include` 파일의 선언 시그니처(64KB 이하·mtime 캐시)와 최근 열린 동일 언어 버퍼 중 커서 코드와 토큰 유사도(Jaccard)가 높은 상위 코드 청크(`<RELATED_CONTEXT>`)
+- **최근 편집 이력** — 직전 `InsertLeave`/`BufWritePost`에서 바뀐 비인접 스니펫(`<RECENT_EDITS>`)
 
-chat 방식 프롬프트는 prefix와 suffix 사이에 `<CURSOR>` 마커를 줄바꿈 없이 넣어, 줄 중간 완성(`if user.|`)을 새 줄 완성으로 오해하지 않게 합니다.
+`g:wplus_ai_suggest_project_context = 1`일 때 위 추가 컨텍스트는 `g:wplus_ai_suggest_context_chars`(기본 `3000`) 문자 예산 안에서 우선순위별로 채워집니다. Ollama FIM(`g:wplus_ai_ollama_fim = 1`)을 사용할 때도 추가 컨텍스트가 있으면 언어별 주석으로 `prefix` 앞단에 주입됩니다. chat 방식 프롬프트는 prefix와 suffix 사이에 `<CURSOR>` 마커를 줄바꿈 없이 넣어, 줄 중간 완성(`if user.|`)을 새 줄 완성으로 오해하지 않게 합니다.
+
+외부 버퍼·짝 파일·로컬 import 파일·LSP 진단 등 모든 컨텍스트 소스는 파일명(`is_sensitive_file`)과 내용(`is_sensitive_content`)을 개별 검사해 민감 정보가 감지되면 제외됩니다.
 
 지원 언어: Go, Python, TypeScript, JavaScript, Rust, Java, Kotlin, Ruby, Lua, C/C++
 

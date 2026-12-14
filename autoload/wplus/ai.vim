@@ -39,7 +39,9 @@ let g:wplus_ai_suggest_suffix_lines = get(g:, 'wplus_ai_suggest_suffix_lines', 3
 " default keeps local/chat completion responsive and leaves truncation as a
 " final safety net for providers that ignore the instruction.
 let g:wplus_ai_suggest_max_tokens = get(g:, 'wplus_ai_suggest_max_tokens', 256)
-let g:wplus_ai_suggest_max_lines = get(g:, 'wplus_ai_suggest_max_lines', 3)
+let g:wplus_ai_suggest_max_lines = get(g:, 'wplus_ai_suggest_max_lines', 5)
+let g:wplus_ai_suggest_project_context = get(g:, 'wplus_ai_suggest_project_context', 1)
+let g:wplus_ai_suggest_context_chars = get(g:, 'wplus_ai_suggest_context_chars', 3000)
 let g:wplus_ai_suggest_debug = get(g:, 'wplus_ai_suggest_debug', 0)
 " Kept for backwards compatibility; Tab is never globally remapped by wplus.
 let g:wplus_ai_tab_complete = get(g:, 'wplus_ai_tab_complete', 0)
@@ -104,6 +106,8 @@ function! wplus#ai#setup() abort
         autocmd VimLeavePre * call wplus#ai#http#cancel_all()
         autocmd VimLeavePre * call wplus#ai#suggest#dismiss()
         autocmd BufEnter,FileType,BufWritePost * call wplus#ai#context#invalidate(bufnr('%'))
+        autocmd BufReadPost,BufEnter * call wplus#ai#project_context#snapshot_buffer(bufnr('%'))
+        autocmd InsertLeave,BufWritePost * call wplus#ai#project_context#record_edit(bufnr('%'))
     augroup END
 
     call wplus#ai#suggest#setup()
