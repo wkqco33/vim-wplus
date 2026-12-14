@@ -100,12 +100,13 @@ Vim 안에서는 `:help wplus`로 전체 목차를, `:help wplus-keymaps`로 기
 | 모듈 | 기능 | 핵심 키 |
 |------|------|---------|
 | `finder` | 2-Pane 실시간 미리보기·퍼지 파일/버퍼 파인더 | `<leader>ff`, `<leader>fb` |
-| `explorer` | 사이드바 파일 탐색기 | `<leader>e` |
+| `explorer` | 사이드바 파일 탐색기 (Git/진단 배지 · 트리 필터) | `<leader>e`, `/` |
 | `harpoon` | 파일 북마크 (최대 4슬롯) | `<leader>ha`, `<leader>h1~4` |
 | `history` | 최근 파일 브라우저 | `<leader>fh` |
 | `altfile` | 헤더↔소스 전환 | `:A`, `:AV` |
 | `bufdelete` | 창 유지 버퍼 삭제 | `<leader>bd` |
 | `quickfix` | Quickfix 강화 | `<leader>xq`, `]q` |
+| `replace` | 실시간 Diff 미리보기 프로젝트 검색·치환 | `<leader>xR`, `:WgrepReplace` |
 
 ### 🔀 Git
 
@@ -124,6 +125,7 @@ Vim 안에서는 `:help wplus`로 전체 목차를, `:help wplus-keymaps`로 기
 | `statusline` | 상태바 | 자동 |
 | `tabline` | 버퍼 탭라인 | 자동 |
 | `indent` | 들여쓰기 가이드 | 자동 |
+| `stickyscroll` | 창 상단 스코프 고정 헤더 | 자동 (`:WstickyScrollToggle`) |
 | `illuminate` | 심볼 하이라이트 | 자동 |
 | `theme` | 내장 테마 7종(다크 5 + 라이트 2) 실시간 미리보기 | `:WplusTheme` |
 
@@ -135,7 +137,7 @@ Vim 안에서는 `:help wplus`로 전체 목차를, `:help wplus-keymaps`로 기
 | `format` | 스마트 포매터 | `<M-F>` |
 | `outline` | 코드 아웃라인 | `<leader>o` |
 | `fold` | 스마트 폴드 | `<leader>zz` |
-| `run` | 코드 실행/빌드/테스트/태스크 피커 | `<leader>rr/rb/rt`, `:WrunTask` |
+| `run` | 코드 실행/빌드/테스트/단일 테스트/태스크 피커 | `<leader>rr/rb/rt/rT`, `:WtestNearest`, `:WrunTask` |
 | `terminal` | 다중 터미널 슬롯 전환·목록·토글 | `<leader>tt`, `:WterminalNext`, `:WterminalList` |
 | `root` | 프로젝트 루트 감지 | 자동 |
 | `session` | 세션 자동 저장 및 수동 복원 | `:WsessionSave`, `:WsessionLoad` |
@@ -160,7 +162,7 @@ Vim 안에서는 `:help wplus`로 전체 목차를, `:help wplus-keymaps`로 기
 
 | 모듈 | 기능 | 핵심 키 |
 |------|------|---------|
-| `ai` | Ghost Text · 인라인 편집 · 리뷰 · 커밋 메시지 | `:WaiEdit`, `:WaiCommitMsg`, `<leader>ac` |
+| `ai` | Ghost Text · AI 채팅 · 인라인 편집 · 커밋 메시지 | `<leader>at`, `:WaiChat`, `:WaiEdit`, `<leader>ac` |
 
 > AI 상세 설정 → **[docs/ai.md](docs/ai.md)**
 

@@ -241,6 +241,28 @@ function! wplus#ai#provider#build_request_payload(prompt, ...) abort
     return call(l:prov.payload, [l:spec])
 endfunction
 
+function! wplus#ai#provider#build_chat_payload(messages, system, ...) abort
+    let l:prov = wplus#ai#provider#get(g:wplus_ai_provider)
+    if empty(l:prov) | return '' | endif
+    let l:max_tokens = a:0 >= 1 && a:1 > 0 ? a:1 : get(g:, 'wplus_ai_max_tokens', 2048)
+    let l:temperature = a:0 >= 2 ? a:2 : get(g:, 'wplus_ai_temperature', 0.7)
+    let l:clean_msgs = []
+    for l:m in a:messages
+        if type(l:m) == v:t_dict && has_key(l:m, 'role') && has_key(l:m, 'content')
+            call add(l:clean_msgs, {'role': l:m.role, 'content': l:m.content})
+        endif
+    endfor
+    let l:spec = {
+        \ 'system': a:system,
+        \ 'messages': l:clean_msgs,
+        \ 'user': !empty(l:clean_msgs) ? l:clean_msgs[-1].content : '',
+        \ 'max_tokens': l:max_tokens,
+        \ 'temperature': l:temperature,
+        \ 'purpose': 'command',
+        \ }
+    return call(l:prov.payload, [l:spec])
+endfunction
+
 function! s:resolve_model(spec) abort
     let l:model = get(a:spec, 'purpose', '') ==# 'suggest'
         \ ? wplus#ai#provider#get_completion_model()
@@ -289,7 +311,11 @@ function! s:build_openai_payload(spec) abort
     if !empty(a:spec.system)
         call add(l:msgs, {'role': 'system', 'content': a:spec.system})
     endif
-    call add(l:msgs, {'role': 'user', 'content': a:spec.user})
+    if has_key(a:spec, 'messages') && type(a:spec.messages) == v:t_list
+        call extend(l:msgs, a:spec.messages)
+    else
+        call add(l:msgs, {'role': 'user', 'content': a:spec.user})
+    endif
     let l:body = {
         \ 'model': l:model,
         \ 'messages': l:msgs,
@@ -311,10 +337,18 @@ endfunction
 
 function! s:build_claude_payload(spec) abort
     let l:model = s:resolve_model(a:spec)
+    let l:msgs = []
+    if has_key(a:spec, 'messages') && type(a:spec.messages) == v:t_list
+        for l:m in a:spec.messages
+            call add(l:msgs, {'role': l:m.role ==# 'assistant' ? 'assistant' : 'user', 'content': l:m.content})
+        endfor
+    else
+        call add(l:msgs, {'role': 'user', 'content': a:spec.user})
+    endif
     let l:body = {
         \ 'model': l:model,
         \ 'max_tokens': a:spec.max_tokens,
-        \ 'messages': [{'role': 'user', 'content': a:spec.user}],
+        \ 'messages': l:msgs,
         \ 'temperature': a:spec.temperature,
         \ }
     if !empty(a:spec.system)
@@ -328,7 +362,11 @@ function! s:build_ollama_payload_spec(spec) abort
     if !empty(a:spec.system)
         call add(l:msgs, {'role': 'system', 'content': a:spec.system})
     endif
-    call add(l:msgs, {'role': 'user', 'content': a:spec.user})
+    if has_key(a:spec, 'messages') && type(a:spec.messages) == v:t_list
+        call extend(l:msgs, a:spec.messages)
+    else
+        call add(l:msgs, {'role': 'user', 'content': a:spec.user})
+    endif
     let l:body = {
         \ 'model': s:resolve_model(a:spec),
         \ 'think': g:wplus_ai_ollama_think ? v:true : v:false,
@@ -413,7 +451,14 @@ endfunction
 
 function! s:build_gemini_payload(spec) abort
     let l:contents = []
-    call add(l:contents, {'role': 'user', 'parts': [{'text': a:spec.user}]})
+    if has_key(a:spec, 'messages') && type(a:spec.messages) == v:t_list
+        for l:m in a:spec.messages
+            let l:role = l:m.role ==# 'assistant' ? 'model' : 'user'
+            call add(l:contents, {'role': l:role, 'parts': [{'text': l:m.content}]})
+        endfor
+    else
+        call add(l:contents, {'role': 'user', 'parts': [{'text': a:spec.user}]})
+    endif
     let l:body = {
         \ 'contents': l:contents,
         \ 'generationConfig': {

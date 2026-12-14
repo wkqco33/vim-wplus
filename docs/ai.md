@@ -41,9 +41,35 @@ nnoremap <leader>am :WaiCommitMsg<CR>
 | `:WaiFixDiag` | Normal | 현재 줄 LSP 진단 자동 수정 |
 | `:WaiToggleSuggest` | Normal | Ghost Text 자동완성 토글 |
 | `:WaiAcceptLine` | Insert 매핑 | Ghost Text에서 첫 줄만 수락 |
+| `:WaiChat [질문]` (또는 `:WaiChatToggle`) | Normal / Visual / Range | 우측 AI 채팅 패널 열기·질문 (`<leader>at`). `@file`, `@selection`, `@diag`, `@diff` 멘션 지원 |
+| `:WaiChatClear` | Normal | AI 채팅 대화 기록 초기화 |
 | `:WaiCancel` | Normal | 진행 중인 AI 요청과 AI 커밋 메시지용 Git 작업 취소 (`<leader>ac`) |
 
 `:WaiComplete`와 Ghost Text는 `g:wplus_ai_completion_model`을 사용하고, 리뷰·리팩토링·커밋 같은 명령은 `g:wplus_ai_model`을 사용합니다.
+
+---
+
+## AI 채팅 사이드 패널
+
+우측 분할창(`WplusAIChat`)에서 멀티턴 대화를 이어가며 코드에 대한 질문·수정 제안을 받을 수 있습니다.
+
+| 키 / 명령 | 동작 |
+|---|---|
+| `<leader>at` / `:WaiChatToggle` | AI 채팅 패널 열기/닫기 |
+| `:'<,'>WaiChat [질문]` | 선택한 범위 컨텍스트를 포함해 채팅 패널에서 질문 |
+| `:WaiChatClear` | 대화 기록 초기화 |
+
+**채팅 패널 내 키:**
+
+| 키 | 동작 |
+|---|---|
+| `i` / `<CR>` | 질문 입력 (`@file`, `@selection`, `@diag`, `@diff` 멘션 지원) |
+| `a` | 커서 위치 또는 최신 AI 응답의 코드 블록을 미리보기 후 버퍼에 적용 |
+| `y` | 코드 블록을 레지스터 `"`(`+clipboard` 시 `+` 포함)에 복사 |
+| `c` | 대화 기록 초기화 |
+| `q` | 패널 닫기 |
+
+> `@file`, `@selection`, `@diag`, `@diff`로 첨부되는 모든 컨텍스트는 전송 전에 민감 파일명과 비밀 패턴 검사를 거쳐, 민감 정보가 감지되면 요청이 차단됩니다.
 
 ---
 

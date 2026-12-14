@@ -93,6 +93,55 @@ function! wplus#ai#http#write_payload_stdin(job, payload) abort
     endif
 endfunction
 
+function! s:dispatch_command_request(payload, OnContent, purpose) abort
+    if empty(a:payload)
+        return ''
+    endif
+    if strlen(a:payload) > g:wplus_ai_request_max_bytes
+        call wplus#util#error_msg('ai', 'request exceeds g:wplus_ai_request_max_bytes')
+        return ''
+    endif
+    let l:endpoint = wplus#ai#provider#get_endpoint()
+    let l:headers = wplus#ai#provider#get_headers()
+    if empty(l:endpoint) || empty(l:headers) | return '' | endif
+
+    let l:request_id = reltimestr(reltime())
+    let l:transport = wplus#ai#http#build_curl_command(l:endpoint, l:headers, g:wplus_ai_timeout)
+    if empty(l:transport.cmd)
+        call wplus#util#error_msg('ai', 'failed to create private curl config')
+        return ''
+    endif
+
+    let s:command_requests[l:request_id] = {
+        \ 'job': v:null,
+        \ 'on_content': a:OnContent,
+        \ 'response_buffer': '',
+        \ 'error_buffer': '',
+        \ 'curl_config': l:transport.config,
+        \ }
+
+    let l:job = job_start(l:transport.cmd, {
+        \ 'in_mode': 'raw',
+        \ 'out_cb': function('s:on_response', [l:request_id]),
+        \ 'close_cb': function('s:on_response_complete', [l:request_id]),
+        \ 'err_cb': function('s:on_error', [l:request_id])
+        \ })
+    if type(l:job) != v:t_job || job_status(l:job) ==# 'fail'
+        call remove(s:command_requests, l:request_id)
+        call wplus#ai#http#cleanup_curl_config(l:transport.config)
+        call wplus#util#error_msg('ai', 'failed to start request')
+        return ''
+    endif
+
+    let s:command_requests[l:request_id].job = l:job
+    call wplus#ai#http#write_payload_stdin(l:job, a:payload)
+    if a:purpose !=# 'hover'
+        call wplus#util#info_msg('ai', 'sending request...')
+    endif
+    silent! redrawstatus
+    return l:request_id
+endfunction
+
 function! wplus#ai#http#send_request(prompt, OnContent, ...) abort
     let l:purpose = a:0 >= 3 ? a:3 : 'command'
     if l:purpose ==# 'hover' && !executable('curl')
@@ -113,53 +162,39 @@ function! wplus#ai#http#send_request(prompt, OnContent, ...) abort
         return
     endif
 
-    let l:endpoint = wplus#ai#provider#get_endpoint()
-    let l:headers = wplus#ai#provider#get_headers()
-    if empty(l:headers) | return | endif
-
     let l:max_tokens = a:0 >= 1 && a:1 > 0 ? a:1 : get(g:, 'wplus_ai_max_tokens', 2048)
     let l:temperature = a:0 >= 2 ? a:2 : get(g:, 'wplus_ai_temperature', 0.7)
     let l:payload = wplus#ai#provider#build_request_payload(a:prompt, l:max_tokens, l:temperature, l:purpose)
-    if strlen(l:payload) > g:wplus_ai_request_max_bytes
-        call wplus#util#error_msg('ai', 'request exceeds g:wplus_ai_request_max_bytes')
-        return
-    endif
-    let l:request_id = reltimestr(reltime())
-    let l:transport = wplus#ai#http#build_curl_command(l:endpoint, l:headers, g:wplus_ai_timeout)
-    if empty(l:transport.cmd)
-        call wplus#util#error_msg('ai', 'failed to create private curl config')
-        return
-    endif
-    let l:cmd = l:transport.cmd
+    return s:dispatch_command_request(l:payload, a:OnContent, l:purpose)
+endfunction
 
-    let s:command_requests[l:request_id] = {
-        \ 'job': v:null,
-        \ 'on_content': a:OnContent,
-        \ 'response_buffer': '',
-        \ 'error_buffer': '',
-        \ 'curl_config': l:transport.config,
-        \ }
-
-    let l:job = job_start(l:cmd, {
-        \ 'in_mode': 'raw',
-        \ 'out_cb': function('s:on_response', [l:request_id]),
-        \ 'close_cb': function('s:on_response_complete', [l:request_id]),
-        \ 'err_cb': function('s:on_error', [l:request_id])
-        \ })
-    if type(l:job) != v:t_job || job_status(l:job) ==# 'fail'
-        call remove(s:command_requests, l:request_id)
-        call wplus#ai#http#cleanup_curl_config(l:transport.config)
-        call wplus#util#error_msg('ai', 'failed to start request')
-        return
+function! wplus#ai#http#send_chat_request(messages, system, OnContent, ...) abort
+    if !executable('curl')
+        call wplus#util#error_msg('ai', 'curl is required but not found in PATH')
+        return ''
+    endif
+    if g:wplus_ai_provider !=# 'ollama' && empty(g:wplus_ai_api_key)
+        call wplus#util#error_msg('ai', 'API key not configured (g:wplus_ai_api_key)')
+        return ''
+    endif
+    if empty(g:wplus_ai_model)
+        call wplus#util#error_msg('ai', 'model not configured (g:wplus_ai_model)')
+        return ''
     endif
 
-    let s:command_requests[l:request_id].job = l:job
-    call wplus#ai#http#write_payload_stdin(l:job, l:payload)
-    if l:purpose !=# 'hover'
-        call wplus#util#info_msg('ai', 'sending request...')
+    let l:texts = [a:system]
+    for l:m in a:messages
+        call add(l:texts, get(l:m, 'content', ''))
+    endfor
+    if wplus#ai#security#is_sensitive_content(join(l:texts, "\n"))
+        call wplus#util#warn_msg('ai', 'request blocked: sensitive file or credential-like content detected')
+        return ''
     endif
-    silent! redrawstatus
-    return l:request_id
+
+    let l:max_tokens = a:0 >= 1 && a:1 > 0 ? a:1 : get(g:, 'wplus_ai_max_tokens', 2048)
+    let l:temperature = a:0 >= 2 ? a:2 : get(g:, 'wplus_ai_temperature', 0.7)
+    let l:payload = wplus#ai#provider#build_chat_payload(a:messages, a:system, l:max_tokens, l:temperature)
+    return s:dispatch_command_request(l:payload, a:OnContent, 'command')
 endfunction
 
 function! s:on_response(request_id, channel, msg) abort

@@ -163,6 +163,8 @@ let g:wplus_fold_column   = 0         " foldcolumn 너비
 | `<leader>rr` / `:Wrun` | 현재 파일 실행 |
 | `<leader>rb` / `:Wbuild` | 프로젝트 빌드 |
 | `<leader>rt` / `:Wtest` | 프로젝트 테스트 |
+| `<leader>rT` / `:WtestNearest` | 커서가 속한 단일 테스트만 실행하고 줄 옆에 `✓ PASS` / `✗ FAIL` 표시 |
+| `:WtestNearestClear` | 현재 버퍼의 단일 테스트 인라인 마커 제거 |
 | `:WrunTask` | 프로젝트 작업을 검색해 실행 |
 
 `:WrunTask`는 프로젝트 루트 또는 현재 작업 디렉터리에서 `Taskfile.yml`/`Taskfile.yaml`의 작업, `Makefile`의 대상, `package.json`의 `scripts`를 읽습니다. Finder 팝업에서 고른 항목을 해당 디렉터리에서 `task`, `make` 또는 `npm run`으로 실행합니다. 실행 결과는 `g:wplus_run_use_terminal`에 따라 터미널 또는 Quickfix에 표시합니다.
@@ -309,3 +311,22 @@ let g:wplus_todo_keywords = ['TODO', 'FIXME', 'HACK', 'BUG', 'XXX']
 | `<leader>fG` | Normal | 정규식으로 검색 |
 
 `:WgrepLive`는 검색이 끝나면 결과 목록을 엽니다. 목록에서 검색 결과를 필터링하고, 90열 이상에서는 오른쪽 미리보기에서 일치 줄을 확인할 수 있습니다. `Enter`로 선택한 일치 위치로 이동하고, `<C-o>`로 미리보기를 토글하며, `<C-d>`/`<C-u>`로 스크롤합니다. Finder를 끈 경우 결과는 Quickfix에 표시됩니다.
+
+---
+
+## replace — Diff 미리보기 프로젝트 검색·치환
+
+프로젝트 루트 범위에서 리터럴 문자열을 검색하고 변경 전/후(`-` / `+`) Diff를 미리 본 뒤 체크된 항목만 일괄 치환합니다(`rg` → `git grep` → `grep` 순 폴백, 루트 외부 경로 차단).
+
+| 키 / 명령 | 동작 |
+|---|---|
+| `<leader>xR` / `:WgrepReplace [패턴]` | 검색·치환 Diff 미리보기 패널 열기 |
+| `<Space>` / `x` (패널 내) | 현재 항목 포함 토글 (`[x]` / `[ ]`) |
+| `a` (패널 내) | 전체 항목 일괄 토글 |
+| `<CR>` (패널 내) | 해당 파일·줄로 이동 |
+| `r` (패널 내) | 확인 후 선택 항목 치환 적용 |
+| `e` / `/` (패널 내) | 검색어·치환어·글롭 필터 다시 입력 |
+
+```vim
+let g:wplus_replace_enabled = 1
+```

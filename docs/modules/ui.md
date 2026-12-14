@@ -72,3 +72,18 @@ Vim에서 `:WplusTheme`을 실행하면 선택 팝업이 열립니다. 항목을
 :WplusTheme github-light
 :WplusTheme gruvbox-light
 ```
+
+---
+
+## stickyscroll — 상단 스코프 고정 (Sticky Scroll)
+
+창 상단 위로 스크롤된 현재 클래스·함수 선언 헤더를 `popupwin` 오버레이로 고정 표시합니다. LSP `DocumentSymbol`이 있으면 우선 사용하고, 없으면 들여쓰기와 선언 패턴을 기반으로 추출합니다. 커서가 창 상단과 가까워 충돌할 위치에서는 자동으로 줄 수를 줄이거나 숨깁니다.
+
+| 명령 | 동작 |
+|---|---|
+| `:WstickyScrollToggle` | Sticky Scroll 표시 토글 |
+
+```vim
+let g:wplus_stickyscroll_enabled   = 1   " 활성화 (기본 1)
+let g:wplus_stickyscroll_max_lines = 3   " 상단 고정 최대 줄 수 (1~10)
+```

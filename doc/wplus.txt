@@ -45,6 +45,7 @@ CONTENTS                                                      *wplus-contents*
   26. Indent Guide ................. |wplus-indent|
   27. Illuminate ................... |wplus-illuminate|
   28. Colorscheme .................. |wplus-colorscheme|
+  28b. Sticky Scroll ............... |wplus-stickyscroll|
 
   CODE TOOLS ~
   29. LSP .......................... |wplus-lsp|
@@ -63,6 +64,7 @@ CONTENTS                                                      *wplus-contents*
   41. Grep ......................... |wplus-grep|
   41b. Large Files ................... |wplus-largefile|
   41c. Undo Tree ..................... |wplus-undotree|
+  41d. Search & Replace .............. |wplus-replace|
 
   AI ~
   42. AI Assistant ................. |wplus-ai|
@@ -106,13 +108,14 @@ Modules organized by category.
 
   UI ~
     statusline    tabline       indent        illuminate
-    theme
+    theme         stickyscroll
 
   CODE TOOLS ~
     lsp           format        outline       fold
     run           terminal      root          session
     project       scratch       marks         todo
-    grep          markdown      largefile     undotree
+    grep          replace       markdown      largefile
+    undotree
 
   AI ~
     ai
@@ -296,10 +299,12 @@ Configuration: >
 ==============================================================================
 14. EXPLORER                                                  *wplus-explorer*
 
-Sidebar file explorer.
+Sidebar file explorer with async Git status (M/A/D/?) and LSP diagnostic
+(E/W) badges rolled up to directories.
 
 Mappings: >
     <leader>e  /  :WexplorerToggle    Toggle sidebar
+    :WexplorerFind                    Reveal current file in tree
 <
 Inside explorer: >
     <CR>    Open file or enter directory
@@ -308,6 +313,8 @@ Inside explorer: >
             a non-empty directory requires typing its name to confirm, since
             the delete is recursive and not recoverable.
     r       Rename
+    /       Filter tree by name
+    <Esc>   Clear active filter
     R       Refresh
     q       Close
 <
@@ -518,6 +525,22 @@ Configuration: >
 <
 
 ==============================================================================
+28b. STICKY SCROLL                                        *wplus-stickyscroll*
+
+창 상단 위로 스크롤된 현재 클래스·함수 선언 헤더를 popupwin으로 고정
+표시합니다. LSP DocumentSymbol이 있으면 우선 사용하고, 없으면 들여쓰기와
+선언 패턴으로 추출합니다. 커서와 창 상단이 가까우면 커서를 가리지 않도록
+자동으로 줄이거나 숨깁니다.
+
+Commands: >
+    :WstickyScrollToggle    Toggle Sticky Scroll header
+<
+Configuration: >
+    let g:wplus_stickyscroll_enabled   = 1    " 1=enable  0=disable
+    let g:wplus_stickyscroll_max_lines = 3    " max header lines (1..10)
+<
+
+==============================================================================
 29. LSP                                                            *wplus-lsp*
 
 Lightweight LSP client using Vim 9 job/channel.
@@ -642,11 +665,16 @@ Configuration: >
 Filetype-aware code runner and build system launcher.
 
 Mappings: >
-    <leader>rr  /  :Wrun      Run current file
-    <leader>rb  /  :Wbuild    Build project
-    <leader>rt  /  :Wtest     Test project
-    :WrunTask                프로젝트 태스크를 찾아 선택 실행
+    <leader>rr  /  :Wrun            Run current file
+    <leader>rb  /  :Wbuild          Build project
+    <leader>rt  /  :Wtest           Test project
+    <leader>rT  /  :WtestNearest    Run nearest test at cursor (inline ✓/✗)
+    :WtestNearestClear              Clear inline test markers in buffer
+    :WrunTask                       프로젝트 태스크를 찾아 선택 실행
 <
+:WtestNearest는 Go, Python, Rust, JS/TS, Vimscript의 가장 가까운 테스트
+함수 하나만 비동기 실행하고, 해당 줄 옆에 PASS/FAIL 마커를 표시합니다.
+실패 시 Quickfix 창(:copen)에서 상세 로그를 확인할 수 있습니다.
 Taskfile.yml/Taskfile.yaml 태스크, Makefile 타깃, package.json scripts를
 검색합니다. g:wplus_run_use_terminal이 0이면 quickfix에 출력합니다.
 Default run commands: python, go, javascript, typescript, lua, sh, bash,
@@ -821,11 +849,32 @@ Commands / Mappings: >
 :WundoTree로 현재 버퍼의 실행 취소 기록을 열고 항목을 선택합니다.
 
 ==============================================================================
+41d. SEARCH & REPLACE                                          *wplus-replace*
+
+프로젝트 전체에서 리터럴 문자열을 검색하고 변경 전/후 Diff를 미리 본 뒤
+선택한 항목만 일괄 치환합니다.
+
+Commands / Mappings: >
+    <leader>xR  /  :WgrepReplace [pattern]    Open diff preview replace panel
+<
+Inside WplusReplace panel: >
+    <Space> / x    Toggle current match ([x] / [ ])
+    a              Toggle all matches
+    <CR>           Jump to match in edit window
+    r              Apply selected replacements (with confirmation)
+    e / /          Re-enter search, replacement, and glob filter
+    q              Close
+<
+Configuration: >
+    let g:wplus_replace_enabled = 1
+<
+
+==============================================================================
 42. AI ASSISTANT                                                    *wplus-ai*
 
 OpenAI, Claude, Azure OpenAI, Gemini, Ollama를 지원합니다.
 
-Commands: >
+Commands / Mappings: >
     :WaiComment          Generate comment for current code
     :WaiComplete         Suggest code completion
     :'<,'>WaiRefactor    Refactor selected code (preview before applying)
@@ -835,8 +884,14 @@ Commands: >
     :WaiCommitMsg        Generate commit message from staged diff
     :WaiFixDiag          Fix LSP diagnostic on current line
     :WaiToggleSuggest    Toggle Ghost Text auto-completion
-    :WaiCancel           Cancel all active AI requests (<leader>ac)
+    <leader>at / :WaiChatToggle   Toggle multi-turn AI chat side panel
+    :'<,'>WaiChat [질문]          Send selection/prompt to AI chat panel
+    :WaiChatClear                 Clear AI chat history
+    :WaiCancel                    Cancel all active AI requests (<leader>ac)
 <
+AI 채팅 패널은 @file, @selection, @diag, @diff 멘션을 지원하며(민감 파일·비밀
+패턴 자동 차단), 패널 안에서 i/<CR>(질문), a(코드 블록 적용 미리보기),
+y(레지스터 복사), c(초기화), q(닫기)를 사용할 수 있습니다.
 편집 지시를 생략하면 입력창을 엽니다. 범위를 생략하면 현재 줄을
 편집합니다. 편집 미리보기에서 <CR>/a로 적용하고 <Esc>로 취소합니다.
 요청 후 버퍼 내용이 바뀌면 응답을 적용하지 않습니다.

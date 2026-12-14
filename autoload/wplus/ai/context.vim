@@ -330,6 +330,9 @@ function! wplus#ai#context#get_relative_path(...) abort
         return ''
     endif
     let l:root = wplus#root#find_root()
+    if empty(l:root) && a:0 >= 1 && !empty(a:1)
+        let l:root = wplus#util#find_git_root(fnamemodify(l:path, ':h'))
+    endif
     if !empty(l:root)
         let l:rel = s:strip_root_prefix(l:path, l:root)
         if !empty(l:rel)

@@ -192,7 +192,10 @@ let g:wplus_todo_grep_backend = 'rg'
 let g:wplus_multicursor_enabled = 1
 let g:wplus_register_enabled = 1
 let g:wplus_outline_enabled = 1
+let g:wplus_stickyscroll_enabled = 1        " 창 상단 현재 함수·클래스 스코프 고정 (:WstickyScrollToggle)
+let g:wplus_stickyscroll_max_lines = 3      " Sticky Scroll 최대 표시 줄 수
 let g:wplus_quickfix_enabled = 1
+let g:wplus_replace_enabled = 1             " Diff 미리보기 프로젝트 검색·치환 (:WgrepReplace)
 let g:wplus_theme = 'github-dark'           " 'default' | 'github-dark' | 'gruvbox' | 'tokyonight' | 'catppuccin' | 'nord' | 'github-light' | 'gruvbox-light'
 let g:wplus_largefile_enabled = 1           " 대용량 파일 자동 경량 모드
 let g:wplus_largefile_size = 1048576        " 경량 모드 임계 크기(바이트, 기본 1MB)
@@ -323,7 +326,7 @@ nnoremap <leader>fR :WgrepRx<CR>
 " imap <C-Right> <Plug>WaiAcceptWord         " Ghost Text 단어 단위 수락
 " imap <C-Down> <Plug>WaiAcceptLine          " Ghost Text 한 줄 수락
 " :'<,'>WaiEdit [지시] : 선택한 줄을 지시에 따라 편집하고 미리보기
-" <leader>am: 커밋 메시지, <leader>ac: 요청 취소, <leader>ai: 자동완성 토글, <leader>hc: 상태 진단
+" <leader>am: 커밋 메시지, <leader>ac: 요청 취소, <leader>ai: 자동완성 토글, <leader>at: AI 채팅, <leader>hc: 상태 진단
 nnoremap <leader>am :WaiCommitMsg<CR>
 nnoremap <leader>ac :WaiCancel<CR>
 nnoremap <leader>ai :WaiToggleSuggest<CR>
@@ -358,6 +361,7 @@ nnoremap <leader>cb :WconflictBoth<CR>
 " <leader>rr  : 현재 파일 실행 (:Wrun)
 " <leader>rb  : 프로젝트 빌드 (:Wbuild)
 " <leader>rt  : 테스트 실행 (:Wtest)
+" <leader>rT  : 커서 위치 단일 테스트 실행 (:WtestNearest)
 " :WrunTask   : Taskfile, Makefile, package.json에서 작업 선택 실행
 " <leader>sc  : 스크래치 버퍼 하단 토글 (:WscratchToggle)
 " <leader>sv  : 스크래치 버퍼 수직 분할 (:WscratchVertical)
@@ -378,6 +382,7 @@ nnoremap <leader>cb :WconflictBoth<CR>
 " <leader>xl  : Location list 창 토글
 " ]q / [q     : 다음/이전 Quickfix 항목
 " <leader>xr  : Quickfix 목록 기반 프로젝트 일괄 치환
+" <leader>xR  : Diff 미리보기 프로젝트 검색·치환 (:WgrepReplace)
 " <leader>tq  : TODO 목록 Quickfix (:WtodoQuickfix)
 " <leader>ft  : TODO 목록 Finder (:WtodoFind)
 " <leader>vn  : 다음 일치 단어 멀티커서 추가

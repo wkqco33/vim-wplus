@@ -14,6 +14,9 @@ let s:truncated = 0
 let s:entry_count = 0
 let s:dir_cache = {}
 let s:visited_paths = {} " Track visited realpath to detect symlink loops
+let s:git_map = {}
+let s:diag_map = {}
+let s:filter = ''
 
 function! s:normalize_dir(path) abort
     let l:path = simplify(fnamemodify(a:path, ':p'))
@@ -88,6 +91,23 @@ function! s:open_explorer(...) abort
     setfiletype wplus-explorer
     call s:init_buffer()
     call s:render(l:path)
+    call wplus#explorer#meta#refresh_git(s:current_root, function('s:on_git_refreshed'))
+endfunction
+
+function! s:on_git_refreshed(git_map) abort
+    let s:git_map = a:git_map
+    let l:winid = bufwinid(s:explorer_buf)
+    if l:winid == -1
+        return
+    endif
+    let l:cur_win = win_getid()
+    call win_gotoid(l:winid)
+    let l:pos = getpos('.')
+    call s:render(s:current_root)
+    call setpos('.', l:pos)
+    if l:cur_win != l:winid && win_id2win(l:cur_win) > 0
+        call win_gotoid(l:cur_win)
+    endif
 endfunction
 
 function! s:init_buffer() abort
@@ -100,10 +120,12 @@ function! s:init_buffer() abort
     syntax match WplusExplorerRoot /^\%(\a:[\\\/]\|\/\).*$/
     syntax match WplusExplorerDir /^ \+▸.*/
     syntax match WplusExplorerDirOpen /^ \+▾.*/
-    
+    syntax match WplusExplorerBadge /\[[^\]]\+\]$/
+
     highlight default link WplusExplorerRoot Title
     highlight default link WplusExplorerDir  Directory
     highlight default link WplusExplorerDirOpen Directory
+    highlight default link WplusExplorerBadge Comment
 
     nnoremap <buffer> <CR>  :call <SID>on_open('edit')<CR>
     nnoremap <buffer> s     :call <SID>on_open('split')<CR>
@@ -114,6 +136,8 @@ function! s:init_buffer() abort
     " also swallow every d{motion} inside the sidebar.
     nnoremap <buffer> dd    :call <SID>on_delete()<CR>
     nnoremap <buffer> r     :call <SID>on_rename()<CR>
+    nnoremap <buffer> /     :call <SID>on_filter()<CR>
+    nnoremap <buffer> <Esc> :call <SID>clear_filter()<CR>
     nnoremap <buffer> q     :close<CR>
     nnoremap <buffer> R     :call <SID>refresh()<CR>
 endfunction
@@ -151,25 +175,79 @@ function! s:render(root) abort
     let s:truncated = 0
     let s:entry_count = 0
     let s:visited_paths = {}
-    call s:build_tree(s:current_root, 0)
-    
+    let s:diag_map = wplus#explorer#meta#collect_diag_map(s:current_root)
+    if empty(s:filter)
+        call s:build_tree(s:current_root, 0)
+    else
+        call s:build_filtered_tree(s:current_root, 0, s:filter)
+    endif
+
     let l:winw = winwidth(bufwinid(s:explorer_buf))
-    let l:lines = [s:current_root]
+    let l:header = s:current_root . (empty(s:filter) ? '' : ' [filter: ' . s:filter . ']')
+    let l:lines = [l:header]
     for l:item in s:tree_data
         let l:indent = repeat('  ', l:item.level + 1)
-        let l:prefix = l:item.is_dir ? (s:is_expanded(l:item.path) ? '▾ ' : '▸ ') : '  '
-        let l:avail = max([2, l:winw - strdisplaywidth(l:indent) - strdisplaywidth(l:prefix)])
+        let l:prefix = l:item.is_dir ? (empty(s:filter) && !s:is_expanded(l:item.path) ? '▸ ' : '▾ ') : '  '
+        let l:badge = wplus#explorer#meta#format_badge(l:item.path, s:git_map, s:diag_map)
+        let l:prefix_w = strdisplaywidth(l:indent) + strdisplaywidth(l:prefix)
+        let l:badge_w = strdisplaywidth(l:badge)
+        if l:badge_w > 0 && l:prefix_w + l:badge_w + 2 > l:winw
+            let l:badge = ''
+            let l:badge_w = 0
+        endif
+        let l:avail = max([2, l:winw - l:prefix_w - l:badge_w])
         let l:name = wplus#util#fit_display(l:item.name, l:avail)
-        call add(l:lines, l:indent . l:prefix . l:name)
+        call add(l:lines, l:indent . l:prefix . l:name . l:badge)
     endfor
     if s:truncated
         call add(l:lines, '  ... truncated ...')
     endif
-    
+
     setlocal modifiable
     silent %delete _
     call setline(1, l:lines)
     setlocal nomodifiable
+endfunction
+
+function! s:build_filtered_tree(path, level, query) abort
+    if s:entry_count >= g:wplus_explorer_max_entries || a:level >= g:wplus_explorer_max_depth
+        let s:truncated = 1
+        return 0
+    endif
+    let l:realpath = resolve(a:path)
+    if has_key(s:visited_paths, l:realpath)
+        return 0
+    endif
+    let s:visited_paths[l:realpath] = 1
+
+    let l:matched_any = 0
+    for l:f in s:get_dir_entries(a:path)
+        if l:f ==# '.git' | continue | endif
+        if s:entry_count >= g:wplus_explorer_max_entries
+            let s:truncated = 1
+            break
+        endif
+        let l:full = a:path . '/' . l:f
+        let l:is_dir = isdirectory(l:full)
+        let l:self_match = stridx(tolower(l:f), tolower(a:query)) >= 0
+        if l:is_dir
+            let l:idx = len(s:tree_data)
+            call add(s:tree_data, {'path': l:full, 'level': a:level, 'is_dir': 1, 'name': l:f})
+            let s:entry_count += 1
+            let l:child_match = s:build_filtered_tree(l:full, a:level + 1, a:query)
+            if !l:self_match && !l:child_match
+                call remove(s:tree_data, l:idx)
+                let s:entry_count -= 1
+            else
+                let l:matched_any = 1
+            endif
+        elseif l:self_match
+            call add(s:tree_data, {'path': l:full, 'level': a:level, 'is_dir': 0, 'name': l:f})
+            let s:entry_count += 1
+            let l:matched_any = 1
+        endif
+    endfor
+    return l:matched_any
 endfunction
 
 function! s:build_tree(path, level) abort
@@ -394,9 +472,24 @@ function! s:on_rename() abort
     call s:refresh()
 endfunction
 
+function! s:on_filter() abort
+    let l:q = input('Explorer filter: ', s:filter)
+    let s:filter = trim(l:q)
+    call s:render(s:current_root)
+endfunction
+
+function! s:clear_filter() abort
+    if empty(s:filter)
+        return
+    endif
+    let s:filter = ''
+    call s:render(s:current_root)
+endfunction
+
 function! s:refresh() abort
     call s:invalidate_cache(s:current_root)
     call s:render(s:current_root)
+    call wplus#explorer#meta#refresh_git(s:current_root, function('s:on_git_refreshed'))
 endfunction
 
 function! wplus#explorer#_test_create_entry(parent, name) abort
@@ -405,6 +498,30 @@ endfunction
 
 function! wplus#explorer#_test_dir_is_nonempty(path) abort
     return s:dir_is_nonempty(a:path)
+endfunction
+
+function! wplus#explorer#_test_set_filter(query) abort
+    let s:filter = a:query
+    if bufwinid(s:explorer_buf) != -1
+        let l:cur = win_getid()
+        call win_gotoid(bufwinid(s:explorer_buf))
+        call s:render(s:current_root)
+        if l:cur != bufwinid(s:explorer_buf) && win_id2win(l:cur) > 0
+            call win_gotoid(l:cur)
+        endif
+    endif
+endfunction
+
+function! wplus#explorer#_test_set_git_map(map) abort
+    let s:git_map = copy(a:map)
+    if bufwinid(s:explorer_buf) != -1
+        let l:cur = win_getid()
+        call win_gotoid(bufwinid(s:explorer_buf))
+        call s:render(s:current_root)
+        if l:cur != bufwinid(s:explorer_buf) && win_id2win(l:cur) > 0
+            call win_gotoid(l:cur)
+        endif
+    endif
 endfunction
 
 function! wplus#explorer#setup() abort

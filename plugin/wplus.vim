@@ -53,7 +53,7 @@ function! s:validate_config() abort
         let g:wplus_lsp_hover_translate = 0
         echomsg '[wplus] Warning: wplus_lsp_hover_translate must be 0 or 1, reset to 0'
     endif
-    for l:flag in ['wplus_finder_preview', 'wplus_lsp_virtual_diag', 'wplus_statusline_breadcrumbs', 'wplus_markdown_scroll_sync', 'wplus_ai_suggest_project_context', 'wplus_ai_tab_complete']
+    for l:flag in ['wplus_finder_preview', 'wplus_lsp_virtual_diag', 'wplus_statusline_breadcrumbs', 'wplus_markdown_scroll_sync', 'wplus_ai_suggest_project_context', 'wplus_ai_tab_complete', 'wplus_stickyscroll_enabled', 'wplus_replace_enabled']
         if exists('g:' . l:flag)
             if type(g:[l:flag]) != v:t_number || index([0, 1], g:[l:flag]) < 0
                 let g:[l:flag] = 1
@@ -121,6 +121,12 @@ function! s:validate_config() abort
             echomsg '[wplus] Warning: wplus_ai_suggest_context_chars must be a non-negative number, reset to 3000'
         endif
     endif
+    if exists('g:wplus_stickyscroll_max_lines')
+        if type(g:wplus_stickyscroll_max_lines) != v:t_number || g:wplus_stickyscroll_max_lines < 1 || g:wplus_stickyscroll_max_lines > 10
+            let g:wplus_stickyscroll_max_lines = 3
+            echomsg '[wplus] Warning: wplus_stickyscroll_max_lines must be 1..10, reset to 3'
+        endif
+    endif
 
     " Validate string settings
     if exists('g:wplus_indent_char')
@@ -167,7 +173,7 @@ let g:wplus_load_errors = get(g:, 'wplus_load_errors', [])
 "
 " Not listed here, deliberately:
 "   repeat  - autoloaded shim only, has no setup(). See autoload/wplus/repeat.vim.
-let s:modules = ['theme', 'largefile', 'commentary', 'pairs', 'altfile', 'editorconfig', 'indent', 'statusline', 'tabline', 'gitgutter', 'blame', 'illuminate', 'surround', 'format', 'yankhighlight', 'textobj', 'bufdelete', 'quickfix', 'grep', 'root', 'terminal', 'lsp', 'finder', 'explorer', 'session', 'todo', 'conflict', 'ai', 'multicursor', 'register', 'outline', 'diffview', 'gitstatus', 'undotree', 'harpoon', 'marks', 'scratch', 'run', 'project', 'history', 'fold', 'markdown', 'vscode', 'keys', 'update', 'health']
+let s:modules = ['theme', 'largefile', 'commentary', 'pairs', 'altfile', 'editorconfig', 'indent', 'statusline', 'tabline', 'gitgutter', 'blame', 'illuminate', 'surround', 'format', 'yankhighlight', 'textobj', 'bufdelete', 'quickfix', 'grep', 'replace', 'root', 'terminal', 'lsp', 'stickyscroll', 'finder', 'explorer', 'session', 'todo', 'conflict', 'ai', 'multicursor', 'register', 'outline', 'diffview', 'gitstatus', 'undotree', 'harpoon', 'marks', 'scratch', 'run', 'project', 'history', 'fold', 'markdown', 'vscode', 'keys', 'update', 'health']
 
 " Exposed so the reference (:WplusKeys → Modules) can list every module, not
 " just the ones that still own a registered mapping. Kept as a function so it

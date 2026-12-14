@@ -139,6 +139,9 @@ function! wplus#ai#setup() abort
     command! -range WaiReview    <line1>,<line2>call wplus#ai#review()
     command! -range WaiExplain   <line1>,<line2>call wplus#ai#explain()
     command! WaiCancel           call wplus#ai#cancel()
+    command! -range -nargs=* WaiChat <line1>,<line2>call wplus#ai#chat#command(<range>, <line1>, <line2>, <q-args>)
+    command! WaiChatToggle       call wplus#ai#chat#toggle()
+    command! WaiChatClear        call wplus#ai#chat#clear()
 
     " Mappings
     nnoremap <silent> <Plug>WaiComment   :WaiComment<CR>
@@ -159,6 +162,9 @@ function! wplus#ai#setup() abort
         imap <silent> <Tab> <Plug>WaiSmartTab
     endif
     nnoremap <silent> <leader>ac :WaiCancel<CR>
+    nnoremap <silent> <Plug>WaiChat :WaiChatToggle<CR>
+    nnoremap <silent> <leader>at :WaiChatToggle<CR>
+    xnoremap <silent> <leader>at :WaiChat<CR>
 
 endfunction
 

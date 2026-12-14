@@ -153,3 +153,15 @@ LSP의 기존 `K`, `gd`, `gy`, `gr`, `[d`/`]d`, Insert `<C-s>` 키맵은
 | `:WmdPreviewRefresh` | 미리보기 HTML 수동 갱신 |
 
 `python3`를 사용할 수 있으면 기본적으로 로컬 서버에서 미리보기를 열고, 편집에 맞춰 페이지를 갱신합니다. 브라우저는 Vim 커서의 줄 위치를 문서 전체에 대한 비율로 환산해 스크롤합니다. 커서 추적을 끄려면 `let g:wplus_markdown_scroll_sync = 0`을 설정하세요. `python3`가 없거나 `g:wplus_markdown_live = 0`이면 정적 HTML을 엽니다. 저장 후에는 브라우저에서 새로고침해 갱신 내용을 확인할 수 있습니다.
+
+---
+
+## 7. 생산성 확장 키 (AI 채팅 · 검색 치환 · 단일 테스트 · 탐색기 · Sticky Scroll)
+
+| 키 / 명령 | 동작 |
+|---|---|
+| `<leader>at` / `:WaiChat` · `:WaiChatToggle` | 우측 멀티턴 AI 채팅 패널 (`@file`, `@selection`, `@diag`, `@diff` 지원, 패널 내 `i`/`a`/`y`/`c`) |
+| `<leader>xR` / `:WgrepReplace` | 실시간 Diff 미리보기 프로젝트 검색·치환 (`<Space>`/`a` 토글, `r` 일괄 적용) |
+| `<leader>rT` / `:WtestNearest` | 커서 위치 테스트 함수만 실행하고 줄 옆에 `✓ PASS` / `✗ FAIL` 표시 (`:WtestNearestClear`) |
+| `:WstickyScrollToggle` | 창 상단 현재 함수·클래스 스코프 고정 표시 전환 |
+| Explorer 내 `/` / `<Esc>` | 사이드바 파일 트리 이름 필터링 및 해제 (Git 상태·LSP 진단 배지 자동 표시) |

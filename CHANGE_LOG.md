@@ -4,6 +4,12 @@
 
 ### 추가
 
+- **AI 채팅 사이드 패널 (`:WaiChat`, `:WaiChatToggle`, `<leader>at`)**: 우측 분할창에서 멀티턴 대화를 이어가고 `@file`, `@selection`, `@diag`, `@diff` 멘션으로 컨텍스트를 첨부(민감 파일·비밀 패턴 차단)하며, 제안 코드 블록을 미리보기 적용(`a`)하거나 레지스터에 복사(`y`)할 수 있습니다.
+- **Ghost Text 프로젝트·교차파일 컨텍스트 및 `<Tab>` 기본 활성화**: 파일 상단 import/타입 헤더, 프로젝트 상대 경로, 근처 LSP 진단, Jaccard 유사도 기반 최근 버퍼 청크, 짝 파일/로컬 import 시그니처, 최근 편집 이력을 예산(`g:wplus_ai_suggest_context_chars`) 내에서 Chat 및 Ollama FIM 프롬프트에 주입하고 `g:wplus_ai_tab_complete` 기본값을 `1`로 활성화했습니다.
+- **Sticky Scroll (`:WstickyScrollToggle`)**: 창 상단 위로 스크롤된 현재 클래스·함수 헤더를 `popupwin`으로 고정 표시합니다(`g:wplus_stickyscroll_max_lines`).
+- **Explorer Git 상태 · LSP 진단 배지 및 트리 필터**: 비동기 `git status` 및 버퍼 진단 집계를 상위 디렉터리까지 롤업 배지로 표시하고 `/`로 트리 필터링을 지원합니다.
+- **Diff 미리보기 프로젝트 검색·치환 (`:WgrepReplace`, `<leader>xR`)**: 변경 전/후 줄 단위 Diff를 미리보고 항목별 선택 토글 후 일괄 치환합니다.
+- **커서 위치 단일 테스트 실행 (`:WtestNearest`, `<leader>rT`)**: Go, Python, Rust, JS/TS, Vimscript에서 가장 가까운 테스트 하나만 실행하고 줄 옆에 `✓ PASS` / `✗ FAIL` 마커를 표시합니다.
 - C# 파일에 `csharp-ls`, `omnisharp`, `OmniSharp` 후보를 등록하고 `.sln`, `.slnx`, `.csproj`로 .NET 프로젝트 루트를 탐지합니다.
 - `g:wplus_lsp_hover_translate`를 켜면 설정한 AI 제공자가 자동·수동 호버의 설명을 한국어로 번역합니다. 코드와 진단은 원문을 유지하며 Bash 내장 명령의 도움말도 번역합니다.
 

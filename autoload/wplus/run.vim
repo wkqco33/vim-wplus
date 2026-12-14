@@ -357,12 +357,15 @@ function! wplus#run#pick_task() abort
 endfunction
 
 function! wplus#run#setup() abort
-    command! Wrun     call wplus#run#run()
-    command! Wbuild   call wplus#run#build()
-    command! Wtest    call wplus#run#test()
-    command! WrunTask call wplus#run#pick_task()
+    command! Wrun              call wplus#run#run()
+    command! Wbuild            call wplus#run#build()
+    command! Wtest             call wplus#run#test()
+    command! WtestNearest      call wplus#run#nearest#run()
+    command! WtestNearestClear call wplus#run#nearest#clear()
+    command! WrunTask          call wplus#run#pick_task()
 
     nnoremap <silent> <leader>rr :Wrun<CR>
     nnoremap <silent> <leader>rb :Wbuild<CR>
     nnoremap <silent> <leader>rt :Wtest<CR>
+    nnoremap <silent> <leader>rT :WtestNearest<CR>
 endfunction

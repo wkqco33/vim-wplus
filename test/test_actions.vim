@@ -320,3 +320,33 @@ function! Test_actions_popup_switches_groups_with_left_and_right_arrows() abort
         let &lines = l:lines
     endtry
 endfunction
+
+function! Test_actions_and_keys_include_new_vscode_features() abort
+    let l:actions = wplus#keys#entries('actions')
+    let l:commands = wplus#keys#entries('commands')
+    let l:modules = wplus#keys#entries('modules')
+
+    for [l:cmd, l:group, l:key] in [
+        \ ['WaiChat', 'ai', ''],
+        \ ['WaiChatToggle', 'ai', '<leader>at'],
+        \ ['WaiChatClear', 'ai', ''],
+        \ ['WstickyScrollToggle', 'ui', ''],
+        \ ['WgrepReplace', 'edit', '<leader>xR'],
+        \ ['WtestNearest', 'run', '<leader>rT'],
+        \ ['WtestNearestClear', 'run', ''],
+        \ ]
+        let l:hit = filter(copy(l:actions), 'v:val.name ==# l:cmd')
+        call assert_equal(1, len(l:hit), l:cmd . ' must be registered in <leader>? Actions')
+        call assert_equal(l:group, l:hit[0].group, l:cmd . ' group mismatch in <leader>?')
+        if !empty(l:key)
+            call assert_true(index(l:hit[0].keys, l:key) >= 0, l:cmd . ' should advertise ' . l:key)
+        endif
+        call assert_equal(1, len(filter(copy(l:commands), 'v:val.name ==# l:cmd')),
+            \ l:cmd . ' must appear in :WplusCommands')
+    endfor
+
+    call assert_equal('ui', wplus#keys#module_group('stickyscroll'))
+    call assert_equal('edit', wplus#keys#module_group('replace'))
+    call assert_equal(1, len(filter(copy(l:modules), 'v:val.name ==# "stickyscroll"')))
+    call assert_equal(1, len(filter(copy(l:modules), 'v:val.name ==# "replace"')))
+endfunction
