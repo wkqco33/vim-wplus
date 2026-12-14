@@ -15,6 +15,7 @@
 
 ### 수정
 
+- 호버 번역이 `tokenizer.py`, `secrets.py`처럼 이름에 `token`·`secret`이 들어간 소스 파일에서 조용히 꺼지던 문제를 고쳤습니다. 이제 요청 본문과 비밀 파일 이름(`.env`, `*.pem`, `*.key`, `id_rsa*`)만 검사하고, 번역을 건너뛴 사유는 `g:wplus_lsp_log_enabled`/`g:wplus_lsp_debug`가 켜졌을 때 `lsp.log`의 `HOVER_SKIP` 줄에 남깁니다.
 - 사용자 LSP 설정을 기본 서버 목록에 파일타입 단위로 병합해 설정하지 않은 언어의 기본값을 유지합니다.
 - AI 요청용 curl 설정 파일에 `0600` 권한을 적용한 결과를 올바르게 판정해 요청 전송을 복구했습니다.
 

@@ -299,3 +299,70 @@ function! Test_lsp_hover_blocks_sensitive_files_and_content() abort
         call s:cleanup(l:config)
     endtry
 endfunction
+
+function! s:with_file(name) abort
+    execute 'file ' . fnameescape(tempname() . '/' . a:name)
+endfunction
+
+function! Test_lsp_hover_translates_source_files_with_secret_like_names() abort
+    let l:config = s:setup()
+    try
+        for l:name in ['tokenizer.py', 'secrets.py', 'credentials.py', 'secret_store.py']
+            call s:with_file(l:name)
+            let s:requests = []
+            call s:show({'kind': 'markdown', 'value': "```python\ndef read(path):\n```\nRead the file."})
+            call assert_equal(1, len(s:requests), l:name . ' must still request a translation')
+        endfor
+    finally
+        call s:cleanup(l:config)
+    endtry
+endfunction
+
+function! Test_lsp_hover_blocks_secret_file_names() abort
+    let l:config = s:setup()
+    try
+        for l:name in ['.env', '.env.local', 'server.pem', 'id_rsa']
+            call s:with_file(l:name)
+            let s:requests = []
+            call s:show({'kind': 'markdown', 'value': "```python\ndef read(path):\n```\nRead the file."})
+            call assert_equal([], s:requests, l:name . ' must not be sent to the AI provider')
+        endfor
+    finally
+        call s:cleanup(l:config)
+    endtry
+endfunction
+
+function! Test_lsp_hover_blocks_credential_like_prose_in_source_files() abort
+    let l:config = s:setup()
+    try
+        call s:with_file('tokenizer.py')
+        let s:requests = []
+        call s:show({'kind': 'markdown', 'value': "```python\ndef read(path):\n```\napi_key = 'abcdefghijklmnop'"})
+        call assert_equal([], s:requests, 'Credential-like hover prose must stay blocked')
+    finally
+        call s:cleanup(l:config)
+    endtry
+endfunction
+
+function! Test_lsp_hover_logs_skip_reason_when_logging_enabled() abort
+    let l:config = s:setup()
+    let l:saved = [get(g:, 'wplus_lsp_log_enabled', 0), get(g:, 'wplus_lsp_debug', 0), getcwd()]
+    let l:dir = tempname()
+    try
+        call mkdir(l:dir, 'p')
+        execute 'cd ' . fnameescape(l:dir)
+        let g:wplus_lsp_log_enabled = 1
+        let g:wplus_lsp_debug = 0
+        call s:with_file('tokenizer.py')
+        let s:requests = []
+        call s:show({'kind': 'markdown', 'value': 'Read the file.'})
+        let l:log = filereadable('lsp.log') ? join(readfile('lsp.log'), "\n") : ''
+        call assert_match('HOVER_SKIP', l:log)
+        call assert_match('no prose span', l:log)
+    finally
+        execute 'cd ' . fnameescape(l:saved[2])
+        let g:wplus_lsp_log_enabled = l:saved[0]
+        let g:wplus_lsp_debug = l:saved[1]
+        call s:cleanup(l:config)
+    endtry
+endfunction

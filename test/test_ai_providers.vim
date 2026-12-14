@@ -521,3 +521,38 @@ function! Test_ai_curl_config_has_private_permissions() abort
         call wplus#ai#http#cleanup_curl_config(l:file)
     endtry
 endfunction
+
+function! Test_ai_hover_guard_allows_source_files_but_blocks_secrets() abort
+    call wplus#ai#setup()
+    let l:saved_name = bufname('%')
+    let l:saved_patterns = copy(g:wplus_ai_sensitive_files)
+    let l:saved_block = get(g:, 'wplus_ai_block_sensitive_context', 1)
+    let l:saved_allow = get(g:, 'wplus_ai_allow_sensitive_context', 0)
+    let g:wplus_ai_block_sensitive_context = 1
+    let g:wplus_ai_allow_sensitive_context = 0
+    try
+        execute 'file ' . fnameescape(tempname() . '/tokenizer.py')
+        call assert_false(wplus#ai#security#reject_sensitive('["Read the file."]', 'hover'),
+            \ 'Hover translation must not be blocked by a source file name')
+        call assert_true(wplus#ai#security#reject_sensitive('["api_key = ''abcdefghijklmnop''"]', 'hover'),
+            \ 'Credential-like hover prose must stay blocked')
+        execute 'file ' . fnameescape(tempname() . '/.env')
+        call assert_true(wplus#ai#security#reject_sensitive('["Read the file."]', 'hover'),
+            \ 'Secret file names must still block hover translation')
+        call assert_true(wplus#ai#security#reject_sensitive('["Read the file."]'),
+            \ 'Default requests keep the broader file path guard')
+        call add(g:wplus_ai_sensitive_files, '*.sql')
+        execute 'file ' . fnameescape(tempname() . '/schema.sql')
+        call assert_true(wplus#ai#security#reject_sensitive('["Read the file."]', 'hover'),
+            \ 'User extension patterns must still block hover translation')
+    finally
+        let g:wplus_ai_sensitive_files = l:saved_patterns
+        let g:wplus_ai_block_sensitive_context = l:saved_block
+        let g:wplus_ai_allow_sensitive_context = l:saved_allow
+        if empty(l:saved_name)
+            0file
+        else
+            execute 'file ' . fnameescape(l:saved_name)
+        endif
+    endtry
+endfunction

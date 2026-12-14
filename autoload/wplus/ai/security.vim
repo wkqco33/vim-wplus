@@ -219,6 +219,50 @@ function! wplus#ai#security#is_sensitive(text) abort
     return wplus#ai#security#is_sensitive_source(expand('%:p'), a:text)
 endfunction
 
+" Secret file names that must never be sent to an AI provider. Extension and
+" exact-name patterns only: substring patterns such as *token* also match
+" ordinary sources (tokenizer.py) and would silently disable features.
+let s:secret_file_patterns = ['.env', '.env.*', '*.pem', '*.key', '*.p12', '*.pfx', '*.p8',
+    \ '*.kdbx', '*.keystore', '*.jks', '.netrc', '.pgpass',
+    \ 'id_rsa*', 'id_ecdsa*', 'id_ed25519*']
+
+" Match a file name against the built-in secret names plus the user's
+" g:wplus_ai_sensitive_files. Pure substring patterns (*token*) are skipped
+" because they also match ordinary sources such as tokenizer.py.
+function! wplus#ai#security#is_secret_file_name(name) abort
+    let l:patterns = copy(s:secret_file_patterns) + get(g:, 'wplus_ai_sensitive_files', [])
+    for l:pattern in l:patterns
+        if l:pattern =~# '^\*[^*]*\*$' | continue | endif
+        if exists('*glob2regpat')
+            if a:name =~? glob2regpat(l:pattern) | return 1 | endif
+        elseif tolower(a:name) ==# tolower(l:pattern)
+            return 1
+        endif
+    endfor
+    return 0
+endfunction
+
+" Guard for LSP hover translation. Only the hover prose is sent, so a source
+" file whose name merely contains a secret keyword (tokenizer.py, secrets.py)
+" still gets translated while secret files and credential-like prose stay
+" blocked.
+function! wplus#ai#security#is_sensitive_hover(text) abort
+    if !get(g:, 'wplus_ai_block_sensitive_context', 1)
+        return 0
+    endif
+    if get(g:, 'wplus_ai_allow_sensitive_context', 0)
+        return 0
+    endif
+    if wplus#ai#security#is_sensitive_content(a:text)
+        return 1
+    endif
+    let l:path = expand('%:p')
+    if empty(l:path)
+        return 0
+    endif
+    return wplus#ai#security#is_secret_file_name(fnamemodify(l:path, ':t'))
+endfunction
+
 " Extract only the right-hand side value after an assignment keyword, stripping
 " surrounding quotes, inline comments, and delimiters.
 function! s:extract_credential_rhs_value(line) abort
@@ -294,8 +338,15 @@ function! s:value_is_literal_secret(value, quoted) abort
     return 1
 endfunction
 
-function! wplus#ai#security#reject_sensitive(text) abort
-    if wplus#ai#security#is_sensitive(a:text)
+" Reject a request that would send sensitive data. Hover translation sends
+" only LSP prose, so it uses the narrower hover guard instead of the file path
+" substring match that also hits ordinary source files.
+function! wplus#ai#security#reject_sensitive(text, ...) abort
+    let l:purpose = a:0 ? a:1 : ''
+    let l:sensitive = l:purpose ==# 'hover'
+        \ ? wplus#ai#security#is_sensitive_hover(a:text)
+        \ : wplus#ai#security#is_sensitive(a:text)
+    if l:sensitive
         call wplus#util#warn_msg('ai', 'request blocked: sensitive file or credential-like content detected')
         return 1
     endif

@@ -2332,17 +2332,25 @@ function! s:apply_hover_translation(context, response) abort
     if g:wplus_lsp_hover_translate isnot# 1 || !get(g:, 'wplus_ai_enabled', 1)
         \ || [win_getid(), bufnr('%'), b:changedtick, getpos('.')] != a:context.location
         \ || empty(popup_getpos(s:hover_winid))
+        call s:log(&filetype, 'HOVER_SKIP', 'translation dropped: popup closed or buffer/cursor changed')
         return
     endif
     let l:lines = wplus#lsp#hover#apply(s:hover_lines, a:context.spans, a:context.offset, a:response)
-    if !empty(l:lines)
-        let s:hover_lines = l:lines
-        call popup_settext(s:hover_winid, s:hover_lines)
+    if empty(l:lines)
+        call s:log(&filetype, 'HOVER_SKIP', 'translation rejected: response is not a matching JSON string array')
+        return
     endif
+    let s:hover_lines = l:lines
+    call popup_settext(s:hover_winid, s:hover_lines)
 endfunction
 
 function! s:translate_hover(content, offset) abort
-    if empty(a:content.spans) || wplus#ai#security#is_sensitive(join(a:content.lines, "\n"))
+    if empty(a:content.spans)
+        call s:log(&filetype, 'HOVER_SKIP', 'translation skipped: no prose span in the hover body')
+        return
+    endif
+    if wplus#ai#security#is_sensitive_hover(join(a:content.lines, "\n"))
+        call s:log(&filetype, 'HOVER_SKIP', 'translation blocked: secret file name or credential-like hover text')
         return
     endif
     let l:context = {
@@ -2353,6 +2361,9 @@ function! s:translate_hover(content, offset) abort
     let s:hover_translation = l:context
     let l:fragments = map(copy(a:content.spans), 'v:val.text')
     let l:context.request = wplus#ai#translate_hover(l:fragments, function('s:apply_hover_translation', [l:context]))
+    if empty(l:context.request)
+        call s:log(&filetype, 'HOVER_SKIP', 'translation not started: AI disabled, provider model/key missing, or request rejected')
+    endif
 endfunction
 
 function! s:show_hover(result, is_auto, server) abort

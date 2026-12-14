@@ -152,7 +152,7 @@ function! wplus#ai#http#send_request(prompt, OnContent, ...) abort
         return
     endif
 
-    if wplus#ai#security#reject_sensitive(a:prompt)
+    if wplus#ai#security#reject_sensitive(a:prompt, l:purpose)
         return
     endif
 
