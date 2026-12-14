@@ -45,6 +45,26 @@ function! s:git_code(xy) abort
     return ''
 endfunction
 
+function! wplus#explorer#meta#normalize_map(map) abort
+    if type(a:map) != v:t_dict || empty(a:map)
+        return {}
+    endif
+    let l:out = {}
+    for [l:key, l:val] in items(a:map)
+        if empty(l:key) || empty(l:val)
+            continue
+        endif
+        call s:set_max_badge(l:out, l:key, l:val, s:GIT_PRIO)
+        let l:norm_key = s:norm(l:key)
+        call s:set_max_badge(l:out, l:norm_key, l:val, s:GIT_PRIO)
+        let l:res_key = resolve(l:norm_key)
+        if !empty(l:res_key)
+            call s:set_max_badge(l:out, l:res_key, l:val, s:GIT_PRIO)
+        endif
+    endfor
+    return l:out
+endfunction
+
 function! wplus#explorer#meta#parse_git_status(root, lines) abort
     let l:root = substitute(a:root, '/\+$', '', '')
     let l:map = {}
@@ -67,7 +87,7 @@ function! wplus#explorer#meta#parse_git_status(root, lines) abort
         call s:set_max_badge(l:map, l:full, l:code, s:GIT_PRIO)
         call s:rollup_ancestors(l:map, l:full, l:root, l:code, s:GIT_PRIO)
     endfor
-    return l:map
+    return wplus#explorer#meta#normalize_map(l:map)
 endfunction
 
 function! wplus#explorer#meta#refresh_git(root, on_done) abort

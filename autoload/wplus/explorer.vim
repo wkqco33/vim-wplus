@@ -95,7 +95,7 @@ function! s:open_explorer(...) abort
 endfunction
 
 function! s:on_git_refreshed(git_map) abort
-    let s:git_map = a:git_map
+    let s:git_map = wplus#explorer#meta#normalize_map(a:git_map)
     let l:winid = bufwinid(s:explorer_buf)
     if l:winid == -1
         return
@@ -513,7 +513,7 @@ function! wplus#explorer#_test_set_filter(query) abort
 endfunction
 
 function! wplus#explorer#_test_set_git_map(map) abort
-    let s:git_map = copy(a:map)
+    let s:git_map = wplus#explorer#meta#normalize_map(a:map)
     if bufwinid(s:explorer_buf) != -1
         let l:cur = win_getid()
         call win_gotoid(bufwinid(s:explorer_buf))

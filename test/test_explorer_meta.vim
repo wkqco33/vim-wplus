@@ -100,3 +100,37 @@ function! Test_explorer_filter_and_badges_render_within_width() abort
         call delete(l:tmpdir, 'rf')
     endtry
 endfunction
+
+function! Test_explorer_meta_matches_symlinked_git_map_paths() abort
+    if !has('unix')
+        return
+    endif
+    call wplus#explorer#setup()
+    let l:base = tempname()
+    let l:real_dir = l:base . '/real'
+    let l:link_dir = l:base . '/link'
+    let l:save_cwd = getcwd()
+    try
+        call mkdir(l:real_dir . '/src', 'p')
+        call writefile(['package main'], l:real_dir . '/src/app.go')
+        call system('ln -s ' . shellescape(l:real_dir) . ' ' . shellescape(l:link_dir))
+
+        " Open explorer on the resolved real path, while git_map uses symlinked path
+        execute 'cd' fnameescape(resolve(l:real_dir))
+        call wplus#explorer#toggle()
+        call wplus#explorer#_test_set_git_map({
+            \ l:link_dir . '/src/app.go': 'M',
+            \ l:link_dir . '/src': 'M',
+            \ })
+        call wplus#explorer#_test_set_filter('app')
+
+        let l:joined = join(getline(1, '$'), "\n")
+        call assert_match('\[M\]', l:joined, 'Badge must match even when map keys use symlink path')
+        call wplus#explorer#toggle()
+    finally
+        call wplus#explorer#_test_set_filter('')
+        call wplus#explorer#_test_set_git_map({})
+        execute 'cd' fnameescape(l:save_cwd)
+        call delete(l:base, 'rf')
+    endtry
+endfunction
