@@ -7,12 +7,12 @@
 ## statusline — 상태바
 
 ```
- NORMAL  main  src/main.go  [+]      E:1 W:2   go  UTF-8   42:10  85%
+ NORMAL  main  src/main.go › main [+]      ● LSP:gopls E:1 W:2   go  UTF-8   42:10  85%
 ```
 
-표시 항목: 모드 · git 브랜치 · 파일명 · 수정/RO 플래그 · LSP 진단 수 · filetype · 인코딩 · 커서 위치 · 스크롤 %
+상태바에는 모드, Git 브랜치, 파일명, 수정·읽기 전용 표시, LSP 연결 상태와 진단 수, 파일타입, 인코딩, 커서 위치가 표시됩니다. 너비가 90열 이상이고 언어 서버가 문서 심볼을 제공하면 현재 함수·클래스 경로도 표시합니다.
 
-별도 설정 없이 자동으로 활성화됩니다.
+심볼 경로 표시를 끄려면 `let g:wplus_statusline_breadcrumbs = 0`을 설정하세요.
 
 ---
 
@@ -52,16 +52,16 @@ let g:wplus_illuminate_ft_block = ['help', 'nerdtree']
 
 ## theme — 내장 전용 테마 및 통합 하이라이트 관리
 
-외부 플러그인 없이 바로 쓸 수 있는 내장 컬러스킴 5종(`github-dark`, `gruvbox`, `tokyonight`, `catppuccin`, `nord`)을 제공합니다.
+내장 다크 테마는 `github-dark`, `gruvbox`, `tokyonight`, `catppuccin`, `nord`이며, 라이트 테마는 `github-light`, `gruvbox-light`입니다.
 선택한 테마 팔레트에 맞춰 Vim UI·구문 강조와 모든 `Wplus*` 전용 하이라이트(상태바, 탭라인, GitGutter, 진단, AI 제안 등)가 일관되게 조율됩니다.
 
 ```vim
-" 내장 테마 선택: 'default' | 'github-dark' | 'gruvbox' | 'tokyonight' | 'catppuccin' | 'nord'
+" Set the startup theme. Use 'default' to keep the current colorscheme.
 let g:wplus_theme      = 'github-dark'
 let g:wplus_theme_auto = 1
 ```
 
-런타임에서 바로 전환할 수도 있습니다:
+Vim에서 `:WplusTheme`을 실행하면 선택 팝업이 열립니다. 항목을 이동하며 미리 보고, `Enter`로 적용하거나 `Esc`로 이전 테마를 복원합니다.
 
 ```vim
 :WplusTheme github-dark     " 또는 :colorscheme wplus-github-dark
@@ -69,5 +69,6 @@ let g:wplus_theme_auto = 1
 :WplusTheme tokyonight
 :WplusTheme catppuccin
 :WplusTheme nord
-:WplusTheme                 " 현재 테마 및 사용 가능한 테마 목록 표시
+:WplusTheme github-light
+:WplusTheme gruvbox-light
 ```

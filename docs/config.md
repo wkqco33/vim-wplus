@@ -53,7 +53,12 @@ let g:wplus_yank_duration = 250            " 복사 강조 지속 시간 (ms)
 let g:wplus_finder_width_ratio  = 0.7     " 팝업 너비 비율 (0.0–1.0)
 let g:wplus_finder_height_ratio = 0.4     " 팝업 높이 비율 (0.0–1.0)
 let g:wplus_finder_fuzzy_limit  = 10000   " matchfuzzy 최대 항목 수
-let g:wplus_finder_preview      = 1       " 2-Pane 실시간 미리보기 활성화 (columns >= 90)
+let g:wplus_finder_preview      = 1       " 파일·버퍼·최근 파일 미리보기 (90열 이상)
+
+" ── grep ─────────────────────────────────────────────────────────────────
+let g:wplus_grep_backend     = ''        " 자동 선택 또는 'rg' | 'git' | 'grep' | 'findstr'
+let g:wplus_grep_max_results = 5000      " 검색 결과 최대 개수
+let g:wplus_grep_ignore_vcs  = 1         " rg에서 .gitignore 등의 VCS 제외 규칙 적용
 
 " ── explorer ─────────────────────────────────────────────────────────────
 let g:wplus_explorer_max_entries = 1000   " 최대 표시 항목 수
@@ -116,6 +121,8 @@ let g:wplus_colorscheme_auto_detect = 1          " (레거시 별칭) 배경 자
 let g:wplus_lsp_log_enabled  = 0          " 디버그 로그 (lsp.log)
 let g:wplus_lsp_signcolumn   = 'yes'      " signcolumn 기본값
 let g:wplus_lsp_cache_ttl    = 300        " definition/reference 캐시 TTL (초)
+let g:wplus_lsp_request_timeout = 10      " LSP 요청 타임아웃 (초)
+let g:wplus_lsp_definition_split = 0      " 정의 열기 (0=현재 창, 1=가로 분할, 2=세로 분할, 3=탭)
 let g:wplus_lsp_sig_delay    = 100        " 시그니처 힌트 지연 (ms)
 let g:wplus_lsp_change_delay = 800        " 텍스트 변경 → didChange 지연 (ms)
 let g:wplus_lsp_diag_delay   = 300        " 진단 갱신 지연 (ms)
@@ -123,6 +130,7 @@ let g:wplus_lsp_auto_complete = 1         " 타이핑 중 자동완성 트리거
 let g:wplus_lsp_auto_hover = 1            " 커서 정지 시 심볼 정보 자동 표시
 let g:wplus_lsp_hover_delay = 1000        " 자동 Hover 지연 (ms)
 let g:wplus_lsp_hover_translate = 0      " AI 제공자로 Hover 설명을 한국어로 번역 (선택)
+let g:wplus_lsp_inlay_hints = 1            " 타입·매개변수 힌트 표시
 let g:wplus_lsp_virtual_diag = 1          " 줄 끝 인라인 진단 가상 텍스트 표시
 let g:wplus_lsp_complete_delay = 300      " 자동완성 트리거 지연 (ms)
 let g:wplus_lsp_complete_min_chars = 2    " 식별자 자동완성 최소 길이
@@ -147,6 +155,10 @@ let g:wplus_run_commands     = {}         " 파일타입별 실행 명령 오버
 let g:wplus_build_commands   = {}         " 빌드 마커별 명령 오버라이드
 let g:wplus_test_commands    = {}         " 테스트 마커별 명령 오버라이드
 let g:wplus_run_use_terminal = 1          " 1=터미널, 0=quickfix
+
+" ── terminal ─────────────────────────────────────────────────────────────
+let g:wplus_terminal_position = 'bottom'  " 'bottom' | 'top' | 'left' | 'right'
+let g:wplus_terminal_height   = 15        " 위·아래에서는 높이(줄), 좌·우에서는 너비(열)
 
 " ── session ──────────────────────────────────────────────────────────────
 let g:wplus_session_autoload  = 0          " 1=Vim 시작 시 프로젝트 세션 자동 복원 (opt-in)
@@ -188,21 +200,36 @@ let g:wplus_markdown_backend      = 'auto' " 'auto' | 'vim' | 'pandoc' | 'cmark'
 let g:wplus_markdown_live         = 1      " 1=python3 로컬 HTTP 서버 자동 새로고침, 0=정적 HTML
 let g:wplus_markdown_theme        = 'auto' " 'auto' | 'light' | 'dark'
 let g:wplus_markdown_browser      = ''     " 커스텀 브라우저 명령 (미지정 시 OS 기본값)
-let g:wplus_markdown_auto_refresh = 1      " 저장/편집 시 자동 갱신
+let g:wplus_markdown_auto_refresh = 1      " 라이브 모드에서 편집 시 자동 갱신 (저장 시 항상 갱신)
 let g:wplus_markdown_scroll_sync  = 1      " 라이브 서버에서 커서 위치 기반 스크롤 동기화
 ```
 
 ---
 
+### LSP 서버 설정
+
+`.vimrc`에서 `g:wplus_lsp_servers`에 바꿀 파일타입만 지정합니다. 플러그인을 로드할 때 같은 파일타입의 기본 항목은 사용자 값으로 교체되고 나머지 파일타입은 기본 설정을 사용합니다. 값을 `[]`로 지정하면 해당 파일타입의 자동 시작을 끌 수 있습니다.
+
+```vim
+let g:wplus_lsp_servers = {
+    \ 'python': ['pylsp'],
+    \ 'markdown': [],
+    \ }
+```
+
+파일타입별 값은 명령과 인수의 리스트, `cmd`와 선택적인 `root`가 있는 딕셔너리, 또는 이 딕셔너리의 후보 리스트를 사용할 수 있습니다. 후보 리스트는 현재 루트와 일치하거나 `root`가 비어 있는 항목 중 실행 가능한 첫 명령을 선택합니다. [기본 서버 목록과 프로젝트별 설정 예시](modules/code.md#lsp--경량-lsp-클라이언트)
+
+Python은 유효한 인터프리터가 있는 가상환경을 `g:wplus_python_venv`, `$VIRTUAL_ENV`, `$CONDA_PREFIX`, 프로젝트의 `.venv`, `venv`, `.env`, `env` 순서로 찾습니다. 가상환경은 서버 프로세스에 전달되며, 서버 실행 파일은 Vim 환경에서 찾을 수 있어야 합니다.
+
 ### 호버 설명 번역
 
-`.vimrc`에서 `let g:wplus_lsp_hover_translate = 1`을 설정하고 Vim을 다시 시작하세요. [AI 제공자와 모델](#ai-모듈) 설정을 사용하며 자동 호버와 `:WlspHover`에 모두 적용됩니다.
+`.vimrc`에서 `let g:wplus_lsp_hover_translate = 1`을 설정하고 Vim을 다시 시작하세요. AI 모듈을 활성화하고 제공자와 모델, 필요한 API 키를 설정하면 자동 호버와 `:WlspHover`에 모두 적용됩니다. [AI 설정](#ai-모듈)
 
-팝업은 원문을 먼저 열고, 같은 심볼에 머무르는 동안 번역이 도착하면 설명 부분을 갱신합니다. 제목과 목록의 설명, 링크 앞뒤의 문장도 번역하며 코드 블록, 인라인 코드, 링크, 진단 메시지는 그대로 표시합니다. 코드와 설명의 경계가 모호한 평문, 지원하지 않는 Markdown 구조, 번역 실패 시에는 원문을 표시합니다.
+팝업은 원문을 먼저 열고, 커서가 같은 위치에 머무르는 동안 번역이 도착하면 설명 부분을 갱신합니다. 제목과 목록의 설명, 링크 앞뒤의 문장도 번역하며 코드 블록, 인라인 코드, 링크, 진단 메시지는 그대로 표시합니다. 코드와 설명의 경계가 모호한 평문, 지원하지 않는 Markdown 구조, 번역 실패 시에는 원문을 표시합니다.
 
 HTML·CSS·JSON·YAML 기본 언어 서버의 문서 설명과 Marksman의 링크 미리보기는 코드 블록이 없어도 번역합니다. Bash 언어 서버의 함수·변수 주석과 셸 내장 도움말의 설명 및 종료 상태 문장도 번역합니다. Bash 심볼 이름, 선언 위치, 사용 구문, 옵션과 예제는 원문으로 표시합니다.
 
-이 옵션을 켜면 설명 문구가 설정한 AI 제공자로 전송됩니다. 기존 AI 민감정보 검사 설정을 적용하며, 기본값은 `0`입니다.
+이 옵션을 켜면 번역할 설명만 설정한 AI 제공자로 전송됩니다. 호버 내용과 요청에 민감정보 검사를 적용하고, 민감정보를 감지하면 원문을 표시합니다. 기본값은 `0`입니다.
 
 ## AI 모듈
 

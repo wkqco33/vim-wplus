@@ -2,7 +2,7 @@
 
 > [← README](../README.md) · [전체 단축키](keymaps.md) · [설정 레퍼런스](config.md)
 
-vim-wplus의 `ai` 모듈은 OpenAI, Claude, Azure OpenAI, Ollama(로컬)를 지원하는 통합 AI 코드 어시스턴트입니다.
+vim-wplus의 `ai` 모듈은 OpenAI, Claude, Azure OpenAI, Gemini, Ollama(로컬)를 지원합니다.
 
 ---
 
@@ -16,7 +16,7 @@ let g:wplus_ai_model    = 'gpt-4o'
 ```
 
 ```vim
-" 기본 키 매핑 예시
+" 사용자 키 매핑 예시
 vnoremap <leader>ar :WaiReview<CR>
 vnoremap <leader>ae :WaiExplain<CR>
 vnoremap <leader>af :WaiRefactor<CR>
@@ -32,14 +32,16 @@ nnoremap <leader>am :WaiCommitMsg<CR>
 | 명령 | 모드 | 동작 |
 | ------ | ------ | ------ |
 | `:WaiComment` (또는 `:'<,'>WaiComment`) | Normal / Visual / Range | 현재 코드(또는 지정 범위)에 주석 생성 |
-| `:WaiComplete` | Normal | 다음 줄 코드 완성 제안 |
+| `:WaiComplete [줄 수]` | Normal | 현재 줄까지의 문맥으로 이어질 코드 제안 (기본 문맥 5줄) |
+| `:'<,'>WaiEdit [지시]` | Normal / Visual / Range | 지시에 따라 범위 편집 제안. 범위를 생략하면 현재 줄 사용 |
 | `:'<,'>WaiRefactor` (또는 `:WaiRefactor`) | Visual / Range | 선택 범위(또는 지정 범위) 리팩토링 제안 |
 | `:'<,'>WaiReview` (또는 `:WaiReview`) | Visual / Range | 선택 코드 리뷰 (버그·보안·개선점) |
 | `:'<,'>WaiExplain` (또는 `:WaiExplain`) | Visual / Range | 선택 코드 단계별 설명 |
 | `:WaiCommitMsg` | Normal | 스테이징된 변경으로 커밋 메시지 생성 |
 | `:WaiFixDiag` | Normal | 현재 줄 LSP 진단 자동 수정 |
 | `:WaiToggleSuggest` | Normal | Ghost Text 자동완성 토글 |
-| `:WaiCancel` | Normal | 진행 중인 AI 요청 및 Git 작업 모두 취소 (`<leader>ac`) |
+| `:WaiAcceptLine` | Insert 매핑 | Ghost Text에서 첫 줄만 수락 |
+| `:WaiCancel` | Normal | 진행 중인 AI 요청과 AI 커밋 메시지용 Git 작업 취소 (`<leader>ac`) |
 
 `:WaiComplete`와 Ghost Text는 `g:wplus_ai_completion_model`을 사용하고, 리뷰·리팩토링·커밋 같은 명령은 `g:wplus_ai_model`을 사용합니다.
 
@@ -47,7 +49,7 @@ nnoremap <leader>am :WaiCommitMsg<CR>
 
 ## 응답 미리보기 팝업
 
-모든 명령은 AI 응답을 즉시 버퍼에 쓰지 않고 **중앙 팝업**으로 먼저 보여줍니다.
+코드 삽입·편집과 커밋 메시지 명령은 응답을 중앙 팝업에서 먼저 보여줍니다. 리뷰와 설명은 읽기 전용 하단 분할창에서 확인합니다.
 
 | 키 | 동작 |
 |----|------|
@@ -55,9 +57,11 @@ nnoremap <leader>am :WaiCommitMsg<CR>
 | `<Esc>` · `q` · 기타 | 취소 — 버퍼 변경 없음 |
 
 - **Comment / Complete** → 커서 아래에 삽입
-- **Refactor / FixDiag** → 선택 범위를 결과로 교체
-- **CommitMsg** → 레지스터 `"`, `+`에 복사 (gitcommit 버퍼면 1번째 줄에 삽입)
+- **Edit / Refactor / FixDiag** → 대상 범위를 결과로 교체
+- **CommitMsg** → 레지스터 `"`에 복사 (`+clipboard`가 있으면 `+`에도 복사). `gitcommit` 버퍼에서는 맨 앞에 삽입
 - **Review / Explain** → 하단 분할창에 markdown으로 표시 (`q` 닫기)
+
+예를 들어 변경할 줄을 Visual 모드에서 선택하고 `:'<,'>WaiEdit 오류 처리 추가`를 실행하세요. 지시를 생략하면 입력창이 열립니다. 요청한 뒤 버퍼가 바뀌면 미리보기에서 수락해도 기존 내용을 덮어쓰지 않습니다.
 
 > **커밋 메시지 길이 자동 조절**: 변경 규모에 따라 프롬프트가 달라집니다. 변경이 적으면
 > 한 줄 요약을 선호하고, 변경이 많으면(파일 5개 이상 또는 변경량 200줄 이상) 본문에
@@ -132,8 +136,8 @@ InsertMode에서 타이핑을 멈추면 AI가 다음 코드를 회색 ghost text
 1. 타이핑 후 `suggest_delay` ms 경과 → API 요청 (LSP 자동완성 팝업이 열린 상태의 입력도 포함)
 2. 응답 도착 → 커서 뒤에 회색 ghost text 표시. 요청 중에 계속 입력했더라도 입력이 제안의 앞부분과 같으면 남은 부분을 표시
 3. 제안과 같은 글자를 계속 입력하면 제안이 유지되며 남은 부분만 표시 (type-through, 재요청 없음)
-4. 설정한 수락 키(기본값 없음) → 제안 수락 (전체 또는 단어 단위). 텍스트를 직접 삽입하므로 autoindent로 들여쓰기가 중복되지 않음
-5. 제안과 다른 입력 / `<Esc>` → 제안 취소
+4. 설정한 수락 키(기본값 없음) → 전체, 한 단어 또는 한 줄 수락. 일부만 수락하면 나머지 제안이 남습니다.
+5. 제안과 다른 입력, 삽입 모드에서 커서 이동, `<Esc>` → 제안 취소
 
 커서 바로 뒤가 식별자 문자(단어 중간)이거나 주석 안이면 요청하지 않습니다. 한 줄 제안이 커서 뒤에 이미 있는 닫는 문자(`)`, `;` 등)로 끝나면 중복을 제거합니다.
 
@@ -142,15 +146,12 @@ InsertMode에서 타이핑을 멈추면 AI가 다음 코드를 회색 ghost text
 플러그인은 네이티브 `<Tab>` 동작을 보존하기 위해 기본 매핑을 등록하지 않습니다. 수락 동작을 `<Tab>`에 직접 연결하려면:
 
 ```vim
-" 스마트 탭 수락
-inoremap <expr> <Tab> wplus#ai#smart_tab()
-
-" Ghost Text 전체 수락 (<Plug> 매핑)
+" 제안 전체 수락 → 완성 메뉴 선택 → 일반 탭
 imap <Tab> <Plug>WaiSmartTab
-" 또는: inoremap <expr> <Tab> wplus#ai#accept_suggestion()
 
-" 단어 단위 수락
-inoremap <expr> <C-Right> wplus#ai#accept_word_suggestion()
+" 단어 또는 한 줄 수락
+imap <C-Right> <Plug>WaiAcceptWord
+imap <C-Down> <Plug>WaiAcceptLine
 
 " 명시적 취소
 inoremap <C-e> <Cmd>WaiDismissSuggest<CR>

@@ -8,11 +8,13 @@
 
 Vim 9의 `matchfuzzy()`와 팝업 윈도우를 사용하여 파일, 버퍼, 최근 파일을 빠르게 찾습니다.
 
-| 키 | 동작 |
+| 키 / 명령 | 동작 |
 |----|------|
-| `<leader>ff` | 파일 찾기 |
-| `<leader>fb` | 버퍼 찾기 |
-| `<leader>fr` | 최근 파일 찾기 (MRU) |
+| `<leader>ff` / `:WfindFiles` | 파일 찾기 |
+| `<leader>fb` / `:WfindBuffers` | 버퍼 찾기 |
+| `<leader>fr` / `:WfindMRU` | 최근 파일 찾기 (MRU) |
+
+Vim이 90열 이상이고 미리보기가 켜져 있으면 선택한 파일의 저장된 내용을 오른쪽에 표시합니다. 좁은 화면에서는 한 열로 목록을 표시합니다. 미리보기는 512 KiB를 넘는 파일을 건너뜁니다.
 
 **팝업 내 키:**
 
@@ -24,12 +26,15 @@ Vim 9의 `matchfuzzy()`와 팝업 윈도우를 사용하여 파일, 버퍼, 최�
 | `<C-v>` | 수직 분할로 열기 |
 | `<C-s>` | 수평 분할로 열기 |
 | `<C-t>` | 탭에서 열기 |
+| `<C-o>` | 미리보기 켜기/끄기 (90열 이상) |
+| `<C-d>` / `<C-u>` | 미리보기에서 아래/위로 스크롤 |
 | `<Esc>` | 닫기 |
 
 ```vim
 let g:wplus_finder_width_ratio  = 0.7    " 팝업 너비 비율
 let g:wplus_finder_height_ratio = 0.4    " 팝업 높이 비율
 let g:wplus_finder_fuzzy_limit  = 10000  " 퍼지 매칭 최대 항목 수
+let g:wplus_finder_preview     = 1      " 파일·버퍼·최근 파일 미리보기
 ```
 
 ---

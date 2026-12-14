@@ -6,18 +6,18 @@
   - [문서](#문서)
   - [모듈 목록](#모듈-목록)
     - [✏️ 편집 강화](#️-편집-강화)
-    - [🧭 탐색](#🧭-탐색)
-    - [🔀 Git](#🔀-git)
-    - [🎨 UI](#🎨-ui)
-    - [🛠 코드 도구](#🛠-코드-도구)
-    - [🔎 레퍼런스](#🔎-레퍼런스)
-    - [🤖 AI](#🤖-ai)
+    - [🧭 탐색](#-탐색)
+    - [🔀 Git](#-git)
+    - [🎨 UI](#-ui)
+    - [🛠 코드 도구](#-코드-도구)
+    - [🔎 레퍼런스](#-레퍼런스)
+    - [🤖 AI](#-ai)
   - [모듈 비활성화](#모듈-비활성화)
   - [대체 플러그인](#대체-플러그인)
   - [라이선스](#라이선스)
 <!--toc:end-->
 
-외부 의존성 없는 Vim 올인원 플러그인 — 모듈형 구성의 완전한 Vim IDE.
+Vim 내장 기능을 기반으로 편집·탐색·Git·코드 도구를 제공하는 모듈형 플러그인입니다. LSP 서버와 포매터 등 기능별 외부 도구는 [설치 가이드](SETUP.md#외부-도구)에서 확인할 수 있습니다.
 
 **요구사항**: Vim 9.1+ (`+job +channel +popupwin +signs +textprop`)
 
@@ -62,6 +62,8 @@ Plug 'wkqco33/vim-wplus'
 ---
 
 ## 문서
+
+Vim 안에서는 `:help wplus`로 전체 목차를, `:help wplus-keymaps`로 기본 키와 명령을 확인할 수 있습니다.
 
 | 문서 | 내용 |
 |------|------|
@@ -113,7 +115,7 @@ Plug 'wkqco33/vim-wplus'
 | `blame` | 인라인 Git Blame | `:BlamerToggle` |
 | `diffview` | Git Diff 뷰어 | `<leader>gd` |
 | `gitstatus` | Git 상태·스테이징·미리보기·브랜치·로그 | `:WgitStatus`, `:WgitBranch`, `:WgitLog` |
-| `conflict` | Git 충돌 해결 | `:WconflictOurs/Theirs` |
+| `conflict` | Git 충돌 해결 | `:WconflictOurs`, `:WconflictTheirs` |
 
 ### 🎨 UI
 
@@ -123,24 +125,25 @@ Plug 'wkqco33/vim-wplus'
 | `tabline` | 버퍼 탭라인 | 자동 |
 | `indent` | 들여쓰기 가이드 | 자동 |
 | `illuminate` | 심볼 하이라이트 | 자동 |
-| `colorscheme` | 내장 전용 테마 7종(다크 5 + 라이트 2) 실시간 미리보기 팝업 | `:WplusTheme` |
+| `theme` | 내장 테마 7종(다크 5 + 라이트 2) 실시간 미리보기 | `:WplusTheme` |
 
 ### 🛠 코드 도구
 
 | 모듈 | 기능 | 핵심 키 |
 |------|------|---------|
-| `lsp` | LSP 클라이언트 (정의/참조/심볼점프/인라인진단/Breadcrumbs) | `<leader>ld/lf/ls/lh` |
+| `lsp` | C# 등 언어 서버 연동, 심볼 탐색, 인라인 진단, 자동 호버 및 선택형 한국어 번역 | `<leader>ld/lf/ls/lh` |
 | `format` | 스마트 포매터 | `<M-F>` |
 | `outline` | 코드 아웃라인 | `<leader>o` |
 | `fold` | 스마트 폴드 | `<leader>zz` |
 | `run` | 코드 실행/빌드/테스트/태스크 피커 | `<leader>rr/rb/rt`, `:WrunTask` |
 | `terminal` | 다중 터미널 슬롯 전환·목록·토글 | `<leader>tt`, `:WterminalNext`, `:WterminalList` |
 | `root` | 프로젝트 루트 감지 | 자동 |
-| `session` | 세션 관리 | 자동 저장/복원 |
+| `session` | 세션 자동 저장 및 수동 복원 | `:WsessionSave`, `:WsessionLoad` |
 | `project` | 프로젝트별 설정 | `<leader>pe` |
 | `scratch` | 스크래치 버퍼 | `<leader>sc` |
 | `marks` | 마크 시각화 | `<leader>ml` |
 | `todo` | TODO 관리 | `<leader>ft` |
+| `grep` | 프로젝트 검색 및 결과 미리보기 | `<leader>fg`, `:WgrepLive` |
 | `health` | 플러그인·환경 진단 보고서 | `:WplusHealth` |
 | `largefile` | 대용량 파일 자동 경량 모드 | 자동 |
 | `markdown` | Markdown 미리보기 (라이브 서버·스크롤 동기화) | `:WmdPreview`, `:WmdPreviewStop` |
@@ -157,7 +160,7 @@ Plug 'wkqco33/vim-wplus'
 
 | 모듈 | 기능 | 핵심 키 |
 |------|------|---------|
-| `ai` | Ghost Text · 인라인 편집 · 리뷰 · 커밋 메시지 | `:WaiEdit`, `<leader>am`, `<leader>ac` |
+| `ai` | Ghost Text · 인라인 편집 · 리뷰 · 커밋 메시지 | `:WaiEdit`, `:WaiCommitMsg`, `<leader>ac` |
 
 > AI 상세 설정 → **[docs/ai.md](docs/ai.md)**
 

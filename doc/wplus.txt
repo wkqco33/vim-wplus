@@ -1,4 +1,5 @@
 *wplus.txt*  All-in-one Vim plugin (dependency-free)              vim-wplus
+*wplus*
 
 Author:  wkqco33
 License: MIT
@@ -20,6 +21,7 @@ CONTENTS                                                      *wplus-contents*
   10. Multi Cursor ................. |wplus-multicursor|
   11. Register Preview ............. |wplus-register|
   12. Yank Highlight ............... |wplus-yankhighlight|
+  12b. EditorConfig ................. |wplus-editorconfig|
 
   NAVIGATION ~
   13. Finder ....................... |wplus-finder|
@@ -35,6 +37,7 @@ CONTENTS                                                      *wplus-contents*
   21. Git Blame .................... |wplus-blame|
   22. Diff View .................... |wplus-diffview|
   23. Conflict Resolver ............ |wplus-conflict|
+  23b. Git Status, Branch & Log ...... |wplus-gitstatus|
 
   UI ~
   24. Statusline ................... |wplus-statusline|
@@ -55,15 +58,20 @@ CONTENTS                                                      *wplus-contents*
   37. Project ...................... |wplus-project|
   38. Scratch ...................... |wplus-scratch|
   39. Marks ........................ |wplus-marks|
+  39b. Markdown Preview ............. |wplus-markdown|
   40. TODO ......................... |wplus-todo|
   41. Grep ......................... |wplus-grep|
+  41b. Large Files ................... |wplus-largefile|
+  41c. Undo Tree ..................... |wplus-undotree|
 
   AI ~
   42. AI Assistant ................. |wplus-ai|
 
   REFERENCE ~
   43. Health Check ................. |wplus-health|
+  43b. Self-Update ................... |wplus-update|
   44. Keymap & Feature Reference ... |wplus-keymaps|
+  44b. VS Code Keymaps ............... |wplus-vscode|
 
 ==============================================================================
 1. INTRODUCTION                                                  *wplus-intro*
@@ -78,7 +86,7 @@ Verify with: >
     :echo has('job') && has('channel') && has('popupwin') && has('signs') && has('textprop')
 <
 
-Run |:WplusHealth| to check your setup and diagnose environment issues.
+:WplusHealth로 설치 환경을 진단할 수 있습니다. |wplus-health| 참고.
 
 ==============================================================================
 2. MODULE LIST                                                 *wplus-modules*
@@ -94,20 +102,23 @@ Modules organized by category.
     altfile       bufdelete     quickfix
 
   GIT ~
-    gitgutter     blame         diffview      conflict
+    gitgutter     blame         diffview      conflict      gitstatus
 
   UI ~
     statusline    tabline       indent        illuminate
-    colorscheme
+    theme
 
   CODE TOOLS ~
     lsp           format        outline       fold
     run           terminal      root          session
     project       scratch       marks         todo
-    grep
+    grep          markdown      largefile     undotree
 
   AI ~
     ai
+
+  REFERENCE ~
+    health        keys          update        vscode
 
 The 'repeat' module is autoload-only and has no setup(): it forwards repeatable
 operations to tpope/vim-repeat when that plugin is installed. See |wplus-repeat|.
@@ -136,7 +147,7 @@ Disable individual modules (before plugin/wplus.vim loads): >
     let g:wplus_ai_enabled      = 0
     let g:wplus_fold_enabled    = 0
 <
-See |wplus-<module>| sections below for per-module settings.
+모듈별 설정은 |wplus-contents|에서 찾을 수 있습니다.
 
 Full reference: docs/config.md in the plugin directory.
 
@@ -242,6 +253,17 @@ Customize highlight: >
 <
 
 ==============================================================================
+12b. EDITORCONFIG                                        *wplus-editorconfig*
+
+파일을 열거나 만들 때 상위 디렉터리의 .editorconfig를 찾습니다.
+root = true에서 탐색을 멈추고, 더 가까운 파일과 나중에 일치한 섹션의
+설정을 우선 적용합니다. >
+    :WeditorconfigReload    현재 버퍼에 설정 다시 적용
+<
+들여쓰기, 개행 형식, 마지막 개행, 줄 길이, 저장 시 줄 끝 공백 제거를
+지원합니다. 끄려면 g:wplus_editorconfig_enabled = 0을 설정하세요.
+
+==============================================================================
 13. FINDER                                                      *wplus-finder*
 
 Fast fuzzy finder using Vim 9 matchfuzzy() and popup windows.
@@ -258,13 +280,18 @@ Popup keys: >
     <C-v>        Open in vertical split
     <C-s>        Open in horizontal split
     <C-t>        Open in new tab
+    <C-o>        미리보기 토글
+    <C-d>/<C-u>  미리보기 아래/위로 스크롤
     <Esc>        Close
 <
 Configuration: >
     let g:wplus_finder_width_ratio  = 0.7
     let g:wplus_finder_height_ratio = 0.4
     let g:wplus_finder_fuzzy_limit  = 10000
+    let g:wplus_finder_preview      = 1
 <
+너비가 90열 이상이면 미리보기를 지원하는 목록에서 파일 내용을 함께
+표시합니다. 그보다 좁으면 목록만 표시합니다.
 
 ==============================================================================
 14. EXPLORER                                                  *wplus-explorer*
@@ -427,12 +454,27 @@ Bind them yourself if you want them: >
 <
 
 ==============================================================================
+23b. GIT STATUS, BRANCH & LOG                                *wplus-gitstatus*
+
+명령: >
+    :WgitStatus    작업 트리 상태와 변경 파일 목록
+    :WgitBranch    로컬 브랜치 전환 또는 새 브랜치 생성
+    :WgitLog [N]   최근 N개 커밋 목록 (기본 50), 선택 시 커밋 diff
+<
+상태 팝업에서 p는 diff 미리보기, s 또는 <Space>는 스테이징 전환,
+<CR>은 파일 열기, d는 diff 뷰어, r은 새로고침입니다.
+c는 AI 커밋 메시지를 요청합니다. X는 확인 후 스테이징한 변경까지
+되돌리며 Git이 추적하지 않는 항목은 삭제합니다.
+
+==============================================================================
 24. STATUSLINE                                              *wplus-statusline*
 
 Custom statusline showing:
   Mode | Git branch | Filename [flags] | → | LSP diagnostics | ft | enc | pos
 
-No configuration needed; activates automatically.
+연결 상태와 진단을 표시합니다. 너비가 90열 이상이고 언어 서버가 문서
+심볼을 제공하면 현재 함수·클래스 경로도 표시합니다. 경로 표시는
+g:wplus_statusline_breadcrumbs = 0으로 끌 수 있습니다.
 
 ==============================================================================
 25. TABLINE                                                    *wplus-tabline*
@@ -465,10 +507,14 @@ Configuration: >
 ==============================================================================
 28. COLORSCHEME                                            *wplus-colorscheme*
 
-Auto-detect terminal background brightness and adjust colorscheme.
+내장 테마를 선택하고 미리 봅니다. >
+    :WplusTheme          내장 테마 목록 열기 및 미리보기
+    :WplusTheme {name}   이름으로 테마 적용
+<
 
 Configuration: >
-    let g:wplus_colorscheme_auto_detect = 1
+    let g:wplus_theme = 'github-dark'    " 시작할 때 사용할 테마
+    let g:wplus_theme_auto = 1           " 테마 변경 시 플러그인 강조 갱신
 <
 
 ==============================================================================
@@ -488,25 +534,57 @@ Mappings: >
     <leader>gi      Go to Implementation
     <leader>rn      Rename symbol
     <leader>ca      Code Action
+    <leader>ci      import 정리
+    <leader>gl      문서 링크 열기
 <
 Set g:wplus_lsp_native_keymaps = 1 to opt into the previous native-key mappings.
-Supported servers: gopls (Go), pylsp (Python), typescript-language-server,
-  rust-analyzer, clangd (C/C++).
+
+기본 서버에는 gopls, clangd, pyright-langserver, rust-analyzer,
+typescript-language-server, bash-language-server, marksman 등이 있습니다.
+Python의 기본 서버는 Pyright입니다. pylsp를 사용하려면 서버 설정을
+덮어쓰세요. 탐지한 Python 가상환경은 서버에 전달되며, 경로는
+g:wplus_python_venv로 직접 지정할 수 있습니다.
+
+C#(Vim 파일타입 cs)은 csharp-ls, omnisharp --languageserver,
+OmniSharp --languageserver 순서로 실행 가능한 후보를 찾습니다.
+.NET 루트 탐지는 |wplus-root|를 참고하세요.
+
+g:wplus_lsp_servers는 파일타입별로 기본 목록과 병합됩니다. 지정한
+파일타입의 후보 목록은 통째로 교체되며 빈 목록으로 끌 수 있습니다. >
+    let g:wplus_lsp_servers = {'cs': ['omnisharp', '--languageserver']}
+<
 
 Commands: >
-    :WplusLspInlayHints    Refresh inlay hints (type/param hints)
+    :WplusLspInlayHints    인레이 힌트 전역 토글
     :WlspVirtualDiag       Toggle inline EOL diagnostic virtual text
     :WlspDocSymbols        Fuzzy popup jump for document symbols
+    :WlspSymbols           워크스페이스 심볼 검색
     :WlspInfo              Show active LSP servers and capabilities
     :WlspRestart           Restart LSP server for current filetype
-    :WgrepLive             Grep results in interactive 2-pane preview popup
 <
 Configuration: >
     let g:wplus_lsp_log_enabled  = 0     " debug log → lsp.log
     let g:wplus_lsp_signcolumn   = 'yes'
     let g:wplus_lsp_cache_ttl    = 300   " definition/reference cache TTL (s)
     let g:wplus_lsp_native_keymaps = 0   " preserve Vim's built-in keys
+    let g:wplus_lsp_virtual_diag = 1
+    let g:wplus_lsp_auto_hover = 1
+    let g:wplus_lsp_hover_delay = 1000   " ms
+    let g:wplus_lsp_hover_translate = 0
 <
+
+호버와 한국어 번역                                     *wplus-lsp-hover-translate*
+
+Normal 모드에서 커서가 심볼 위에 머무르면 호버를 표시합니다.
+:WlspHover 또는 <leader>lh로 직접 열 수 있습니다. 호버가 보일 때
+다시 실행하면 포커스가 이동합니다. j/k와 <C-d>/<C-u>로 스크롤하고
+q나 <Esc>로 닫습니다. 현재 줄에 진단이 있으면 호버 상단에 표시합니다.
+
+한국어 번역을 사용하려면 |wplus-ai|의 제공자와 모델을 설정하고
+g:wplus_lsp_hover_translate = 1을 지정하세요. 자동·수동 호버에 원문을
+먼저 표시하고, 설명 조각을 설정한 AI 제공자에게 비동기로 보냅니다.
+코드와 진단은 원문을 유지합니다. Bash 내장 명령의 도움말도 번역하며
+민감정보 검사에 걸리거나 번역이 실패하면 원문이 남습니다.
 
 ==============================================================================
 30. FORMAT                                                      *wplus-format*
@@ -567,8 +645,10 @@ Mappings: >
     <leader>rr  /  :Wrun      Run current file
     <leader>rb  /  :Wbuild    Build project
     <leader>rt  /  :Wtest     Test project
-    :WrunTask                 Pick & run Taskfile/Makefile/package.json task
+    :WrunTask                프로젝트 태스크를 찾아 선택 실행
 <
+Taskfile.yml/Taskfile.yaml 태스크, Makefile 타깃, package.json scripts를
+검색합니다. g:wplus_run_use_terminal이 0이면 quickfix에 출력합니다.
 Default run commands: python, go, javascript, typescript, lua, sh, bash,
   ruby, rust, c, cpp.
 Build detection: Makefile, package.json, Cargo.toml, go.mod, CMakeLists.txt.
@@ -583,20 +663,24 @@ Configuration: >
 ==============================================================================
 34. TERMINAL                                                  *wplus-terminal*
 
-Toggle a terminal in a bottom split.
+분할 창에서 터미널을 열고 번호로 슬롯을 관리합니다.
 
 Mappings: >
-    <leader>tt  /  :WplusTerminalToggle [N] (:WterminalToggle [N])  Toggle terminal slot N
-    :WterminalNext                           Switch to next terminal slot (or create one)
-    :WterminalList                           Pick/create from active terminal slots
-    <Esc><Esc>  (Terminal mode)            Return to Normal mode
+    <leader>tt             최근에 사용한 슬롯을 토글
+    :WterminalToggle [N]  지정한 슬롯을 열거나 숨기기
+    :WplusTerminalToggle [N]  같은 동작의 별칭
+    :WterminalNext         활성 슬롯 순환 (활성 슬롯이 1개면 새 슬롯 추가)
+    :WterminalList         활성 슬롯 선택 또는 새 슬롯 만들기
+    <Esc><Esc>            터미널에서 Normal 모드로 전환
 <
 
 ==============================================================================
 35. ROOT                                                          *wplus-root*
 
 Auto-detect project root and set lcd when opening a file.
-Looks for: .git  go.mod  Makefile  package.json  Cargo.toml
+파일 위치부터 상위로 올라가며 .git, go.mod, Makefile, package.json,
+Cargo.toml, pyproject.toml, .wplus.vim 등의 마커와 .sln/.slnx를 찾습니다.
+해당 마커가 없으면 가장 가까운 .csproj 디렉터리를 사용합니다.
 
 No configuration needed; required by run, grep, session, project, harpoon.
 
@@ -677,9 +761,11 @@ Configuration: >
 ==============================================================================
 39b. MARKDOWN PREVIEW                                         *wplus-markdown*
 
-Render Markdown buffers as HTML5 and open them in a web browser. Works with
-built-in Vimscript conversion by default and optionally uses `pandoc`/`cmark`
-for rendering and `python3` for a live-reloading local HTTP server.
+Markdown 버퍼를 HTML로 변환하여 브라우저에서 엽니다. 자동 변환은
+pandoc, cmark, 내장 변환기 순서로 선택합니다. python3를 사용할 수
+있으면 로컬 HTTP 서버에서 실시간 새로고침과 커서 위치에 따른
+브라우저 스크롤 동기화를 지원합니다. 정적 HTML은 g:wplus_markdown_live
+옵션을 0으로 설정하거나 python3를 사용할 수 없을 때 엽니다.
 
 Commands: >
     <leader>mp  /  :WmdPreview       Open Markdown preview in browser (! forces)
@@ -716,19 +802,34 @@ Fast project-wide search using ripgrep, git grep, or grep.
 
 Commands / Mappings: >
     :Wgrep {pattern}    Search and populate quickfix
+    :WgrepLive [pattern]  검색 결과를 Finder 팝업으로 열기
     <leader>fg          Search word under cursor (Normal or Visual)
 <
+검색어를 생략하면 입력창을 엽니다. 결과 목록을 필터링하고
+<CR>로 선택한 줄로 이동합니다. 미리보기 조작은 |wplus-finder| 참고.
+
+==============================================================================
+41b. LARGE FILES                                            *wplus-largefile*
+
+파일 크기가 g:wplus_largefile_size(기본 1048576바이트) 이상이면
+구문 강조와 폴딩 등을 끄는 경량 모드를 적용합니다. 임계값을 0으로
+설정하면 크기에 따른 경량 모드를 끕니다.
+
+==============================================================================
+41c. UNDO TREE                                               *wplus-undotree*
+
+:WundoTree로 현재 버퍼의 실행 취소 기록을 열고 항목을 선택합니다.
 
 ==============================================================================
 42. AI ASSISTANT                                                    *wplus-ai*
 
-Integrated AI assistant supporting OpenAI, Claude, Azure OpenAI, and Ollama.
+OpenAI, Claude, Azure OpenAI, Gemini, Ollama를 지원합니다.
 
 Commands: >
     :WaiComment          Generate comment for current code
     :WaiComplete         Suggest code completion
     :'<,'>WaiRefactor    Refactor selected code (preview before applying)
-    :'<,'>WaiEdit        Edit selected code by natural-language instruction
+    :'<,'>WaiEdit [지시]   선택한 줄을 자연어 지시로 편집
     :'<,'>WaiReview      Review selected code (bugs, security, suggestions)
     :'<,'>WaiExplain     Explain selected code step by step
     :WaiCommitMsg        Generate commit message from staged diff
@@ -736,13 +837,18 @@ Commands: >
     :WaiToggleSuggest    Toggle Ghost Text auto-completion
     :WaiCancel           Cancel all active AI requests (<leader>ac)
 <
-All commands show a preview popup — press Enter/a to apply, Esc to discard.
+편집 지시를 생략하면 입력창을 엽니다. 범위를 생략하면 현재 줄을
+편집합니다. 편집 미리보기에서 <CR>/a로 적용하고 <Esc>로 취소합니다.
+요청 후 버퍼 내용이 바뀌면 응답을 적용하지 않습니다.
 
-Ghost Text: shows AI suggestion as grey virtual text while typing in Insert
-mode. Accept with <Tab> (or your configured key).
+Ghost Text는 Insert 모드에서 회색 제안을 표시합니다. 삽입 모드에서
+<Plug>WaiAcceptSuggest, <Plug>WaiAcceptWord, <Plug>WaiAcceptLine을
+매핑하여 전체·단어·한 줄 단위로 수락할 수 있습니다. >
+    imap <C-l> <Plug>WaiAcceptLine
+<
 
 Provider configuration: >
-    let g:wplus_ai_provider = 'openai'   " 'openai'|'claude'|'azure'|'ollama'
+    let g:wplus_ai_provider = 'openai'
     let g:wplus_ai_api_key  = $OPENAI_API_KEY
     let g:wplus_ai_model    = 'gpt-4o'
     let g:wplus_ai_completion_model = 'qwen2.5-coder:3b'  " optional; completion only, falls back to wplus_ai_model
@@ -973,6 +1079,25 @@ Modules can be turned off per option; the module view reports each one as
 [on] or [off] together with its keymap and command counts: >
     let g:wplus_keys_enabled = 0    " disable this reference module
 <
+
+==============================================================================
+44b. VS CODE KEYMAPS                                            *wplus-vscode*
+
+플러그인을 로드하기 전에 다음 값을 설정합니다. >
+    let g:wplus_vscode_keymaps = 1
+<
+활성화한 모듈에 따라 다음 키를 사용할 수 있습니다. >
+    <F1>/<C-S-P>           명령 팔레트 열기
+    <F12>/<S-F12>/<A-F12>  정의/참조/정의 미리보기
+    <A-Up>/<A-Down>        현재 줄 또는 Visual 선택 줄 이동
+    <S-A-Up>/<S-A-Down>    Normal 모드에서 현재 줄 복제
+    <C-/> 또는 <C-_>      현재 줄 또는 Visual 영역 주석 토글
+    <C-d>                 다음 일치 항목을 다중 커서에 추가
+    <C-S-[>               현재 폴드 토글
+    <C-S-]>               모든 폴드 열기
+<
+터미널에 따라 Ctrl과 Shift 조합을 구별하지 못할 수 있습니다. 전체
+목록은 docs/keymaps.md에서, 현재 매핑은 :WplusKeys에서 확인하세요.
 
 ==============================================================================
  vim:tw=78:ts=8:ft=help:norl:

@@ -113,3 +113,13 @@ let g:wplus_yank_duration = 250   " 강조 지속 시간 (ms)
 ```vim
 highlight WplusYankHL guibg=#fabd2f guifg=#282828
 ```
+
+---
+
+## editorconfig — 프로젝트 편집 규칙
+
+파일을 열거나 만들 때 상위 디렉터리의 `.editorconfig`를 `root = true`까지 찾습니다. 여러 규칙이 일치하면 더 가까운 파일과 같은 파일의 나중 섹션이 우선합니다.
+
+지원 항목은 `indent_style`, `indent_size`, `tab_width`, `end_of_line`, `insert_final_newline`, `trim_trailing_whitespace`, `max_line_length`입니다. 줄 끝 공백 제거는 저장 시 적용됩니다.
+
+`.editorconfig`를 바꾼 뒤에는 `:WeditorconfigReload`로 현재 버퍼에 적용할 수 있습니다. 끄려면 `let g:wplus_editorconfig_enabled = 0`을 설정하세요.

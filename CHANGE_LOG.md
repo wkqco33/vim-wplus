@@ -2,13 +2,25 @@
 
 ## [Unreleased]
 
+### 추가
+
+- C# 파일에 `csharp-ls`, `omnisharp`, `OmniSharp` 후보를 등록하고 `.sln`, `.slnx`, `.csproj`로 .NET 프로젝트 루트를 탐지합니다.
+- `g:wplus_lsp_hover_translate`를 켜면 설정한 AI 제공자가 자동·수동 호버의 설명을 한국어로 번역합니다. 코드와 진단은 원문을 유지하며 Bash 내장 명령의 도움말도 번역합니다.
+
+### 수정
+
+- 사용자 LSP 설정을 기본 서버 목록에 파일타입 단위로 병합해 설정하지 않은 언어의 기본값을 유지합니다.
+- AI 요청용 curl 설정 파일에 `0600` 권한을 적용한 결과를 올바르게 판정해 요청 전송을 복구했습니다.
+
+## [1.3.3] - 2026-12-11
+
 ### ✨ IDE 기능 확장
 - **Finder & Live Grep 2-Pane 미리보기**: 넓은 터미널(`&columns >= 90`)에서 파일/심볼/검색 결과 좌측 리스트와 우측 구문 강조 미리보기 창을 동시 표시(`<C-o>` 토글, `<C-d>`/`<C-u>` 스크롤, 좁은 창 자동 1-Pane 축소), 실시간 미리보기 Grep `:WgrepLive` 추가.
 - **LSP 생산성 기능 강화**:
   - **Fuzzy 심볼 점프**: `:WlspDocSymbols`(`<leader>ls`) 및 `:WlspSymbols` 결과를 2-Pane 미리보기 팝업으로 탐색·점프.
   - **인라인 EOL 가상 진단 & `:WlspVirtualDiag`**: 각 줄 끝 최고 심각도 진단 가상 텍스트 표시(`g:wplus_lsp_virtual_diag`).
   - **Hover 진단 병합 & 스크롤 포커스**: 현재 줄 진단을 Hover 상단에 함께 표시하며, 수동 `:WlspHover` 2회 호출 시 팝업 내부 스크롤(`j`/`k`/`<C-d>`/`<C-u>`/`q`) 전환.
-  - **Hover 설명 번역**: `g:wplus_lsp_hover_translate`를 켜면 설정한 AI 제공자가 심볼 설명을 한국어로 번역하고, 코드와 진단은 원문 그대로 표시.
+  - **자동 호버**: Normal 모드에서 커서가 심볼 위에 잠시 머무르면 정보를 표시하고, 명령 팔레트가 열리면 호버를 닫습니다.
   - **`:WlspInfo` / `:WlspRestart`**: 현재 버퍼의 LSP 설정·실행 서버 상태 확인 및 크래시 백오프 초기화 후 즉시 재시작.
   - **상태바 Breadcrumbs**: 캐시된 `documentSymbol` 기반으로 상태바에 현재 함수·클래스 경로 표시(`g:wplus_statusline_breadcrumbs`).
 - **Git 워크플로우 확장**: `:WgitStatus` 내 인라인 Diff 미리보기(`p` 토글) 및 변경 취소(`X` 확인), 브랜치 전환/생성 피커 `:WgitBranch`, 커밋 로그·Diff 뷰어 연계 `:WgitLog` 추가.
@@ -19,13 +31,24 @@
 ### 🛡️ 전체 모듈 안정화·보안·호환성 개선
 - **LSP 프레이밍·UTF-16·비동기 안전성**: UTF-8 `Content-Length` 바이트 슬라이싱 오류 수정, UTF-16 ↔ UTF-8 컬럼 변환 일원화(`compute_change_range`/진단/하이라이트/인레이 힌트/링크/참조/자동완성), 전체 문서 편집 시 빈 줄 유령 추가 방지, 비동기 콜백의 버퍼·URI·모드 검증 및 서버 크래시 백오프(60초 내 3회 재시작 제한) 추가. `:WplusHealth`에서 활성 LSP 서버 상태 요약을 확인 가능.
 - **AI Fail-Closed 보안 & 스트림 보호**: `.env`/개인키/리터럴 비밀(JSON·YAML·TOML·JWT·Stripe 등) 탐지·차단 강화, 심볼릭 링크 해결 및 대소문자 무관 민감 파일 검사, 비 FIM 제안의 `prefix+suffix` 통합 검사, `0600` 임시 설정 사전 보호 및 `v:null`/non-Dict JSON 응답 방어.
-- **AI 요청 전송 복구**: curl 임시 설정 파일의 권한 설정 결과를 올바르게 판정해 `0600` 권한을 설정한 뒤 요청을 전송.
 - **코드 실행(`run`) & 포매터(`format`)·아웃라인(`outline`)·폴드(`fold`)·대용량(`largefile`)**: `%o` 임시 바이너리 정리 및 종료 코드 보존, `\&~` 치환 이스케이프 보정, `BufWritePre` 동기 포매팅 전용 경로, `b:wplus_largefile` 일괄 보호 및 중첩 폴드 종료 경계 수정.
 - **Markdown 라이브 미리보기**: Python 로컬 서버 `mimetypes` 누락 수정, `~~~` 펜스 정규식 및 URL 제어문자 정제 수정, 버퍼 정리(`BufUnload`/`BufWipeout`)·오류 콜백·공백 포함 브라우저 경로 처리 개선.
 - **탐색·Git·검색·편집 데이터 안전성**: 멀티바이트(한글) 경로·팝업 너비 처리 및 `-c core.quotePath=false` 적용(`explorer`, `gitstatus`, `diffview`, `keys`), 덮어쓰기·비어있지 않은 숨김파일 디렉터리 삭제 보호, strict 충돌 마커 앵커, `:grep`/파인더/하푼 레이스·창 복원 가드, `surround` 멀티바이트/입력 취소 및 `multicursor` 버퍼 안전성 개선.
 - **진단·세션·터미널·UI·설치**: `:WplusHealth` 복합 모드/opt-in 키맵·`misowned` 리포트·수정 버퍼 보호, `session` 멀티탭 사이드바 정리 및 수동 `:WsessionLoad` 분리, 종료된 터미널 재사용 방지, `:Bdelete` 멀티탭·Quickfix·실행 중 터미널 보호, 상태바 `.git/HEAD` 버퍼 캐시 및 탭라인 활성 버퍼 윈도잉, `indent` 특수 버퍼 스킵·`cchar` 검증, `install.sh` worktree·심볼릭 링크 `.vimrc` 백업 안전화.
 
+## [1.3.2] - 2026-12-10
+
+### 추가 및 변경
+
+- `:WplusActions`에서 검색한 작업을 실행할 수 있습니다. 현재 진단·Git 변경과 최근 실행 작업을 보여 주고, 좌우 방향키로 작업 그룹을 전환합니다.
+- `:WmdPreview`에서 Markdown을 브라우저로 미리 봅니다. 내장 변환기와 정적 HTML을 사용할 수 있으며 `python3`가 있으면 라이브 새로고침을 지원합니다.
+- 설치 스크립트에 팩 설치, 선택형 외부 도구·LSP 설치 및 Marksman 지원을 추가했습니다. `:WplusUpdate`로 Vim에서 플러그인을 갱신할 수 있습니다.
+- Python 가상환경을 자동 감지해 LSP에 적용하고, 파일타입별로 언어 서버 후보를 여러 개 지정할 수 있습니다.
+- 내장 테마 선택 팝업, 실행 취소 트리, Git 상태 팝업, 대용량 파일 경량 모드를 추가했습니다. 세션 자동 복원의 기본값을 끄고 상태바에 LSP 연결 상태를 표시합니다.
+
 ### 🤖 Ghost Text 자동완성 개선
+
+- OpenAI 요청과 Ghost Text 요청의 추론 강도를 각각 설정할 수 있고, 삽입 모드에서 커서를 옮기면 남아 있는 제안을 지웁니다.
 - **커서 마커 위치 수정**: chat 프롬프트가 `<CURSOR>`를 별도 줄에 넣어 모델이 줄 중간 커서를 새 줄 시작으로 받던 문제 수정. 마커를 prefix·suffix 사이에 줄바꿈 없이 넣고 닫는 태그 불일치(`<PREFIX>…</PREFIX>`)도 정리.
 - **멀티바이트 줄의 커서 위치 수정**: `get_prefix()`/`get_suffix()`가 바이트 열(`col('.')`)을 문자 수로 잘라, 한글이 있는 줄에서 커서 뒤 텍스트가 prefix에 섞이던 문제 수정.
 - **LSP 팝업 중 요청 누락 수정**: 자동완성 팝업이 열려 있으면 `TextChangedI` 대신 `TextChangedP`가 발생해 제안 요청이 아예 예약되지 않던 문제 수정. 사용자가 팝업 항목을 선택했으면 팝업을 우선.

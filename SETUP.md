@@ -161,15 +161,18 @@ winget install universal-ctags
 
 #### LSP 언어 서버
 
+Vim을 실행한 환경의 `PATH`에서 언어 서버 명령을 찾을 수 있어야 합니다.
+기본 서버 목록과 파일타입별 설정 방법은 관련 문서를 참고하세요. [LSP 모듈 문서](docs/modules/code.md#lsp--경량-lsp-클라이언트)
+
 ```bash
 # Go
 go install golang.org/x/tools/gopls@latest
 
-# Python
-pip install python-lsp-server
+# Python (Pyright)
+npm install -g pyright
 
-# TypeScript / JavaScript
-npm install -g typescript-language-server typescript
+# TypeScript / JavaScript, Bash, YAML
+npm install -g typescript-language-server typescript bash-language-server yaml-language-server
 
 # Rust
 rustup component add rust-analyzer
@@ -182,9 +185,13 @@ rustup component add rust-analyzer
 # macOS: brew install marksman
 # Linux: GitHub Releases (artempyanykh/marksman) 바이너리를 ~/.local/bin/marksman 등에 배치
 
-# C#
+# C# (.NET SDK 필요)
 dotnet tool install --global csharp-ls
 ```
+
+C#은 `csharp-ls`, `omnisharp`, `OmniSharp` 순으로 설치된 서버를 찾습니다.
+`--with-lsp`는 `dotnet` 명령을 사용할 수 있고 세 서버가 모두 없을 때 `csharp-ls`를 설치합니다.
+설치 후 Vim에서 `:echo executable('csharp-ls')`가 `0`이면 .NET 전역 도구 디렉터리(Unix에서는 기본 `~/.dotnet/tools`)가 `PATH`에 포함되어 있는지 확인하세요.
 
 ---
 
@@ -353,15 +360,9 @@ let g:wplus_ai_api_key = $OPENAI_API_KEY
 
 ### LSP가 시작되지 않음
 
-```vim
-" 지원 파일타입: go, c, cpp, python, dart, rust
-" 해당 언어 파일을 열었을 때 자동 시작
-:echo exists('*wplus#lsp#request')   " 1이어야 함
-
-" 디버그 로그 활성화
-let g:wplus_lsp_log_enabled = 1
-" 프로젝트 루트에 lsp.log 파일 생성됨
-```
+1. 해당 언어의 파일을 열고 `:WlspInfo`에서 파일타입, 프로젝트 루트, 실행 명령과 서버 상태를 확인합니다.
+2. 실행 파일이 Vim의 `PATH`에 있는지 확인합니다. 예를 들어 Python 기본 서버는 `:echo executable('pyright-langserver')`가 `1`이어야 합니다. `pylsp` 등 다른 서버를 쓰려면 사용자 설정을 추가하세요. [파일타입별 서버 설정](docs/config.md#lsp-서버-설정)
+3. 원인을 확인하려면 `.vimrc`에 `let g:wplus_lsp_log_enabled = 1`을 추가해 Vim을 다시 시작합니다. 로그는 Vim의 현재 작업 디렉터리(`:pwd`)에 `lsp.log`로 기록됩니다.
 
 ### 대용량 파일에서 성능 저하
 

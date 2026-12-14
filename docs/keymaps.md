@@ -2,15 +2,7 @@
 
 > [← README](../README.md) · [설정 레퍼런스](config.md) · [AI 가이드](ai.md)
 
-키맵 표는 이 문서에 중복해서 두지 않습니다. 표를 손으로 관리하면 실제 등록된
-키맵과 어긋나기 때문입니다(과거 문서에 있던 `<leader>ar/ae/af/am`은 플러그인
-기본값이 아니라 `.vimrc.example` 예시였고, 반대로 런타임에만 있던
-`<leader>i`, `<leader>bl`, `<leader>h2~h4`는 문서에 없었습니다).
-
-**정본은 두 곳입니다.**
-
-1. Vim 안에서 실행 중인 실제 상태 → `:WplusKeys`
-2. 오프라인 문서 → `:help wplus-keymaps`
+현재 Vim 세션에 등록된 키는 `:WplusKeys`에서 확인하고, 기본 키맵은 `:help wplus-keymaps`에서 찾아볼 수 있습니다.
 
 ---
 
@@ -71,9 +63,7 @@ Keys·Commands 화면에서 명령줄에 채워진 Ex 명령을 검토한 뒤 `E
 ## 2. 오프라인 문서 — `:help wplus-keymaps`
 
 `:help wplus-keymaps` 또는 `:help wplus-<module>`(예: `:help wplus-lsp`)로
-모듈별 키맵·명령·설정을 볼 수 있습니다. 이 문서는 `test/test_keys.vim`이
-검사합니다 — 런타임에 등록된 `<leader>` 매핑이 문서에 없으면 테스트가
-실패하므로, 문서와 동작이 다시 어긋날 수 없습니다.
+모듈별 키맵·명령·설정을 볼 수 있습니다. `test/test_keys.vim`은 기본 설정에서 등록되는 `<leader>` 매핑이 도움말에 포함되어 있는지 확인합니다.
 
 ---
 
@@ -101,18 +91,18 @@ VS Code 단축키 정렬은 `let g:wplus_vscode_keymaps = 1`로 opt-in합니다(
 
 ## 4. VS Code 단축키 정렬 (opt-in)
 
-`let g:wplus_vscode_keymaps = 1`로 켜면 VS Code 단축키가 그대로 동작합니다.
-기본값은 `0`(꺼짐)이라 기존 사용자에게 영향을 주지 않습니다.
+`let g:wplus_vscode_keymaps = 1`로 켜면 아래의 VS Code 호환 단축키를 사용할 수 있습니다. 기본값은 `0`입니다.
 
 | VS Code | 동작 |
 | --------- | ------ |
+| `F1` / `Ctrl+Shift+P` | 명령 팔레트 (`:WplusActions`) |
 | `F12` | 정의 이동 |
 | `Shift+F12` | 참조 찾기 |
 | `Alt+F12` | Peek Definition (팝업) |
 | `F2` | 심볼 이름 변경 |
 | `Ctrl+.` | Quick Fix (Code Action) |
-| `Ctrl+Shift+F` | 파일에서 찾기 (grep) |
-| `Ctrl+Shift+O` | 파일 내 심볼 (outline) |
+| `Ctrl+Shift+F` | 커서 아래 단어 또는 Visual 선택 영역 검색 (Quickfix) |
+| `Ctrl+Shift+O` | 파일 아웃라인 토글 |
 | `Ctrl+T` | 워크스페이스 심볼 |
 | `Ctrl+Shift+E` | 탐색기 토글 |
 | `Ctrl+Shift+M` | Problems (진단 목록) |
@@ -121,11 +111,17 @@ VS Code 단축키 정렬은 `let g:wplus_vscode_keymaps = 1`로 opt-in합니다(
 | `Ctrl+Shift+Space` | 시그니처 힌트 |
 | `Ctrl+Shift+K` | 줄 삭제 |
 | `Ctrl+Enter` / `Ctrl+Shift+Enter` | 아래/위에 줄 삽입 |
-| `Ctrl+Shift+[` / `]` | 접기 / 펼치기 |
-| `Ctrl+K Ctrl+0` / `Ctrl+K Ctrl+J` | 모두 접기 / 모두 펼치기 |
+| `Alt+↑` / `Alt+↓` | 현재 줄 또는 Visual 선택 영역을 위/아래로 이동 |
+| `Shift+Alt+↑` / `Shift+Alt+↓` | 현재 줄을 위/아래에 복제 (Normal 모드) |
+| `Ctrl+/` (`Ctrl+_`) | 현재 줄 또는 Visual 선택 영역 주석 토글 |
+| `Ctrl+D` | 다음 일치 항목을 멀티커서에 추가 (Normal 모드) |
+| `Ctrl+Shift+[` / `Ctrl+Shift+]` | 현재 접기 토글 / 모두 펼치기 |
 | `` Ctrl+` `` / `Ctrl+Shift+C` | 터미널 토글 |
 | `Ctrl+P` | 파일 찾기 |
 | `Ctrl+Tab` / `Ctrl+PageDown` | 다음 버퍼 |
+| `Ctrl+Shift+Tab` / `Ctrl+PageUp` | 이전 버퍼 |
+
+모두 접기는 `<leader>zc`, 모두 펼치기는 `<leader>za`로 실행할 수 있습니다.
 
 > **터미널 주의**: 일부 터미널은 `Ctrl+Space`와 `Ctrl+Shift+Space`를 구분하지 못합니다.
 > `Ctrl+Space`는 `Ctrl+@`(NUL)에도 함께 매핑되어 있습니다.
@@ -155,3 +151,5 @@ LSP의 기존 `K`, `gd`, `gy`, `gr`, `[d`/`]d`, Insert `<C-s>` 키맵은
 | `<leader>mp` / `:WmdPreview` | 현재 Markdown 버퍼를 브라우저로 열기 (`!`로 일반 버퍼 강제) |
 | `:WmdPreviewStop` | 라이브 서버 중지 및 임시 파일 정리 |
 | `:WmdPreviewRefresh` | 미리보기 HTML 수동 갱신 |
+
+`python3`를 사용할 수 있으면 기본적으로 로컬 서버에서 미리보기를 열고, 편집에 맞춰 페이지를 갱신합니다. 브라우저는 Vim 커서의 줄 위치를 문서 전체에 대한 비율로 환산해 스크롤합니다. 커서 추적을 끄려면 `let g:wplus_markdown_scroll_sync = 0`을 설정하세요. `python3`가 없거나 `g:wplus_markdown_live = 0`이면 정적 HTML을 엽니다. 저장 후에는 브라우저에서 새로고침해 갱신 내용을 확인할 수 있습니다.

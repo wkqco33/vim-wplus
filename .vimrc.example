@@ -63,32 +63,18 @@ let g:wplus_lsp_debug = 0
 let g:wplus_lsp_log_enabled = 0         " 디버그 로그 파일 (lsp.log)
 let g:wplus_lsp_auto_hover = 1           " 커서 정지 시 심볼 정보 자동 표시
 let g:wplus_lsp_hover_delay = 1000       " 자동 Hover 지연 (ms)
-let g:wplus_lsp_hover_translate = 0      " AI 제공자로 Hover 설명을 한국어로 번역 (선택)
+let g:wplus_lsp_hover_translate = 0      " AI 제공자·모델 설정 후 1이면 호버 설명을 한국어로 번역
 let g:wplus_lsp_inlay_hints = 1         " Inlay Hints 가상 텍스트 표시
 let g:wplus_lsp_virtual_diag = 1        " 줄 끝 인라인 진단 가상 텍스트 표시
 let g:wplus_statusline_breadcrumbs = 1  " 상태바 현재 심볼 경로 표시
+" 지정한 파일타입의 서버만 바꿉니다. C#·Markdown 등은 플러그인 기본값을 사용합니다.
 let g:wplus_lsp_servers = {
     \ 'python': [
     \   { 'cmd': ['pyright-langserver', '--stdio'] },
     \   { 'cmd': ['basedpyright-langserver', '--stdio'] },
     \   { 'cmd': ['pylsp'] },
     \ ],
-    \ 'go': { 'cmd': ['gopls'] },
-    \ 'typescript': { 'cmd': ['typescript-language-server', '--stdio'] },
-    \ 'javascript': { 'cmd': ['typescript-language-server', '--stdio'] },
-    \ 'rust': { 'cmd': ['rust-analyzer'] },
-    \ 'c': { 'cmd': ['clangd'] },
-    \ 'cpp': { 'cmd': ['clangd'] },
-    \ 'sh': { 'cmd': ['bash-language-server', 'start'] },
-    \ 'bash': { 'cmd': ['bash-language-server', 'start'] },
-    \ 'yaml': { 'cmd': ['yaml-language-server', '--stdio'] },
     \ 'vim': { 'cmd': ['vim-language-server', '--stdio'] },
-    \ 'markdown': { 'cmd': ['marksman', 'server'] },
-    \ 'cs': [
-    \   { 'cmd': ['csharp-ls'] },
-    \   { 'cmd': ['omnisharp', '--languageserver'] },
-    \   { 'cmd': ['OmniSharp', '--languageserver'] },
-    \ ]
 \ }
 let g:wplus_lsp_definition_split = 0    " 0=same, 1=split, 2=vsplit, 3=tab
 let g:wplus_lsp_cache_ttl = 300         " 캐시 유효시간(초)
@@ -126,7 +112,7 @@ let g:wplus_finder_enabled = 1
 let g:wplus_finder_fuzzy_limit = 10000
 let g:wplus_finder_width_ratio = 0.7
 let g:wplus_finder_height_ratio = 0.4
-let g:wplus_finder_preview = 1          " 2-Pane 실시간 미리보기 (넓은 창)
+let g:wplus_finder_preview = 1          " 파일·버퍼·최근 파일 미리보기 (90열 이상)
 
 let g:wplus_explorer_enabled = 1
 let g:wplus_explorer_width = 35
@@ -134,7 +120,7 @@ let g:wplus_explorer_ignore = ['.git', '.node_modules', '__pycache__', '.venv']
 let g:wplus_explorer_max_entries = 1000
 let g:wplus_explorer_max_depth = 8
 
-let g:wplus_grep_backend = 'rg'         " rg, git grep, grep
+let g:wplus_grep_backend = 'rg'         " ''(자동), 'rg', 'git', 'grep', 'findstr'
 let g:wplus_grep_max_results = 1000
 let g:wplus_grep_ignore_vcs = 1
 
@@ -168,7 +154,7 @@ let g:wplus_session_max_files = 50
 let g:wplus_session_dir       = '~/.vim/sessions'   " 세션 파일 저장 위치 (기본값)
 
 let g:wplus_terminal_enabled = 1
-let g:wplus_terminal_height = 15
+let g:wplus_terminal_height = 15          " 위·아래에서는 높이, 좌·우에서는 너비
 let g:wplus_terminal_position = 'bottom'  " bottom, top, left, right
 
 " ═ 5. 편집 및 UI 모듈 ═
@@ -218,7 +204,7 @@ let g:wplus_markdown_backend = 'auto'       " 'auto' | 'vim' | 'pandoc' | 'cmark
 let g:wplus_markdown_live = 1               " 1=python3 로컬 서버 자동 새로고침, 0=정적 HTML
 let g:wplus_markdown_theme = 'auto'         " 'auto' | 'light' | 'dark'
 let g:wplus_markdown_browser = ''           " 커스텀 브라우저 명령 (비어있으면 OS 기본값)
-let g:wplus_markdown_auto_refresh = 1       " 저장/편집 시 미리보기 자동 갱신
+let g:wplus_markdown_auto_refresh = 1       " 라이브 모드에서 편집 시 갱신 (저장 시 항상 갱신)
 let g:wplus_markdown_scroll_sync = 1        " 커서 위치 기반 라이브 스크롤 동기화
 let g:wplus_update_enabled = 1
 let g:wplus_update_auto_check = 0           " 1=Vim 시작 시 백그라운드로 업데이트 여부 확인 (opt-in)
@@ -293,6 +279,8 @@ let g:wplus_ai_response_max_bytes = 1048576  " 응답 최대 크기
 " <leader>fh  : 최근 히스토리 전체 (:Whistory)
 " <leader>fH  : 프로젝트 내 최근 히스토리 (:WhistoryProject)
 " <leader>e   : 파일 탐색기 토글 (:WexplorerToggle)
+" :WgrepLive [패턴] : 검색 결과와 파일 미리보기 팝업
+" Finder 미리보기: <C-o> 토글, <C-d>/<C-u> 스크롤
 " :A / :AV / :AS : 헤더↔소스 전환 (altfile)
 
 " 커스텀 Grep 검색 매핑 (커서 단어 / 단어 일치 / 정규표현식)
@@ -333,6 +321,8 @@ nnoremap <leader>fR :WgrepRx<CR>
 "   <Tab>: Ghost Text 수락 -> 팝업 메뉴 선택 -> 일반 탭 순으로 처리
 " imap <Tab> <Plug>WaiSmartTab
 " imap <C-Right> <Plug>WaiAcceptWord         " Ghost Text 단어 단위 수락
+" imap <C-Down> <Plug>WaiAcceptLine          " Ghost Text 한 줄 수락
+" :'<,'>WaiEdit [지시] : 선택한 줄을 지시에 따라 편집하고 미리보기
 " <leader>am: 커밋 메시지, <leader>ac: 요청 취소, <leader>ai: 자동완성 토글, <leader>hc: 상태 진단
 nnoremap <leader>am :WaiCommitMsg<CR>
 nnoremap <leader>ac :WaiCancel<CR>
@@ -354,6 +344,8 @@ vnoremap <leader>af :WaiRefactor<CR>
 " <leader>bl  : 인라인 Git Blame 토글 (:BlamerToggle)
 " <leader>gd  : 현재 파일 Git Diff (:WdiffviewFile)
 " <leader>gD  : 저장소 전체 Git Diff (:WdiffviewRepo)
+" :WgitStatus : 변경 파일 목록 (p 미리보기, s 스테이징 토글, X 변경 폐기)
+" :WgitBranch / :WgitLog : 브랜치 전환·생성 / 커밋 로그
 
 " Git 충돌 해결 (cn/cp: 다음/이전 충돌, co/ct/cb: Ours/Theirs/Both 채택)
 nnoremap <leader>cn :WconflictNext<CR>
@@ -366,11 +358,14 @@ nnoremap <leader>cb :WconflictBoth<CR>
 " <leader>rr  : 현재 파일 실행 (:Wrun)
 " <leader>rb  : 프로젝트 빌드 (:Wbuild)
 " <leader>rt  : 테스트 실행 (:Wtest)
+" :WrunTask   : Taskfile, Makefile, package.json에서 작업 선택 실행
 " <leader>sc  : 스크래치 버퍼 하단 토글 (:WscratchToggle)
 " <leader>sv  : 스크래치 버퍼 수직 분할 (:WscratchVertical)
 " <leader>pe  : 프로젝트 .wplus.vim 설정 편집 (:WprojectEdit)
 " <leader>pr  : 프로젝트 설정 재로드 (:WprojectReload)
+" :WeditorconfigReload : 현재 버퍼의 .editorconfig 재적용
 " <leader>tt  : 터미널 토글 (:WplusTerminalToggle / :WterminalToggle)
+" :WterminalToggle 2 / :WterminalNext / :WterminalList : 터미널 슬롯 전환·선택
 
 " ── 7. UI / 마크 / 폴드 / Quickfix / 멀티커서 ──
 " <leader>cc  : 현재 줄 주석 토글
