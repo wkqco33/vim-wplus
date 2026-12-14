@@ -21,8 +21,8 @@ vnoremap <leader>ar :WaiReview<CR>
 vnoremap <leader>ae :WaiExplain<CR>
 vnoremap <leader>af :WaiRefactor<CR>
 nnoremap <leader>am :WaiCommitMsg<CR>
-" <Tab>은 기본 동작을 유지합니다. 원할 때만 직접 매핑하세요:
-" imap <Tab> <Plug>WaiSmartTab
+" Insert <Tab>은 기본적으로 <Plug>WaiSmartTab에 연결됩니다. 끄려면:
+" let g:wplus_ai_tab_complete = 0
 ```
 
 ---
@@ -143,11 +143,11 @@ InsertMode에서 타이핑을 멈추면 AI가 다음 코드를 회색 ghost text
 
 ### 수락 키 설정
 
-플러그인은 네이티브 `<Tab>` 동작을 보존하기 위해 기본 매핑을 등록하지 않습니다. 수락 동작을 `<Tab>`에 직접 연결하려면:
+Insert 모드의 `<Tab>`은 기본적으로 `<Plug>WaiSmartTab`(Ghost Text 수락 → 자동완성 메뉴 선택 → 일반 탭)에 연결됩니다(`g:wplus_ai_tab_complete = 1`). 기본 `<Tab>` 동작을 유지하려면 `let g:wplus_ai_tab_complete = 0`으로 비활성화하세요. 부분 수락이나 명시적 취소 키는 필요할 때 직접 매핑합니다:
 
 ```vim
-" 제안 전체 수락 → 완성 메뉴 선택 → 일반 탭
-imap <Tab> <Plug>WaiSmartTab
+" <Tab> 자동 매핑 끄기 (필요 시)
+" let g:wplus_ai_tab_complete = 0
 
 " 단어 또는 한 줄 수락
 imap <C-Right> <Plug>WaiAcceptWord

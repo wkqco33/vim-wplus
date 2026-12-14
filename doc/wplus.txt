@@ -841,7 +841,9 @@ Commands: >
 편집합니다. 편집 미리보기에서 <CR>/a로 적용하고 <Esc>로 취소합니다.
 요청 후 버퍼 내용이 바뀌면 응답을 적용하지 않습니다.
 
-Ghost Text는 Insert 모드에서 회색 제안을 표시합니다. 삽입 모드에서
+Ghost Text는 Insert 모드에서 회색 제안을 표시합니다. 기본적으로 Insert
+모드의 <Tab>은 <Plug>WaiSmartTab(제안 수락 → 완성 메뉴 → 일반 탭)에
+연결됩니다(let g:wplus_ai_tab_complete = 0으로 비활성화 가능). 삽입 모드에서
 <Plug>WaiAcceptSuggest, <Plug>WaiAcceptWord, <Plug>WaiAcceptLine을
 매핑하여 전체·단어·한 줄 단위로 수락할 수 있습니다. >
     imap <C-l> <Plug>WaiAcceptLine
@@ -855,8 +857,9 @@ Provider configuration: >
 <
 Ghost Text configuration: >
     let g:wplus_ai_suggest_enabled = 1
+    let g:wplus_ai_tab_complete    = 1      " Insert <Tab> SmartTab (0 to disable)
     let g:wplus_ai_suggest_delay   = 500    " ms
-    let g:wplus_ai_suggest_max_lines = 3
+    let g:wplus_ai_suggest_max_lines = 5
 <
 See docs/ai.md for the full provider setup guide.
 

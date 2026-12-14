@@ -53,7 +53,7 @@ function! s:validate_config() abort
         let g:wplus_lsp_hover_translate = 0
         echomsg '[wplus] Warning: wplus_lsp_hover_translate must be 0 or 1, reset to 0'
     endif
-    for l:flag in ['wplus_finder_preview', 'wplus_lsp_virtual_diag', 'wplus_statusline_breadcrumbs', 'wplus_markdown_scroll_sync', 'wplus_ai_suggest_project_context']
+    for l:flag in ['wplus_finder_preview', 'wplus_lsp_virtual_diag', 'wplus_statusline_breadcrumbs', 'wplus_markdown_scroll_sync', 'wplus_ai_suggest_project_context', 'wplus_ai_tab_complete']
         if exists('g:' . l:flag)
             if type(g:[l:flag]) != v:t_number || index([0, 1], g:[l:flag]) < 0
                 let g:[l:flag] = 1

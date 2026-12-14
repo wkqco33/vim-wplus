@@ -173,6 +173,10 @@ function! wplus#health#shadowed_maps(...) abort
 endfunction
 
 function! s:is_allowed_optin(mode, key, rhs) abort
+    if get(g:, 'wplus_ai_tab_complete', 1) && a:mode ==# 'i' && a:key ==# '<Tab>'
+                \ && a:rhs =~# '\m\%(WaiSmartTab\|wplus#ai#smart_tab\)'
+        return 1
+    endif
     if get(g:, 'wplus_vscode_keymaps', 0) && a:mode ==# 'n' && a:key ==# '<C-p>'
                 \ && a:rhs =~# '\mWfindFiles'
         return 1

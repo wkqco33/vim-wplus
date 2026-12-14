@@ -221,8 +221,7 @@ let g:wplus_ai_max_tokens = 2000
 let g:wplus_ai_timeout = 60
 let g:wplus_ai_commit_diff_max_bytes = 32768
 let g:wplus_ai_commit_max_tokens = 2048       " 커밋 메시지 최대 토큰 수
-" <Tab>은 Vim 기본 동작을 보존합니다. 직접 연결하려면 아래 매핑을 사용하세요.
-" imap <Tab> <Plug>WaiSmartTab
+let g:wplus_ai_tab_complete = 1             " Insert <Tab>으로 Ghost Text 수락 기본 활성화 (0=비활성화)
 
 " 코드 완성 전용 모델 (Ghost text). 미설정 시 g:wplus_ai_model 폴백.
 " FIM 지원 로컬 코더 모델로 분리하면 완성 저지연 + 커맨드 고품질을 동시에 확보.
@@ -319,9 +318,8 @@ nnoremap <leader>fR :WgrepRx<CR>
 " :WlspPeekDefinition           : 정의 미리보기 팝업
 
 " ── 4. AI Assistant & Health ──
-" ※ 기본 <Tab> 동작은 유지됩니다. 원할 때만 아래처럼 직접 매핑하세요.
+" ※ Insert <Tab>은 기본적으로 <Plug>WaiSmartTab에 연결됩니다 (g:wplus_ai_tab_complete = 0으로 해제 가능).
 "   <Tab>: Ghost Text 수락 -> 팝업 메뉴 선택 -> 일반 탭 순으로 처리
-" imap <Tab> <Plug>WaiSmartTab
 " imap <C-Right> <Plug>WaiAcceptWord         " Ghost Text 단어 단위 수락
 " imap <C-Down> <Plug>WaiAcceptLine          " Ghost Text 한 줄 수락
 " :'<,'>WaiEdit [지시] : 선택한 줄을 지시에 따라 편집하고 미리보기

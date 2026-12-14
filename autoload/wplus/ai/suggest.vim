@@ -415,7 +415,14 @@ endfunction
 let s:request_started_at = []
 
 function! s:on_suggest_complete(request, json) abort
-    if mode() !~# '^i' || bufnr('%') != get(a:request, 'bufnr', -1)
+    if mode() !~# '^i'
+        return
+    endif
+    call s:handle_suggest_response(a:request, a:json)
+endfunction
+
+function! s:handle_suggest_response(request, json) abort
+    if bufnr('%') != get(a:request, 'bufnr', -1)
         return
     endif
     if !empty(s:request_started_at)
@@ -463,7 +470,7 @@ function! s:on_suggest_complete(request, json) abort
         if s:suggest_timer is v:null
             call wplus#ai#suggest#dismiss()
         else
-            call wplus#ai#suggest#clear()
+            call s:clear_suggestion()
         endif
         return
     endif
@@ -591,4 +598,8 @@ endfunction
 
 function! wplus#ai#suggest#_test_has_pending_timer() abort
     return s:suggest_timer isnot v:null
+endfunction
+
+function! wplus#ai#suggest#_test_handle_suggest_response(request, json) abort
+    call s:handle_suggest_response(a:request, a:json)
 endfunction

@@ -81,8 +81,8 @@ vnoremap <leader>af :WaiRefactor<CR>
 nnoremap <leader>am :WaiCommitMsg<CR>
 ```
 
-> 플러그인은 네이티브 `<Tab>`이나 일반 Vim 기본 키를 덮어쓰지 않습니다. AI 제안
-> 수락을 원하면 `imap <Tab> <Plug>WaiSmartTab`처럼 사용자 설정에서 직접 연결하세요.
+> 플러그인은 일반 Vim 기본 키(`. `, `<C-a>`, `<C-x>`, `<C-n>` 등)를 덮어쓰지 않습니다.
+> 단, Insert 모드의 `<Tab>`은 Ghost Text 자동완성을 위해 기본적으로 `<Plug>WaiSmartTab`(제안 수락 → 완성 메뉴 → 일반 `<Tab>`)에 연결됩니다(`let g:wplus_ai_tab_complete = 0`으로 비활성화 가능).
 
 VS Code 단축키 정렬은 `let g:wplus_vscode_keymaps = 1`로 opt-in합니다(기본 `0`).
 켠 상태의 키 목록은 `:WplusKeys`에서 바로 확인하세요.

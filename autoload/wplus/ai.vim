@@ -43,8 +43,9 @@ let g:wplus_ai_suggest_max_lines = get(g:, 'wplus_ai_suggest_max_lines', 5)
 let g:wplus_ai_suggest_project_context = get(g:, 'wplus_ai_suggest_project_context', 1)
 let g:wplus_ai_suggest_context_chars = get(g:, 'wplus_ai_suggest_context_chars', 3000)
 let g:wplus_ai_suggest_debug = get(g:, 'wplus_ai_suggest_debug', 0)
-" Kept for backwards compatibility; Tab is never globally remapped by wplus.
-let g:wplus_ai_tab_complete = get(g:, 'wplus_ai_tab_complete', 0)
+" Bind Insert-mode <Tab> to <Plug>WaiSmartTab by default (falls back to native
+" <Tab> when no suggestion or completion menu is active). Set to 0 to opt out.
+let g:wplus_ai_tab_complete = get(g:, 'wplus_ai_tab_complete', 1)
 
 " Network timeouts (seconds). Commands wait longer; suggestions abort faster.
 let g:wplus_ai_timeout = get(g:, 'wplus_ai_timeout', 30)
@@ -154,6 +155,9 @@ function! wplus#ai#setup() abort
     inoremap <silent> <expr> <Plug>WaiAcceptWord wplus#ai#accept_word_suggestion()
     inoremap <silent> <expr> <Plug>WaiAcceptLine wplus#ai#accept_line_suggestion()
     inoremap <silent> <expr> <Plug>WaiSmartTab wplus#ai#smart_tab()
+    if g:wplus_ai_tab_complete && empty(maparg('<Tab>', 'i'))
+        imap <silent> <Tab> <Plug>WaiSmartTab
+    endif
     nnoremap <silent> <leader>ac :WaiCancel<CR>
 
 endfunction

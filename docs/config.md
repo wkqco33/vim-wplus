@@ -248,8 +248,7 @@ let g:wplus_ai_max_tokens  = 2000
 let g:wplus_ai_commit_diff_max_bytes = 32768  " 커밋 메시지 diff 최대 바이트 (32KB)
 let g:wplus_ai_commit_max_tokens = 2048       " 커밋 메시지 최대 토큰 수
 let g:wplus_ai_commit_prompt = ''             " 커스텀 커밋 프롬프트 ({stat}, {diff} 치환)
-" <Tab>은 자동 매핑하지 않습니다. 필요하면 사용자 설정에서 직접 연결:
-" imap <Tab> <Plug>WaiSmartTab
+let g:wplus_ai_tab_complete  = 1            " Insert <Tab> Ghost Text 수락 기본 활성화 (0=비활성화)
 let g:wplus_ai_timeout     = 30           " 명령어 타임아웃 (초)
 
 " ── Azure ────────────────────────────────────────────────────────────────

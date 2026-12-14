@@ -301,3 +301,68 @@ function! Test_ai_suggest_non_fim_blocks_sensitive_prefix() abort
         let g:wplus_ai_allow_sensitive_context = l:saved_allow
     endtry
 endfunction
+
+function! Test_ai_suggest_empty_trimmed_response_clears_without_canceling_timer() abort
+    call wplus#ai#setup()
+    let l:saved_enabled = g:wplus_ai_suggest_enabled
+    let l:saved_delay = g:wplus_ai_suggest_delay
+    let l:saved_ve = &virtualedit
+    try
+        let g:wplus_ai_suggest_enabled = 1
+        let g:wplus_ai_suggest_delay = 5000
+        set virtualedit=onemore
+        enew!
+        setlocal buftype=nofile bufhidden=wipe noswapfile
+        call setline(1, 'foo = ')
+        call cursor(1, 7)
+
+        call wplus#ai#suggest#_test_on_text_changed()
+        call assert_true(wplus#ai#suggest#_test_has_pending_timer(), 'Debounce timer should be pending')
+
+        call wplus#ai#suggest#set_test_content('old')
+        let l:req = {
+            \ 'bufnr': bufnr('%'),
+            \ 'line': 1,
+            \ 'col': 7,
+            \ 'prefix': 'foo = ',
+            \ 'suffix': '',
+            \ 'fim': 1,
+            \ }
+        call wplus#ai#suggest#_test_handle_suggest_response(l:req, {'response': '@'})
+
+        call assert_false(wplus#ai#suggest#has_suggestion(), 'Empty trimmed response should clear active suggestion')
+        call assert_true(wplus#ai#suggest#_test_has_pending_timer(), 'Clearing stale suggestion must keep pending debounce timer alive')
+    finally
+        call wplus#ai#suggest#dismiss()
+        let &virtualedit = l:saved_ve
+        let g:wplus_ai_suggest_enabled = l:saved_enabled
+        let g:wplus_ai_suggest_delay = l:saved_delay
+        silent! bwipeout!
+    endtry
+endfunction
+
+function! Test_ai_tab_complete_enabled_by_default_and_opt_out() abort
+    let l:saved = g:wplus_ai_tab_complete
+    try
+        call assert_equal(1, g:wplus_ai_tab_complete, 'g:wplus_ai_tab_complete must default to 1')
+        call wplus#ai#setup()
+        call assert_match('WaiSmartTab', maparg('<Tab>', 'i'),
+            \ 'Insert <Tab> should map to <Plug>WaiSmartTab by default')
+        call assert_equal(-1, index(wplus#health#hijacked_native_keys(), 'i:<Tab>'),
+            \ 'Default <Tab> SmartTab mapping must not trigger hijacked native key warning')
+
+        let g:wplus_ai_tab_complete = 0
+        silent! iunmap <Tab>
+        call wplus#ai#setup()
+        call assert_equal('', maparg('<Tab>', 'i'),
+            \ 'Disabling wplus_ai_tab_complete must leave Insert <Tab> unmapped')
+
+        inoremap <Tab> x
+        call assert_true(index(wplus#health#hijacked_native_keys(), 'i:<Tab>') >= 0,
+            \ 'Arbitrary Insert <Tab> mapping must still be flagged by health check')
+    finally
+        silent! iunmap <Tab>
+        let g:wplus_ai_tab_complete = l:saved
+        call wplus#ai#setup()
+    endtry
+endfunction
