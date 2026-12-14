@@ -205,6 +205,64 @@ function! Test_lsp_hover_preserves_unknown_and_sensitive_bash_content() abort
     endtry
 endfunction
 
+function! Test_lsp_hover_translates_bash_help_prose() abort
+    let l:config = s:setup()
+    try
+        let &l:filetype = 'sh'
+        let l:original = ['``` man',
+            \ 'if: if COMMANDS; then COMMANDS; [ elif COMMANDS; then COMMANDS; ]... [ else COMMANDS; ] fi',
+            \ '    Execute commands based on conditional.', '',
+            \ "    The `if COMMANDS' list is executed.  If its exit status is zero, then the",
+            \ "    `then COMMANDS' list is executed.  Otherwise, each `elif COMMANDS' list is",
+            \ '    executed in turn, and if its exit status is zero, the corresponding', '',
+            \ '    Exit Status:', '    Returns the status of the last command executed.', '```']
+        call s:show({'kind': 'markdown', 'value': join(l:original, "\n")}, 'bash-language-server')
+        call assert_equal(l:original, s:lines())
+        call assert_equal([['Execute commands based on conditional.', 'The',
+            \ 'list is executed.  If its exit status is zero, then the',
+            \ 'list is executed.  Otherwise, each', 'list is',
+            \ 'executed in turn, and if its exit status is zero, the corresponding',
+            \ 'Returns the status of the last command executed.']], map(copy(s:requests), 'v:val.payload'))
+        if !empty(s:requests)
+            call call(s:requests[0].reply, [json_encode(['조건에 따라 명령을 실행합니다.', '다음',
+                \ '목록을 실행합니다.', '목록을 실행합니다. 그 외에는', '목록을', '차례로 실행합니다.',
+                \ '마지막으로 실행한 명령의 종료 상태를 반환합니다.'])])
+            let l:original[2] = '    조건에 따라 명령을 실행합니다.'
+            let l:original[4:6] = ["    다음 `if COMMANDS' 목록을 실행합니다.",
+                \ "    `then COMMANDS' 목록을 실행합니다. 그 외에는 `elif COMMANDS' 목록을", '    차례로 실행합니다.']
+            let l:original[9] = '    마지막으로 실행한 명령의 종료 상태를 반환합니다.'
+            call assert_equal(l:original, s:lines())
+        endif
+    finally
+        call s:cleanup(l:config)
+    endtry
+endfunction
+
+function! Test_lsp_hover_preserves_bash_help_examples_and_man_pages() abort
+    let l:config = s:setup()
+    try
+        let &l:filetype = 'sh'
+        let l:help = ['``` man', 'echo: echo [-neE] [arg ...]', '    Write arguments to the standard output.',
+            \ '', '    Options:', '      -n  do not append a newline',
+            \ '    Examples:', '    echo hello', '', '    Exit Status:', '    Returns success.', '```']
+        call s:show({'kind': 'markdown', 'value': join(l:help, "\n")}, 'bash-language-server')
+        call assert_equal([['Write arguments to the standard output.', 'Returns success.']], map(copy(s:requests), 'v:val.payload'))
+        if !empty(s:requests)
+            call call(s:requests[0].reply, [json_encode(['인자를 출력합니다.', '성공을 반환합니다.'])])
+            let l:help[2] = '    인자를 출력합니다.'
+            let l:help[10] = '    성공을 반환합니다.'
+            call assert_equal(l:help, s:lines())
+        endif
+        let s:requests = []
+        let l:man = "``` man\nNAME\n       ls - list directory contents\n\nSYNOPSIS\n       ls [OPTION]... [FILE]...\n```"
+        call s:show({'kind': 'markdown', 'value': l:man}, 'bash-language-server')
+        call assert_equal(split(l:man, "\n"), s:lines())
+        call assert_equal([], s:requests)
+    finally
+        call s:cleanup(l:config)
+    endtry
+endfunction
+
 function! Test_lsp_hover_ignores_invalid_and_stale_translation() abort
     let l:config = s:setup()
     try

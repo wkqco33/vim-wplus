@@ -3,6 +3,7 @@
 let s:documentation_servers = ['vscode-html-language-server', 'vscode-css-language-server',
     \ 'vscode-json-language-server', 'yaml-language-server', 'marksman']
 let s:inline_markup = '\m\[[^][]*\](\%([^()[:space:]]\|([^()[:space:]]*)\)\+)\|`\+'
+let s:bash_help_inline_markup = "\\m`[^`']\\+'\\|" . s:inline_markup
 
 function! s:add_span(line, row, start, end, spans) abort
     let l:text = strpart(a:line, a:start, a:end - a:start)
@@ -17,29 +18,32 @@ function! s:add_span(line, row, start, end, spans) abort
     endif
 endfunction
 
-function! s:prose_spans(line, row) abort
-    if a:line =~# '\v^( {4}| *\t)' | return [] | endif
+function! s:prose_spans(line, row, bash_help) abort
+    let l:indent = a:bash_help ? 4 : 0
+    if strpart(a:line, l:indent) =~# '\v^( {4}| *\t)' | return [] | endif
     " Some servers escape final punctuation in prose. Keep it in the popup.
     let l:punctuation = match(a:line, '\m\%(\\[.!?]\)\+[ \t]*$')
     let l:line = l:punctuation < 0 ? a:line : strpart(a:line, 0, l:punctuation)
     if l:line =~# '\m\\' && stridx(l:line, '`') >= 0 | return v:null | endif
 
-    let l:prefix = matchstr(l:line, '\m^ \{0,3}\%(#\{1,6}\|[-+*]\|[0-9]\+[.)]\)\s\+')
-    let l:start = strlen(l:prefix)
+    let l:body = strpart(l:line, l:indent)
+    let l:prefix = matchstr(l:body, '\m^ \{0,3}\%(#\{1,6}\|[-+*]\|[0-9]\+[.)]\)\s\+')
+    let l:start = l:indent + strlen(l:prefix)
     " Preserve block quotes, images, indented list code, and encoded syntax tokens.
     let l:skip = l:line =~# '\m^ *>\|!\[\|&[lg]t;'
         \ || l:prefix =~# '\m \{5,}$\|\t'
         \ || strpart(l:line, l:start) =~# '\v^(\s*\k+\s*\(|\s*%(class|def|fn|func|let|const|var|type)\s)'
     let l:spans = []
+    let l:pattern = a:bash_help ? s:bash_help_inline_markup : s:inline_markup
     while 1
-        let [l:markup, l:open, l:after] = matchstrpos(l:line, s:inline_markup, l:start)
+        let [l:markup, l:open, l:after] = matchstrpos(l:line, l:pattern, l:start)
         let l:end = l:open < 0 ? strlen(l:line) : l:open
         let l:skip = l:skip || strpart(l:line, l:start, l:end - l:start) =~# '\m[][<>|\\]'
         if !l:skip
             call s:add_span(l:line, a:row, l:start, l:end, l:spans)
         endif
         if l:open < 0 | return l:skip ? [] : l:spans | endif
-        if l:markup[0] ==# '['
+        if l:markup[0] ==# '[' || l:markup[-1:] ==# "'"
             let l:start = l:after
             continue
         endif
@@ -74,12 +78,33 @@ function! s:markdown_spans(lines, offset, has_context) abort
             " Block HTML and nested fences may span lines without inline delimiters.
             return []
         else
-            let l:line_spans = s:prose_spans(l:line, l:row)
+            let l:line_spans = s:prose_spans(l:line, l:row, 0)
             if l:line_spans is v:null | return [] | endif
             call extend(l:spans, l:line_spans)
         endif
     endfor
     return empty(l:fence) && l:has_context ? l:spans : []
+endfunction
+
+function! s:bash_help_spans(lines, offset) abort
+    " The server uses a man fence for both Bash help and system man pages.
+    if len(a:lines) < 4 || a:lines[-1] !=# '```' || a:lines[1] !~# '\m^\(\S\+\): \1\%(\s\|$\)'
+        return []
+    endif
+    let l:spans = []
+    let l:in_prose = 1
+    for l:row in range(2, len(a:lines) - 2)
+        let l:line = a:lines[l:row]
+        if l:line =~# '\m^    [A-Z][A-Za-z ]*:$'
+            " Resume at the exit-status description after options or examples.
+            let l:in_prose = l:line ==# '    Exit Status:'
+        elseif l:in_prose && l:line =~# '\m^    \S'
+            let l:line_spans = s:prose_spans(l:line, a:offset + l:row, 1)
+            if l:line_spans is v:null | return [] | endif
+            call extend(l:spans, l:line_spans)
+        endif
+    endfor
+    return l:spans
 endfunction
 
 function! s:bash_comment_spans(lines, offset) abort
@@ -110,8 +135,13 @@ function! wplus#lsp#hover#content(contents, translate, filetype, server) abort
                 \ : a:server ==# 'vscode-json-language-server' && type(a:contents) == v:t_list
             let l:bash_symbol = l:dict && a:filetype =~# '\m^\%(sh\|bash\|shellscript\)$'
                 \ && get(l:lines, 0, '') =~# '\m^\%(Function\|Variable\|Keyword\): \*\*.\+\*\* - \*defined \%(on line [0-9]\+\|in .\+\)\*$'
-            let l:spans = l:bash_symbol ? s:bash_comment_spans(l:lines, l:offset)
-                \ : s:markdown_spans(l:lines, l:offset, l:has_typed_code || l:documentation)
+            if l:bash_symbol
+                let l:spans = s:bash_comment_spans(l:lines, l:offset)
+            elseif l:dict && a:server ==# 'bash-language-server' && get(l:lines, 0, '') =~# '\m^``` *man$'
+                let l:spans = s:bash_help_spans(l:lines, l:offset)
+            else
+                let l:spans = s:markdown_spans(l:lines, l:offset, l:has_typed_code || l:documentation)
+            endif
             call extend(l:content.spans, l:spans)
         endif
         call extend(l:content.lines, l:lines)
