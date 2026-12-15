@@ -93,7 +93,8 @@ function! wplus#ai#http#write_payload_stdin(job, payload) abort
     endif
 endfunction
 
-function! s:dispatch_command_request(payload, OnContent, purpose) abort
+function! s:dispatch_command_request(payload, OnContent, purpose, ...) abort
+    let l:retried = a:0 ? a:1 : 0
     if empty(a:payload)
         return ''
     endif
@@ -115,6 +116,9 @@ function! s:dispatch_command_request(payload, OnContent, purpose) abort
     let s:command_requests[l:request_id] = {
         \ 'job': v:null,
         \ 'on_content': a:OnContent,
+        \ 'payload': a:payload,
+        \ 'purpose': a:purpose,
+        \ 'retried': l:retried,
         \ 'response_buffer': '',
         \ 'error_buffer': '',
         \ 'curl_config': l:transport.config,
@@ -250,11 +254,26 @@ function! s:on_response_complete(request_id, channel) abort
 
     let l:content = wplus#ai#provider#extract_content(l:json)
     if empty(l:content)
+        " Providers that reject reasoning_effort get one retry without it, then
+        " the value is remembered so later requests omit it.
+        if !get(l:req, 'retried', 0) && wplus#ai#provider#is_reasoning_effort_error(l:json)
+            let l:effort = wplus#ai#provider#payload_reasoning_effort(get(l:req, 'payload', ''))
+            if !empty(l:effort)
+                call wplus#ai#provider#mark_reasoning_effort_rejected(l:effort)
+                let l:retry_id = s:dispatch_command_request(
+                    \ wplus#ai#provider#strip_reasoning_effort(l:req.payload),
+                    \ l:req.on_content, get(l:req, 'purpose', 'command'), 1)
+                if !empty(l:retry_id)
+                    return
+                endif
+            endif
+        endif
         let l:err = wplus#ai#provider#extract_error(l:json)
         if !empty(l:err)
             call wplus#util#error_msg('ai', 'API Error: ' . l:err)
         else
-            call wplus#util#warn_msg('ai', 'No content returned from AI')
+            call wplus#util#warn_msg('ai', 'No content returned from AI'
+                \ . wplus#ai#provider#empty_content_reason(l:json))
         endif
         return
     endif

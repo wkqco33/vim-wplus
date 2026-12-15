@@ -267,6 +267,7 @@ let g:wplus_ai_suggest_context_chars = 3000 " 추가 프로젝트 컨텍스트 �
 let g:wplus_ai_suggest_debug = 0           " 1=제안 처리 과정·응답 시간(ms) 메시지 표시
 " let g:wplus_ai_openai_reasoning_effort = 'low'    " OpenAI/LiteLLM reasoning 모델용 ('none'|'low'|'medium'|'high')
 " let g:wplus_ai_suggest_reasoning_effort = 'none'  " Ghost Text 전용 추론 끄기 (저지연 권장)
+" let g:wplus_ai_hover_reasoning_effort = 'none'   " 호버 번역 추론 강도 (기본 none, 미지원 제공자는 자동 재시도)
 
 let g:wplus_ai_block_sensitive_context = 1   " 민감 파일/비밀 패턴 전송 차단
 let g:wplus_ai_sensitive_files = ['.env', '.env.*', '*.pem', '*.key', '*.p12', '*.pfx', '*credential*', '*secret*', '*password*', '*token*']

@@ -556,3 +556,86 @@ function! Test_ai_hover_guard_allows_source_files_but_blocks_secrets() abort
         endif
     endtry
 endfunction
+
+function! Test_ai_hover_payload_disables_reasoning_by_default() abort
+    let l:saved = [g:wplus_ai_provider, g:wplus_ai_model]
+    try
+        let g:wplus_ai_provider = 'openai'
+        let g:wplus_ai_model = 'Qwen3.8-Flash-Next'
+        unlet! g:wplus_ai_openai_reasoning_effort g:wplus_ai_suggest_reasoning_effort g:wplus_ai_hover_reasoning_effort
+        call wplus#ai#provider#_test_clear_reasoning_effort_state()
+
+        let l:hover = json_decode(wplus#ai#provider#build_request_payload('usr', 0, 0.0, 'hover'))
+        call assert_equal('none', get(l:hover, 'reasoning_effort', ''),
+            \ 'Hover translation must not spend the token budget on reasoning')
+        let l:command = json_decode(wplus#ai#provider#build_request_payload('usr'))
+        call assert_false(has_key(l:command, 'reasoning_effort'),
+            \ 'Command requests keep the previous default')
+        let l:suggest = json_decode(wplus#ai#provider#build_suggest_payload('return ', ''))
+        call assert_false(has_key(l:suggest, 'reasoning_effort'),
+            \ 'Suggest requests keep the previous default')
+
+        let g:wplus_ai_hover_reasoning_effort = 'low'
+        let l:hover_low = json_decode(wplus#ai#provider#build_request_payload('usr', 0, 0.0, 'hover'))
+        call assert_equal('low', get(l:hover_low, 'reasoning_effort', ''))
+
+        call wplus#ai#provider#mark_reasoning_effort_rejected('low')
+        let l:hover_after = json_decode(wplus#ai#provider#build_request_payload('usr', 0, 0.0, 'hover'))
+        call assert_false(has_key(l:hover_after, 'reasoning_effort'),
+            \ 'A rejected effort value must not be sent again')
+    finally
+        call wplus#ai#provider#_test_clear_reasoning_effort_state()
+        unlet! g:wplus_ai_openai_reasoning_effort g:wplus_ai_suggest_reasoning_effort g:wplus_ai_hover_reasoning_effort
+        let [g:wplus_ai_provider, g:wplus_ai_model] = l:saved
+    endtry
+endfunction
+
+function! Test_ai_hover_retry_strips_rejected_reasoning_effort() abort
+    let l:saved = [g:wplus_ai_provider, g:wplus_ai_model]
+    try
+        let g:wplus_ai_provider = 'openai'
+        let g:wplus_ai_model = 'gpt-4o-mini'
+        unlet! g:wplus_ai_hover_reasoning_effort g:wplus_ai_openai_reasoning_effort
+        call wplus#ai#provider#_test_clear_reasoning_effort_state()
+
+        let l:payload = wplus#ai#provider#build_request_payload('usr', 0, 0.0, 'hover')
+        call assert_equal('none', wplus#ai#provider#payload_reasoning_effort(l:payload))
+        call assert_true(wplus#ai#provider#is_reasoning_effort_error(
+            \ {'error': {'message': 'Unsupported parameter: reasoning_effort'}}),
+            \ 'Reasoning effort rejections must be detected')
+        call assert_false(wplus#ai#provider#is_reasoning_effort_error(
+            \ {'error': {'message': 'rate limit exceeded'}}))
+        let l:stripped = wplus#ai#provider#strip_reasoning_effort(l:payload)
+        call assert_equal('', wplus#ai#provider#payload_reasoning_effort(l:stripped))
+        call assert_equal('gpt-4o-mini', get(json_decode(l:stripped), 'model', ''))
+
+        call wplus#ai#provider#mark_reasoning_effort_rejected('none')
+        let l:retry = json_decode(wplus#ai#provider#build_request_payload('usr', 0, 0.0, 'hover'))
+        call assert_false(has_key(l:retry, 'reasoning_effort'),
+            \ 'The rejected default must not be sent again in this session')
+    finally
+        call wplus#ai#provider#_test_clear_reasoning_effort_state()
+        unlet! g:wplus_ai_hover_reasoning_effort g:wplus_ai_openai_reasoning_effort
+        let [g:wplus_ai_provider, g:wplus_ai_model] = l:saved
+    endtry
+endfunction
+
+function! Test_ai_extract_content_handles_text_parts_and_reports_truncation() abort
+    let l:saved = g:wplus_ai_provider
+    try
+        let g:wplus_ai_provider = 'openai'
+        let l:parts = {'choices': [{'finish_reason': 'stop', 'message': {'content': [
+            \ {'type': 'text', 'text': '안녕'}, {'type': 'text', 'text': '하세요'}]}}]}
+        call assert_equal('안녕하세요', wplus#ai#provider#extract_content(l:parts),
+            \ 'OpenAI-compatible content parts must be joined')
+
+        let l:truncated = {'choices': [{'finish_reason': 'length', 'message': {'content': v:null}}],
+            \ 'usage': {'completion_tokens_details': {'reasoning_tokens': 2048}}}
+        call assert_equal('', wplus#ai#provider#extract_content(l:truncated))
+        let l:reason = wplus#ai#provider#empty_content_reason(l:truncated)
+        call assert_match('finish_reason=length', l:reason)
+        call assert_match('reasoning_tokens=2048', l:reason)
+    finally
+        let g:wplus_ai_provider = l:saved
+    endtry
+endfunction

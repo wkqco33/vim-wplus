@@ -366,3 +366,45 @@ function! Test_lsp_hover_logs_skip_reason_when_logging_enabled() abort
         call s:cleanup(l:config)
     endtry
 endfunction
+
+function! Test_lsp_hover_applies_fenced_json_translation() abort
+    let l:config = s:setup()
+    try
+        let l:hover = {'kind': 'markdown', 'value': "```python\ndef read(path):\n```\nRead the file."}
+        call s:show(l:hover)
+        if !empty(s:requests)
+            call call(s:requests[0].reply, ["```json\n[\"파일을 읽습니다.\"]\n```"])
+            call assert_equal('파일을 읽습니다.', s:lines()[-1], 'Fenced JSON must still apply')
+        endif
+        let s:requests = []
+        call s:show(l:hover)
+        if !empty(s:requests)
+            call call(s:requests[0].reply, ["Here is the result:\n[\"파일을 읽습니다.\"]"])
+            call assert_equal('파일을 읽습니다.', s:lines()[-1], 'Leading prose must not discard the array')
+        endif
+    finally
+        call s:cleanup(l:config)
+    endtry
+endfunction
+
+function! Test_lsp_hover_applies_index_keyed_object_translation() abort
+    let l:config = s:setup()
+    try
+        let l:hover = {'kind': 'markdown', 'value': "```python\ndef read(path):\n```\nRead the file.\nKeep the input unchanged."}
+        call s:show(l:hover)
+        if !empty(s:requests)
+            call call(s:requests[0].reply, ['{"0": "파일을 읽습니다.", "1": "입력을 유지합니다.", "5": "extra"}'])
+            call assert_equal(['파일을 읽습니다.', '입력을 유지합니다.'], s:lines()[-2:],
+                \ 'Index-keyed objects must apply and extra keys must be ignored')
+        endif
+        let s:requests = []
+        call s:show(l:hover)
+        if !empty(s:requests)
+            call call(s:requests[0].reply, ['{"0": "파일을 읽습니다."}'])
+            call assert_equal(['Read the file.', 'Keep the input unchanged.'], s:lines()[-2:],
+                \ 'A missing index must leave the popup untouched')
+        endif
+    finally
+        call s:cleanup(l:config)
+    endtry
+endfunction

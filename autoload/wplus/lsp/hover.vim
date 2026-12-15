@@ -149,13 +149,57 @@ function! wplus#lsp#hover#content(contents, translate, filetype, server) abort
     return l:content
 endfunction
 
-function! wplus#lsp#hover#apply(lines, spans, offset, response) abort
+" Some models wrap the JSON in a Markdown fence or add a sentence before it,
+" so fall back to the bracketed span before giving up.
+function! s:decode_translations(response) abort
     try
-        let l:translated = json_decode(a:response)
+        let l:parsed = json_decode(a:response)
     catch /^Vim\%((\a\+)\)\=:E/
-        return []
+        let l:parsed = v:null
     endtry
-    if type(l:translated) != v:t_list || len(l:translated) != len(a:spans)
+    if type(l:parsed) == v:t_list || type(l:parsed) == v:t_dict
+        return l:parsed
+    endif
+    for [l:open, l:close] in [['[', ']'], ['{', '}']]
+        let l:start = stridx(a:response, l:open)
+        let l:end = strridx(a:response, l:close)
+        if l:start < 0 || l:end <= l:start | continue | endif
+        try
+            let l:parsed = json_decode(strpart(a:response, l:start, l:end - l:start + 1))
+        catch /^Vim\%((\a\+)\)\=:E/
+            continue
+        endtry
+        if type(l:parsed) == v:t_list || type(l:parsed) == v:t_dict
+            return l:parsed
+        endif
+    endfor
+    return v:null
+endfunction
+
+" Models drift on the number of array items, so the request asks for an index
+" keyed object. An array reply is still accepted when it matches exactly.
+function! s:replacements(translated, spans) abort
+    if type(a:translated) == v:t_list
+        return len(a:translated) == len(a:spans) ? a:translated : []
+    endif
+    let l:out = []
+    for l:i in range(len(a:spans))
+        let l:value = get(a:translated, string(l:i), v:null)
+        if type(l:value) != v:t_string
+            return []
+        endif
+        call add(l:out, l:value)
+    endfor
+    return l:out
+endfunction
+
+function! wplus#lsp#hover#apply(lines, spans, offset, response) abort
+    let l:translated = s:decode_translations(a:response)
+    if type(l:translated) != v:t_list && type(l:translated) != v:t_dict
+        return []
+    endif
+    let l:translated = s:replacements(l:translated, a:spans)
+    if len(l:translated) != len(a:spans)
         return []
     endif
     let l:lines = copy(a:lines)

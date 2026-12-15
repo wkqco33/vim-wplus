@@ -5,6 +5,70 @@ let g:autoloaded_wplus_ai_provider = 1
 
 let s:providers = {}
 let s:fim_unsupported_models = {}
+" Reasoning effort values a provider rejected. Sending them again would keep
+" failing, so later payloads omit the field.
+let s:rejected_reasoning_efforts = {}
+
+function! wplus#ai#provider#mark_reasoning_effort_rejected(effort) abort
+    if !empty(a:effort)
+        let s:rejected_reasoning_efforts[tolower(a:effort)] = 1
+    endif
+endfunction
+
+function! wplus#ai#provider#payload_reasoning_effort(payload) abort
+    try
+        let l:body = json_decode(a:payload)
+    catch /^Vim\%((\a\+)\)\=:E/
+        return ''
+    endtry
+    if type(l:body) != v:t_dict
+        return ''
+    endif
+    let l:effort = get(l:body, 'reasoning_effort', '')
+    return type(l:effort) == v:t_string ? l:effort : ''
+endfunction
+
+function! wplus#ai#provider#strip_reasoning_effort(payload) abort
+    try
+        let l:body = json_decode(a:payload)
+    catch /^Vim\%((\a\+)\)\=:E/
+        return a:payload
+    endtry
+    if type(l:body) != v:t_dict || !has_key(l:body, 'reasoning_effort')
+        return a:payload
+    endif
+    call remove(l:body, 'reasoning_effort')
+    return json_encode(l:body)
+endfunction
+
+function! wplus#ai#provider#is_reasoning_effort_error(json) abort
+    return wplus#ai#provider#extract_error(a:json) =~? 'reasoning.\{0,2\}effort'
+endfunction
+
+function! wplus#ai#provider#empty_content_reason(json) abort
+    " Explain why a provider returned no content instead of only warning.
+    if type(a:json) != v:t_dict
+        return ''
+    endif
+    let l:choices = get(a:json, 'choices', v:null)
+    let l:choice = type(l:choices) == v:t_list && !empty(l:choices) ? l:choices[0] : {}
+    let l:parts = []
+    let l:finish = type(l:choice) == v:t_dict ? get(l:choice, 'finish_reason', '') : ''
+    if type(l:finish) == v:t_string && !empty(l:finish)
+        call add(l:parts, 'finish_reason=' . l:finish)
+    endif
+    let l:usage = get(a:json, 'usage', {})
+    let l:details = type(l:usage) == v:t_dict ? get(l:usage, 'completion_tokens_details', {}) : {}
+    let l:reasoning = type(l:details) == v:t_dict ? get(l:details, 'reasoning_tokens', 0) : 0
+    if type(l:reasoning) == v:t_number && l:reasoning > 0
+        call add(l:parts, 'reasoning_tokens=' . l:reasoning)
+    endif
+    return empty(l:parts) ? '' : ' (' . join(l:parts, ', ') . ')'
+endfunction
+
+function! wplus#ai#provider#_test_clear_reasoning_effort_state() abort
+    let s:rejected_reasoning_efforts = {}
+endfunction
 
 function! wplus#ai#provider#register(name, dict) abort
     let s:providers[a:name] = a:dict
@@ -305,6 +369,25 @@ function! s:ollama_endpoint(spec) abort
     return g:wplus_ai_ollama_host . '/api/chat'
 endfunction
 
+function! s:reasoning_effort(spec) abort
+    let l:purpose = get(a:spec, 'purpose', '')
+    if l:purpose ==# 'hover'
+        " Hover translation is tiny and latency sensitive. Reasoning models spend
+        " the whole token budget on reasoning and return no content, so ask for no
+        " reasoning by default (g:wplus_ai_hover_reasoning_effort).
+        let l:effort = get(g:, 'wplus_ai_hover_reasoning_effort',
+            \ get(g:, 'wplus_ai_openai_reasoning_effort', 'none'))
+    elseif l:purpose ==# 'suggest'
+        let l:effort = get(g:, 'wplus_ai_suggest_reasoning_effort', get(g:, 'wplus_ai_openai_reasoning_effort', ''))
+    else
+        let l:effort = get(g:, 'wplus_ai_openai_reasoning_effort', '')
+    endif
+    if !empty(l:effort) && has_key(s:rejected_reasoning_efforts, tolower(l:effort))
+        return ''
+    endif
+    return l:effort
+endfunction
+
 function! s:build_openai_payload(spec) abort
     let l:model = s:resolve_model(a:spec)
     let l:msgs = []
@@ -326,9 +409,7 @@ function! s:build_openai_payload(spec) abort
     else
         let l:body.max_tokens = a:spec.max_tokens
     endif
-    let l:effort = get(a:spec, 'purpose', '') ==# 'suggest'
-        \ ? get(g:, 'wplus_ai_suggest_reasoning_effort', get(g:, 'wplus_ai_openai_reasoning_effort', ''))
-        \ : get(g:, 'wplus_ai_openai_reasoning_effort', '')
+    let l:effort = s:reasoning_effort(a:spec)
     if !empty(l:effort)
         let l:body.reasoning_effort = l:effort
     endif
@@ -388,6 +469,17 @@ function! s:extract_openai(json) abort
         let l:content = get(l:message, 'content', '')
         if type(l:content) == v:t_string
             return l:content
+        elseif type(l:content) == v:t_list
+            " OpenAI-compatible gateways may return content parts.
+            let l:text = []
+            for l:part in l:content
+                if type(l:part) == v:t_dict && type(get(l:part, 'text', v:null)) == v:t_string
+                    call add(l:text, l:part.text)
+                endif
+            endfor
+            return join(l:text, '')
+        elseif type(l:content) == v:t_dict && type(get(l:content, 'text', v:null)) == v:t_string
+            return l:content.text
         endif
     endif
     return ''
