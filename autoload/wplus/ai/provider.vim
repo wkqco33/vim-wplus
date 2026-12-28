@@ -19,6 +19,7 @@ function! wplus#ai#provider#payload_reasoning_effort(payload) abort
     try
         let l:body = json_decode(a:payload)
     catch /^Vim\%((\a\+)\)\=:E/
+        call wplus#log#log('debug', 'ai', 'payload JSON parse failed: ' . v:exception)
         return ''
     endtry
     if type(l:body) != v:t_dict
@@ -32,6 +33,7 @@ function! wplus#ai#provider#strip_reasoning_effort(payload) abort
     try
         let l:body = json_decode(a:payload)
     catch /^Vim\%((\a\+)\)\=:E/
+        call wplus#log#log('debug', 'ai', 'payload JSON parse failed: ' . v:exception)
         return a:payload
     endtry
     if type(l:body) != v:t_dict || !has_key(l:body, 'reasoning_effort')

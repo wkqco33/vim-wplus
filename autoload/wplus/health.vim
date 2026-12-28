@@ -22,6 +22,7 @@ let s:known_options = [
     \ 'wplus_surround_enabled', 'wplus_format_enabled', 'wplus_yankhighlight_enabled', 'wplus_yank_duration',
     \ 'wplus_textobj_enabled', 'wplus_bufdelete_enabled', 'wplus_quickfix_enabled', 'wplus_grep_enabled',
     \ 'wplus_root_enabled', 'wplus_terminal_enabled', 'wplus_lsp_enabled', 'wplus_lsp_log_enabled',
+    \ 'wplus_log_level', 'wplus_log_file', 'wplus_log_max_bytes', 'wplus_log_payload',
     \ 'wplus_lsp_signcolumn', 'wplus_lsp_cache_ttl', 'wplus_lsp_sig_delay', 'wplus_lsp_change_delay',
     \ 'wplus_lsp_diag_delay', 'wplus_lsp_request_timeout', 'wplus_lsp_inlay_hints', 'wplus_lsp_virtual_diag', 'wplus_lsp_auto_hover', 'wplus_lsp_hover_delay', 'wplus_lsp_hover_translate', 'wplus_python_venv', 'wplus_finder_enabled', 'wplus_finder_preview', 'wplus_statusline_breadcrumbs',
     \ 'wplus_explorer_enabled', 'wplus_explorer_max_entries', 'wplus_explorer_max_depth', 'wplus_session_enabled',
@@ -355,6 +356,30 @@ function! wplus#health#check() abort
     endif
     call add(l:lines, '')
 
+    " 8. Logging & Recent Errors
+    call add(l:lines, '8. Logging & Recent Errors')
+    call add(l:lines, printf('   Log level: %d (0=off, 1=error, 2=warn, 3=info, 4=debug)', wplus#log#level()))
+    let l:log_path = wplus#log#file()
+    call add(l:lines, '   Log file: ' . l:log_path)
+    if filereadable(l:log_path)
+        call add(l:lines, printf('   Log size: %d bytes', getfsize(l:log_path)))
+    else
+        call add(l:lines, '   Log file not created yet.')
+    endif
+    call add(l:lines, '   Payload logging: ' . (wplus#log#payload() ? 'on' : 'off'))
+    let l:recent = wplus#log#recent()
+    if empty(l:recent)
+        call add(l:lines, '   [OK] No errors or warnings recorded this session.')
+    else
+        call add(l:lines, printf('   [WARNING] %d recent error/warning message(s):', len(l:recent)))
+        let l:start = max([0, len(l:recent) - 10])
+        for l:e in l:recent[l:start :]
+            call add(l:lines, printf('     - %s [%s] [wplus-%s] %s',
+                        \ strftime('%H:%M:%S', l:e.time), l:e.level, l:e.module, l:e.message))
+        endfor
+    endif
+    call add(l:lines, '')
+
     " Display in window
     let l:existing = bufnr('__WplusHealth__')
     if l:existing != -1 && bufexists(l:existing)
@@ -395,4 +420,5 @@ endfunction
 
 function! wplus#health#setup() abort
     command! WplusHealth call wplus#health#check()
+    command! -nargs=? WplusLog call wplus#log#show(<q-args>)
 endfunction

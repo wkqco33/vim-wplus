@@ -48,6 +48,7 @@ function! s:read_safe_lines(path, max_lines) abort
     try
         let l:lines = readfile(l:full, '', a:max_lines)
     catch
+        call wplus#log#log('debug', 'ai', 'project context read failed: ' . v:exception)
         return []
     endtry
     if wplus#ai#security#is_sensitive_source(l:full, join(l:lines, "\n"))

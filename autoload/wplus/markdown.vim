@@ -134,10 +134,14 @@ function! wplus#markdown#render_document(lines, ...) abort
 endfunction
 
 function! s:on_opener_exit(err_lines, job, status) abort
-    if a:status != 0
-        let l:detail = empty(a:err_lines) ? ('exit ' . a:status) : trim(join(a:err_lines, ' '))
-        call wplus#util#warn_msg('markdown', 'Failed to open browser: ' . l:detail)
-    endif
+    try
+        if a:status != 0
+            let l:detail = empty(a:err_lines) ? ('exit ' . a:status) : trim(join(a:err_lines, ' '))
+            call wplus#util#warn_msg('markdown', 'Failed to open browser: ' . l:detail)
+        endif
+    catch
+        call wplus#util#log_exception('markdown', 'browser exit handler failed', v:exception)
+    endtry
 endfunction
 
 function! s:open_browser(target) abort
@@ -266,11 +270,15 @@ function! s:on_server_stdout(ch, msg) abort
 endfunction
 
 function! s:on_server_exit(err_lines, job, status) abort
-    if s:state.active && a:status != 0
-        let l:detail = empty(a:err_lines) ? ('exit ' . a:status) : trim(join(a:err_lines, ' '))
-        call wplus#util#error_msg('markdown', 'Preview server stopped: ' . l:detail)
-        call wplus#markdown#stop()
-    endif
+    try
+        if s:state.active && a:status != 0
+            let l:detail = empty(a:err_lines) ? ('exit ' . a:status) : trim(join(a:err_lines, ' '))
+            call wplus#util#error_msg('markdown', 'Preview server stopped: ' . l:detail)
+            call wplus#markdown#stop()
+        endif
+    catch
+        call wplus#util#log_exception('markdown', 'preview server exit handler failed', v:exception)
+    endtry
 endfunction
 
 function! s:on_buf_change() abort

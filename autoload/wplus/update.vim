@@ -370,7 +370,11 @@ endfunction
 function! s:update_done(root, old_hash, new_hash, status, out) abort
     let l:commits = a:status == 0 ? filter(copy(a:out), '!empty(trim(v:val))') : []
     if isdirectory(a:root . '/doc')
-        silent! execute 'helptags ' . fnameescape(a:root . '/doc')
+        try
+            execute 'helptags ' . fnameescape(a:root . '/doc')
+        catch
+            call wplus#log#log('debug', 'update', 'helptags failed: ' . v:exception)
+        endtry
     endif
     let l:rollback = 'git -C ' . shellescape(a:root) . ' checkout ' . a:old_hash
     let l:msg = printf('Updated %s -> %s (%d commit(s)). Restart Vim to apply. Rollback: %s',
@@ -384,10 +388,10 @@ function! s:update_done(root, old_hash, new_hash, status, out) abort
         \ 'message': l:msg,
         \ }, 0)
     for l:line in l:commits[0:4]
-        call wplus#util#info('  ' . l:line)
+        call wplus#util#info_msg('update', '  ' . l:line)
     endfor
     if len(l:commits) > 5
-        call wplus#util#info(printf('  ... and %d more commit(s)', len(l:commits) - 5))
+        call wplus#util#info_msg('update', printf('  ... and %d more commit(s)', len(l:commits) - 5))
     endif
 endfunction
 

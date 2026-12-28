@@ -33,7 +33,7 @@ endfunction
 
 " Validate user configuration
 for s:warning in wplus#config#validate()
-    echomsg s:warning
+    call wplus#util#warn_msg('config', s:warning)
 endfor
 unlet! s:warning
 
@@ -45,9 +45,9 @@ for s:module in s:modules
         try
             execute 'call wplus#' . s:module . '#setup()'
         catch
-            let s:err = '[wplus] Failed to load module ' . s:module . ': ' . v:exception
-            call add(g:wplus_load_errors, s:err)
-            echomsg s:err
+            let s:err = 'Failed to load module ' . s:module . ': ' . v:exception
+            call add(g:wplus_load_errors, '[wplus-load] ' . s:err)
+            call wplus#util#error_msg('load', s:err)
         endtry
     endif
 endfor
@@ -62,8 +62,16 @@ function! s:on_session_load() abort
         execute 'tabnext' l:t
         for l:w in range(1, winnr('$'))
             call win_gotoid(win_getid(l:w))
-            silent! doautocmd FileType
-            silent! doautocmd BufReadPost
+            try
+                doautocmd FileType
+            catch
+                call wplus#log#log('debug', 'core', 'FileType autocmd failed: ' . v:exception)
+            endtry
+            try
+                doautocmd BufReadPost
+            catch
+                call wplus#log#log('debug', 'core', 'BufReadPost autocmd failed: ' . v:exception)
+            endtry
         endfor
     endfor
     

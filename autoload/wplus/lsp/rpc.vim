@@ -4,10 +4,9 @@ if exists('g:autoloaded_wplus_lsp_rpc') | finish | endif
 let g:autoloaded_wplus_lsp_rpc = 1
 
 function! wplus#lsp#rpc#log(ft, type, msg) abort
-    if !g:wplus_lsp_log_enabled && !get(g:, 'wplus_lsp_debug', 0) | return | endif
-    let l:log_file = getcwd() . '/lsp.log'
-    let l:line = printf('[%s][%s][%s] %s', strftime('%H:%M:%S'), a:ft, a:type, a:msg)
-    call writefile([l:line], l:log_file, 'a')
+    if !wplus#log#enabled('debug', 'lsp') | return | endif
+    let l:msg = wplus#log#redact(a:msg, 1024)
+    call wplus#log#log('debug', 'lsp', printf('[%s][%s] %s', a:ft, a:type, l:msg))
 endfunction
 
 function! wplus#lsp#rpc#supports(ft, method, ...) abort
@@ -106,7 +105,9 @@ function! wplus#lsp#rpc#send(ft, method, params, ...) abort
 
     let l:payload = json_encode(l:req)
     let l:msg = 'Content-Length: ' . strlen(l:payload) . "\r\n\r\n" . l:payload
-    call wplus#lsp#rpc#log(a:ft, 'SEND', l:payload)
+    call wplus#lsp#rpc#log(a:ft, 'SEND', wplus#log#payload()
+                \ ? l:payload
+                \ : printf('%s (%d bytes)', a:method, strlen(l:payload)))
     try
         call ch_sendraw(l:s.channel, l:msg)
         return l:is_notify ? 1 : l:s.last_id
@@ -167,6 +168,8 @@ function! wplus#lsp#rpc#on_stdout(ft, key, channel, msg) abort
     call wplus#lsp#state#set('callback_server_ft', a:ft)
     try
         call wplus#lsp#rpc#process_stdout(a:ft, a:msg)
+    catch
+        call wplus#util#log_exception('lsp', 'stdout dispatch failed', v:exception)
     finally
         if has_key(l:__st_root_servers, a:key) && has_key(l:__st_servers, a:ft)
             let l:__st_root_servers[a:key] = l:__st_servers[a:ft]
@@ -214,11 +217,15 @@ function! wplus#lsp#rpc#process_stdout(ft, msg) abort
 endfunction
 
 function! wplus#lsp#rpc#handle_message(ft, body) abort
-    call wplus#lsp#rpc#log(a:ft, 'RECV', a:body)
+    call wplus#lsp#rpc#log(a:ft, 'RECV', wplus#log#payload()
+                \ ? a:body
+                \ : printf('%d bytes', strlen(a:body)))
     try
         let l:resp = json_decode(a:body)
     catch
-        call wplus#lsp#rpc#log(a:ft, 'JSON_ERR', a:body)
+        call wplus#lsp#rpc#log(a:ft, 'JSON_ERR', wplus#log#payload()
+                    \ ? a:body
+                    \ : printf('malformed JSON (%d bytes)', strlen(a:body)))
         return
     endtry
     if type(l:resp) != v:t_dict | return | endif
@@ -314,7 +321,11 @@ function! wplus#lsp#rpc#handle_request_result(ft, method, result, ...) abort
         let l:uri = !empty(l:req_uri) ? l:req_uri : wplus#lsp#protocol#get_buf_uri(bufnr('%'))
         if !empty(l:uri)
             let l:__st_symbol_cache[l:uri] = type(a:result) == v:t_list ? a:result : []
-            silent! doautocmd User WplusLspSymbolsUpdate
+            try
+                doautocmd User WplusLspSymbolsUpdate
+            catch
+                call wplus#log#log('debug', 'lsp', 'WplusLspSymbolsUpdate autocmd failed: ' . v:exception)
+            endtry
             redrawstatus
             if wplus#lsp#state#get('pending_doc_symbols_buf') == bufnr('%')
                 call wplus#lsp#state#set('pending_doc_symbols_buf', -1)
@@ -330,7 +341,11 @@ function! wplus#lsp#rpc#handle_request_result(ft, method, result, ...) abort
         if type(a:result) == v:t_list && !empty(a:result) && l:fold_buf > 0 && bufloaded(l:fold_buf)
             call setbufvar(l:fold_buf, 'wplus_lsp_fold_ranges', a:result)
             if l:fold_buf == bufnr('%')
-                silent! doautocmd User WplusLspFoldsUpdate
+                try
+                    doautocmd User WplusLspFoldsUpdate
+                catch
+                    call wplus#log#log('debug', 'lsp', 'WplusLspFoldsUpdate autocmd failed: ' . v:exception)
+                endtry
             elseif exists('*wplus#fold#on_lsp_ranges')
                 call wplus#fold#on_lsp_ranges(l:fold_buf, a:result)
             endif
@@ -360,7 +375,9 @@ function! wplus#lsp#rpc#send_response(ft, id, result) abort
     let l:resp = {'jsonrpc': '2.0', 'id': a:id, 'result': a:result}
     let l:payload = json_encode(l:resp)
     let l:msg = 'Content-Length: ' . strlen(l:payload) . "\r\n\r\n" . l:payload
-    call wplus#lsp#rpc#log(a:ft, 'SEND_RESP', l:payload)
+    call wplus#lsp#rpc#log(a:ft, 'SEND_RESP', wplus#log#payload()
+                \ ? l:payload
+                \ : printf('%d bytes', strlen(l:payload)))
     try
         call ch_sendraw(l:s.channel, l:msg)
     catch

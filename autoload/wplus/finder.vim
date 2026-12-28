@@ -340,6 +340,7 @@ function! s:update_preview() abort
     try
         let l:lines = readfile(l:file, '', l:end)
     catch
+        call wplus#log#log('debug', 'finder', 'preview read failed: ' . v:exception)
         call popup_settext(s:state.preview_winid, ['  (Unreadable file)'])
         return
     endtry

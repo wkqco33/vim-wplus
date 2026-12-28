@@ -97,6 +97,7 @@ function! wplus#lsp#diagnostics#render_virtual_diags(bufnr, diag_map) abort
                 \ 'text_align': 'after',
                 \ })
         catch
+            call wplus#log#log('debug', 'lsp', 'virtual diagnostic prop_add failed: ' . v:exception)
         endtry
     endfor
 endfunction

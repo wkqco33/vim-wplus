@@ -586,7 +586,7 @@ Commands: >
     :WlspRestart           Restart LSP server for current filetype
 <
 Configuration: >
-    let g:wplus_lsp_log_enabled  = 0     " debug log → lsp.log
+    let g:wplus_lsp_log_enabled  = 0     " 레거시: lsp 모듈 debug 로그 활성화
     let g:wplus_lsp_signcolumn   = 'yes'
     let g:wplus_lsp_cache_ttl    = 300   " definition/reference cache TTL (s)
     let g:wplus_lsp_native_keymaps = 0   " preserve Vim's built-in keys
@@ -619,8 +619,9 @@ AI 요청은 호버 설명뿐 아니라 Ghost Text·채팅 컨텍스트에도 �
 들어간 일반 소스 파일은 허용하며, 본문에 자격 증명 형태의 문장이 있으면 계속
 차단합니다. g:wplus_ai_sensitive_files에 추가한 패턴 중 *token*처럼 앞뒤가 *인
 부분 문자열 패턴은 소스 오탐을 막기 위해 파일명 차단에서 제외합니다.
-호버 번역을 건너뛴 사유는 g:wplus_lsp_log_enabled = 1(또는 g:wplus_lsp_debug = 1)일
-때 lsp.log의 HOVER_SKIP 항목에 기록됩니다.
+호버 번역을 건너뛴 사유는 g:wplus_log_level = 4(또는 레거시 g:wplus_lsp_log_enabled = 1 /
+g:wplus_lsp_debug = 1)일 때 로그 파일의 HOVER_SKIP 항목에 기록됩니다.
+로그 위치는 g:wplus_log_file을 참고하세요.
 
 ==============================================================================
 30. FORMAT                                                      *wplus-format*
@@ -934,12 +935,22 @@ See docs/ai.md for the full provider setup guide.
 ==============================================================================
 43. HEALTH CHECK                                              *wplus-health*
 
-Run diagnostics report covering 7 key areas: Vim features, module loading,
-external tools, LSP status, AI configuration, keymap conflicts, and options.
+Run diagnostics report covering 8 key areas: Vim features, module loading,
+external tools, LSP status, AI configuration, keymap conflicts, options, and
+logging with recent errors.
 
 Commands: >
     :WplusHealth    Run diagnostics and open report buffer
+    :WplusLog [n]   Show recent errors and the last n log lines (default 100)
 <
+
+Logging options: >
+    let g:wplus_log_level     = 0       " 0=off, 1=error, 2=warn, 3=info, 4=debug
+    let g:wplus_log_file      = ''      " empty: $XDG_STATE_HOME/wplus/wplus.log
+    let g:wplus_log_max_bytes = 1048576 " rotate to <file>.1 above this size
+    let g:wplus_log_payload   = 0       " opt-in LSP SEND/RECV payload logging
+<
+
 
 ==============================================================================
 43b. SELF-UPDATE                                              *wplus-update*

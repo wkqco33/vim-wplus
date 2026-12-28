@@ -8,17 +8,32 @@ let s:commit_generation = 0
 
 function! s:call_paths_done(generation, root, lines, SendFn) abort
     if a:generation !=# s:commit_generation | return | endif
-    call wplus#ai#commit#on_commit_paths_done(a:root, a:lines, a:SendFn)
+    try
+        call wplus#ai#commit#on_commit_paths_done(a:root, a:lines, a:SendFn)
+    catch
+        call wplus#util#log_exception('ai', 'commit path callback failed', v:exception)
+        call wplus#util#warn_msg('ai', 'commit path callback failed: ' . v:exception)
+    endtry
 endfunction
 
 function! s:call_stat_done(generation, root, lines, SendFn) abort
     if a:generation !=# s:commit_generation | return | endif
-    call wplus#ai#commit#on_commit_stat_done(a:root, a:lines, a:SendFn)
+    try
+        call wplus#ai#commit#on_commit_stat_done(a:root, a:lines, a:SendFn)
+    catch
+        call wplus#util#log_exception('ai', 'commit stat callback failed', v:exception)
+        call wplus#util#warn_msg('ai', 'commit stat callback failed: ' . v:exception)
+    endtry
 endfunction
 
 function! s:call_diff_collected(generation, stat, lines, SendFn) abort
     if a:generation !=# s:commit_generation | return | endif
-    call wplus#ai#commit#on_commit_diff_collected(a:stat, a:lines, a:SendFn)
+    try
+        call wplus#ai#commit#on_commit_diff_collected(a:stat, a:lines, a:SendFn)
+    catch
+        call wplus#util#log_exception('ai', 'commit diff callback failed', v:exception)
+        call wplus#util#warn_msg('ai', 'commit diff callback failed: ' . v:exception)
+    endtry
 endfunction
 
 function! wplus#ai#commit#start(SendFn) abort

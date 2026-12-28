@@ -150,8 +150,13 @@ function! s:on_git_close(request_id, git_root, lines, on_done) abort
         return
     endif
     let s:git_job = v:null
-    let l:map = wplus#explorer#meta#parse_git_status(a:git_root, a:lines)
-    call a:on_done(l:map)
+    try
+        let l:map = wplus#explorer#meta#parse_git_status(a:git_root, a:lines)
+        call a:on_done(l:map)
+    catch
+        call wplus#util#log_exception('explorer', 'git status handler failed', v:exception)
+        call a:on_done({})
+    endtry
 endfunction
 
 function! wplus#explorer#meta#collect_diag_map(root) abort

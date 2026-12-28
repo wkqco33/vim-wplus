@@ -88,7 +88,7 @@ C#은 목록에서 실행 가능한 첫 서버를 사용합니다. 프로젝트 
 ```
 
 ```vim
-let g:wplus_lsp_log_enabled  = 0    " 디버그 로그 (lsp.log)
+let g:wplus_lsp_log_enabled  = 0    " 레거시: lsp 모듈 debug 로그 활성화 (경로는 g:wplus_log_file)
 let g:wplus_lsp_signcolumn   = 'yes'
 let g:wplus_lsp_cache_ttl    = 300  " 캐시 유효시간 (초)
 ```

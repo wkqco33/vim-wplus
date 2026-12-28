@@ -82,7 +82,7 @@ endfunction
 function! wplus#altfile#jump(cmd) abort
     let l:alt = s:find_alternate()
     if empty(l:alt)
-        echohl WarningMsg | echo 'wplus-altfile: no alternate file for ' . expand('%:e') | echohl None
+        call wplus#util#warn_msg('altfile', 'no alternate file for ' . expand('%:e'))
         return
     endif
     let l:act = empty(a:cmd) ? 'edit' : a:cmd

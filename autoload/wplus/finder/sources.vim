@@ -36,7 +36,12 @@ function! wplus#finder#sources#finish_file_request(request) abort
         call wplus#util#warn_msg('finder', 'file search failed (exit ' . a:request.status . ')')
         return
     endif
-    call wplus#finder#open(filter(a:request.items, '!empty(v:val)'), 'edit', 'Find Files')
+    try
+        call wplus#finder#open(filter(a:request.items, '!empty(v:val)'), 'edit', 'Find Files')
+    catch
+        call wplus#util#log_exception('finder', 'file search result handler failed', v:exception)
+        call wplus#util#warn_msg('finder', 'file search result handler failed: ' . v:exception)
+    endtry
 endfunction
 
 function! wplus#finder#sources#on_file_job_close(request, channel) abort
@@ -88,7 +93,7 @@ function! wplus#finder#sources#buffers() abort
 endfunction
 
 function! wplus#finder#sources#mru() abort
-    let l:items = filter(copy(v:oldfiles), 'filereadable(v:val) && v:val !~# "\\mlsp.log$"')
+    let l:items = filter(copy(v:oldfiles), 'filereadable(v:val)')
     let l:items = map(l:items, 'fnamemodify(v:val, ":.")')
     call wplus#finder#open(l:items, 'edit', 'Recent Files')
 endfunction

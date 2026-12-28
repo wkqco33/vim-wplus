@@ -32,6 +32,7 @@ function! s:clear(bufnr, lnum) abort
         call prop_remove({'type': s:prop_type, 'bufnr': a:bufnr, 'all': 1},
                     \ a:lnum, a:lnum)
     catch
+        call wplus#log#log('debug', 'blame', 'prop_remove failed: ' . v:exception)
     endtry
 endfunction
 
@@ -39,6 +40,7 @@ function! s:clear_all(bufnr) abort
     try
         call prop_remove({'type': s:prop_type, 'bufnr': a:bufnr, 'all': 1})
     catch
+        call wplus#log#log('debug', 'blame', 'prop_remove all failed: ' . v:exception)
     endtry
 endfunction
 
@@ -81,6 +83,7 @@ function! s:on_blame(bufnr, lnum, lines, chan) abort
                     \ 'text':   l:text,
                     \ })
     catch
+        call wplus#log#log('debug', 'blame', 'prop_add failed: ' . v:exception)
     endtry
 endfunction
 

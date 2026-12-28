@@ -93,10 +93,20 @@ function! wplus#ai#http#write_payload_stdin(job, payload) abort
     endif
 endfunction
 
-function! s:notify_failure(req, message, ...) abort
-    if type(get(a:req, 'on_error', v:null)) == v:t_func
-        call call(a:req.on_error, [a:message])
+function! s:invoke_callback(module, context, Callback, args) abort
+    if type(a:Callback) != v:t_func
+        return
     endif
+    try
+        call call(a:Callback, a:args)
+    catch
+        call wplus#util#log_exception(a:module, a:context, v:exception)
+        call wplus#util#warn_msg(a:module, a:context . ': ' . v:exception)
+    endtry
+endfunction
+
+function! s:notify_failure(req, message, ...) abort
+    call s:invoke_callback('ai', 'error handler failed', get(a:req, 'on_error', v:null), [a:message])
     if a:0 >= 1 && a:1
         call wplus#util#warn_msg('ai', a:message)
     else
@@ -238,6 +248,15 @@ function! s:on_error(request_id, channel, msg) abort
 endfunction
 
 function! s:on_response_complete(request_id, channel) abort
+    try
+        call s:dispatch_command_response(a:request_id)
+    catch
+        call wplus#util#log_exception('ai', 'response handler failed', v:exception)
+        call wplus#util#warn_msg('ai', 'response handler failed: ' . v:exception)
+    endtry
+endfunction
+
+function! s:dispatch_command_response(request_id) abort
     if !has_key(s:command_requests, a:request_id)
         return
     endif
@@ -293,9 +312,7 @@ function! s:on_response_complete(request_id, channel) abort
     endif
 
     let l:cleaned = wplus#ai#security#sanitize_text(l:content)
-    if type(l:req.on_content) == v:t_func
-        call call(l:req.on_content, [l:cleaned])
-    endif
+    call s:invoke_callback('ai', 'response callback failed', l:req.on_content, [l:cleaned])
 endfunction
 
 function! s:suggest_ready() abort
@@ -377,9 +394,8 @@ function! wplus#ai#http#send_suggest_request(prefix, suffix, prompt, OnComplete)
         let l:request = copy(s:suggest_request)
         let s:suggest_request = {}
         call wplus#ai#http#cleanup_curl_config(s:suggest_curl_config)
-        if type(l:request.on_complete) == v:t_func
-            call call(l:request.on_complete, [l:request, {'error': {'message': 'failed to start suggestion request'}}])
-        endif
+        call s:invoke_callback('ai', 'suggest error handler failed', l:request.on_complete,
+                    \ [l:request, {'error': {'message': 'failed to start suggestion request'}}])
         return 0
     endif
 endfunction
@@ -406,6 +422,15 @@ function! s:on_suggest_error(request_id, channel, msg) abort
 endfunction
 
 function! s:on_suggest_response_complete(request_id, channel) abort
+    try
+        call s:dispatch_suggest_response(a:request_id)
+    catch
+        call wplus#util#log_exception('ai', 'suggest handler failed', v:exception)
+        call wplus#util#warn_msg('ai', 'suggest handler failed: ' . v:exception)
+    endtry
+endfunction
+
+function! s:dispatch_suggest_response(request_id) abort
     if empty(s:suggest_request) || s:suggest_request.id !=# a:request_id
         return
     endif
@@ -428,9 +453,7 @@ function! s:on_suggest_response_complete(request_id, channel) abort
         endif
     endif
 
-    if type(l:request.on_complete) == v:t_func
-        call call(l:request.on_complete, [l:request, l:json])
-    endif
+    call s:invoke_callback('ai', 'suggest callback failed', l:request.on_complete, [l:request, l:json])
 endfunction
 
 function! wplus#ai#http#_test_suggest_ready() abort

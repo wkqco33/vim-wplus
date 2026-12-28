@@ -346,23 +346,32 @@ endfunction
 
 function! Test_lsp_hover_logs_skip_reason_when_logging_enabled() abort
     let l:config = s:setup()
-    let l:saved = [get(g:, 'wplus_lsp_log_enabled', 0), get(g:, 'wplus_lsp_debug', 0), getcwd()]
+    let l:saved = [get(g:, 'wplus_lsp_log_enabled', 0), get(g:, 'wplus_lsp_debug', 0), get(g:, 'wplus_log_file', ''), getcwd()]
     let l:dir = tempname()
     try
-        call mkdir(l:dir, 'p')
-        execute 'cd ' . fnameescape(l:dir)
+        let l:work = l:dir . '/work'
+        call mkdir(l:work, 'p')
+        execute 'cd ' . fnameescape(l:work)
         let g:wplus_lsp_log_enabled = 1
         let g:wplus_lsp_debug = 0
+        let g:wplus_log_file = l:dir . '/wplus.log'
         call s:with_file('tokenizer.py')
         let s:requests = []
         call s:show({'kind': 'markdown', 'value': 'Read the file.'})
-        let l:log = filereadable('lsp.log') ? join(readfile('lsp.log'), "\n") : ''
+        call assert_false(filereadable(l:work . '/lsp.log'), 'lsp log must not be written into cwd')
+        let l:log = filereadable(g:wplus_log_file) ? join(readfile(g:wplus_log_file), "\n") : ''
         call assert_match('HOVER_SKIP', l:log)
         call assert_match('no prose span', l:log)
     finally
-        execute 'cd ' . fnameescape(l:saved[2])
+        execute 'cd ' . fnameescape(l:saved[3])
         let g:wplus_lsp_log_enabled = l:saved[0]
         let g:wplus_lsp_debug = l:saved[1]
+        if empty(l:saved[2])
+            silent! unlet g:wplus_log_file
+        else
+            let g:wplus_log_file = l:saved[2]
+        endif
+        call delete(l:dir, 'rf')
         call s:cleanup(l:config)
     endtry
 endfunction

@@ -187,6 +187,7 @@ function! s:highlight_conflicts() abort
     try
         call prop_remove({'type': 'WplusConflictMarker', 'all': 1})
     catch
+        call wplus#log#log('debug', 'conflict', 'prop_remove failed: ' . v:exception)
     endtry
 
     if !get(g:, 'wplus_conflict_auto_highlight', 1) | return | endif
@@ -203,6 +204,7 @@ function! s:highlight_conflicts() abort
                 \ 'text': '<<< OURS'
                 \ })
         catch
+            call wplus#log#log('debug', 'conflict', 'prop_add failed: ' . v:exception)
         endtry
     endfor
 endfunction

@@ -47,6 +47,8 @@ let s:integer_specs = {
     \ 'wplus_terminal_height': [1, '', 15, 'a positive number'],
     \ 'wplus_gitgutter_file_size_limit': [0, '', 500000, 'a non-negative number'],
     \ 'wplus_fold_min_lines': [0, '', 1, 'a non-negative number'],
+    \ 'wplus_log_level': [0, 4, 0, '0..4 (0=off, 1=error, 2=warn, 3=info, 4=debug)'],
+    \ 'wplus_log_max_bytes': [1024, '', 1048576, 'a positive number'],
     \ }
 
 let s:boolean_specs = {
@@ -54,6 +56,7 @@ let s:boolean_specs = {
     \ 'wplus_lsp_hover_translate': [0, '0 or 1'],
     \ 'wplus_lsp_debug': [0, '0 or 1'],
     \ 'wplus_lsp_log_enabled': [0, '0 or 1'],
+    \ 'wplus_log_payload': [0, '0 or 1'],
     \ 'wplus_lsp_inlay_hints': [1, '0 or 1'],
     \ 'wplus_lsp_auto_complete': [1, '0 or 1'],
     \ 'wplus_lsp_native_keymaps': [0, '0 or 1'],
@@ -117,6 +120,7 @@ let s:string_specs = {
     \ 'wplus_gitgutter_sign_delete': ['', '▁', 'a string'],
     \ 'wplus_marks_sign_prefix': ['', '', 'a string'],
     \ 'wplus_project_config': ['', '.wplus.vim', 'a string'],
+    \ 'wplus_log_file': ['', '', 'a path string'],
     \ 'wplus_project_trust_file': ['', expand('~/.vim/wplus-trust.json'), 'a string'],
     \ 'wplus_python_venv': ['', '', 'a string'],
     \ 'wplus_scratch_file': ['', expand('~/.vim/scratch.txt'), 'a string'],
@@ -206,7 +210,7 @@ function! s:apply_integer(name, spec) abort
     let l:max = a:spec[1]
     if type(l:val) != v:t_number || l:val < l:min || (l:max !=# '' && l:val > l:max)
         let g:[a:name] = a:spec[2]
-        return printf('[wplus] Warning: %s must be %s, reset to %s', a:name, a:spec[3], a:spec[2])
+        return printf('%s must be %s, reset to %s', a:name, a:spec[3], a:spec[2])
     endif
     return ''
 endfunction
@@ -220,7 +224,7 @@ function! s:apply_boolean(name, spec) abort
     endif
     if type(l:val) != v:t_number || index([0, 1], l:val) < 0
         let g:[a:name] = a:spec[0]
-        return printf('[wplus] Warning: %s must be %s, reset to %s', a:name, a:spec[1], a:spec[0])
+        return printf('%s must be %s, reset to %s', a:name, a:spec[1], a:spec[0])
     endif
     return ''
 endfunction
@@ -231,7 +235,7 @@ function! s:apply_float(name, spec) abort
     if (type(l:val) != v:t_float && type(l:val) != v:t_number)
         \ || l:val < a:spec[0] || l:val > a:spec[1]
         let g:[a:name] = a:spec[2]
-        return printf('[wplus] Warning: %s must be %s, reset to %s',
+        return printf('%s must be %s, reset to %s',
             \ a:name, a:spec[3], string(a:spec[2]))
     endif
     return ''
@@ -249,7 +253,7 @@ function! s:apply_string(name, spec) abort
     endif
     if !l:valid
         let g:[a:name] = a:spec[1]
-        return printf('[wplus] Warning: %s must be %s, reset to %s',
+        return printf('%s must be %s, reset to %s',
             \ a:name, a:spec[2], empty(a:spec[1]) ? 'empty' : a:spec[1])
     endif
     return ''
@@ -259,7 +263,7 @@ function! s:apply_list(name, spec) abort
     if !exists('g:' . a:name) | return '' | endif
     if type(g:[a:name]) != v:t_list
         let g:[a:name] = deepcopy(a:spec[0])
-        return printf('[wplus] Warning: %s must be %s, reset to default', a:name, a:spec[1])
+        return printf('%s must be %s, reset to default', a:name, a:spec[1])
     endif
     return ''
 endfunction
@@ -268,7 +272,7 @@ function! s:apply_dict(name, spec) abort
     if !exists('g:' . a:name) | return '' | endif
     if type(g:[a:name]) != v:t_dict
         let g:[a:name] = deepcopy(a:spec[0])
-        return printf('[wplus] Warning: %s must be %s, reset to default', a:name, a:spec[1])
+        return printf('%s must be %s, reset to default', a:name, a:spec[1])
     endif
     return ''
 endfunction
@@ -310,7 +314,7 @@ function! wplus#config#validate() abort
         endif
         if type(l:val) != v:t_number || index([0, 1], l:val) < 0
             let g:[l:name] = 1
-            call add(l:warnings, printf('[wplus] Warning: %s must be 0 or 1, reset to 1', l:name))
+            call add(l:warnings, printf('%s must be 0 or 1, reset to 1', l:name))
         endif
     endfor
     return l:warnings

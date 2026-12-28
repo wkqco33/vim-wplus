@@ -429,7 +429,11 @@ function! wplus#lsp#server#info() abort
         else
             enew
         endif
-        silent! execute 'file __WplusLspInfo__'
+        try
+            execute 'file __WplusLspInfo__'
+        catch
+            call wplus#log#log('debug', 'lsp', 'cannot name info buffer: ' . v:exception)
+        endtry
     endif
     setlocal buftype=nofile bufhidden=wipe noswapfile nobuflisted
     setlocal modifiable

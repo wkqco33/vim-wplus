@@ -321,6 +321,7 @@ function! wplus#run#collect_tasks(root) abort
                 endfor
             endif
         catch
+            call wplus#log#log('debug', 'run', 'package.json parse failed: ' . v:exception)
         endtry
     endif
 

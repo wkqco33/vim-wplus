@@ -69,7 +69,12 @@ function! s:close_plugin_windows() abort
     " reverse so closing windows/tabs does not shift remaining indices.
     let l:orig_tab = tabpagenr()
     for l:t in reverse(range(1, tabpagenr('$')))
-        silent! execute 'tabnext' l:t
+        try
+            execute 'tabnext' l:t
+        catch
+            call wplus#log#log('debug', 'session', 'tabnext failed: ' . v:exception)
+            continue
+        endtry
         for l:winnr in reverse(range(1, winnr('$')))
             let l:bt = getwinvar(l:winnr, '&buftype')
             let l:ft = getwinvar(l:winnr, '&filetype')
@@ -80,12 +85,17 @@ function! s:close_plugin_windows() abort
                     close
                 catch
                     " last window, or already gone -- nothing to close
+                    call wplus#log#log('debug', 'session', 'window close skipped: ' . v:exception)
                 endtry
             endif
         endfor
     endfor
     if l:orig_tab <= tabpagenr('$')
-        silent! execute 'tabnext' l:orig_tab
+        try
+            execute 'tabnext' l:orig_tab
+        catch
+            call wplus#log#log('debug', 'session', 'restore tab failed: ' . v:exception)
+        endtry
     endif
 endfunction
 

@@ -308,6 +308,7 @@ function! wplus#ai#context#is_in_comment() abort
         let l:syn = synIDattr(synID(line('.'), col('.'), 1), 'name')
         return l:syn =~? '\mcomment' ? v:true : v:false
     catch
+        call wplus#log#log('debug', 'ai', 'syntax lookup failed: ' . v:exception)
         return v:false
     endtry
 endfunction

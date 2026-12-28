@@ -53,8 +53,12 @@ endfunction
 function! wplus#root#change_dir() abort
     let l:root = wplus#root#find_root()
     if !empty(l:root) && l:root !=# getcwd()
-        " Use silent to avoid messages on every buffer switch
-        silent! execute 'lcd ' . fnameescape(l:root)
+        " Stay quiet on every buffer switch unless changing directory fails.
+        try
+            execute 'lcd ' . fnameescape(l:root)
+        catch
+            call wplus#log#log('debug', 'root', 'lcd failed: ' . v:exception)
+        endtry
     endif
 endfunction
 

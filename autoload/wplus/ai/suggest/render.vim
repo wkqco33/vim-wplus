@@ -56,6 +56,7 @@ function! wplus#ai#suggest#render#show(content, bufnr, line, col) abort
         endwhile
         redraw
     catch
+        call wplus#log#log('debug', 'ai', 'ghost text render failed: ' . v:exception)
         if g:wplus_ai_suggest_debug
             call wplus#util#info_msg('ai', '[suggest] failed to render ghost text: ' . v:exception)
         endif

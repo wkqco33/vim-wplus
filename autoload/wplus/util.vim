@@ -3,35 +3,61 @@
 if exists('g:autoloaded_wplus_util') | finish | endif
 let g:autoloaded_wplus_util = 1
 
-" Standard error message format: [module] message
+" Standard error message format: [wplus-<module>] message
+function! s:display(hl, message) abort
+    if !empty(a:hl)
+        execute 'echohl ' . a:hl
+    endif
+    try
+        echomsg a:message
+    finally
+        if !empty(a:hl)
+            echohl None
+        endif
+    endtry
+endfunction
+
 function! wplus#util#error(message) abort
-    echohl ErrorMsg
-    echomsg a:message
-    echohl None
+    let v:errmsg = a:message
+    call wplus#log#log('error', 'wplus', a:message)
+    call s:display('ErrorMsg', a:message)
 endfunction
 
 function! wplus#util#warn(message) abort
-    echohl WarningMsg
-    echomsg a:message
-    echohl None
+    call wplus#log#log('warn', 'wplus', a:message)
+    call s:display('WarningMsg', a:message)
 endfunction
 
 function! wplus#util#info(message) abort
-    echohl None
-    echomsg a:message
+    call wplus#log#log('info', 'wplus', a:message)
+    call s:display('', a:message)
+endfunction
+
+" Log a message without displaying it (internal debug/error tracing).
+function! wplus#util#log(level, module, message) abort
+    call wplus#log#log(a:level, a:module, a:message)
+endfunction
+
+function! wplus#util#log_exception(module, context, exception) abort
+    call wplus#log#log('error', a:module, a:context . ': ' . a:exception)
 endfunction
 
 " Log message with module prefix
 function! wplus#util#error_msg(module, message) abort
-    call wplus#util#error('[wplus-' . a:module . '] ' . a:message)
+    let l:text = '[wplus-' . a:module . '] ' . a:message
+    let v:errmsg = l:text
+    call wplus#log#log('error', a:module, a:message)
+    call s:display('ErrorMsg', l:text)
 endfunction
 
 function! wplus#util#warn_msg(module, message) abort
-    call wplus#util#warn('[wplus-' . a:module . '] ' . a:message)
+    call wplus#log#log('warn', a:module, a:message)
+    call s:display('WarningMsg', '[wplus-' . a:module . '] ' . a:message)
 endfunction
 
 function! wplus#util#info_msg(module, message) abort
-    call wplus#util#info('[wplus-' . a:module . '] ' . a:message)
+    call wplus#log#log('info', a:module, a:message)
+    call s:display('', '[wplus-' . a:module . '] ' . a:message)
 endfunction
 
 function! wplus#util#null_redirect() abort

@@ -30,9 +30,7 @@ function! wplus#bufdelete#delete(force, wipeout) abort
     endif
 
     if !a:force && getbufvar(l:curbuf, '&modified')
-        echohl WarningMsg
-        echomsg '[wplus] buffer has unsaved changes (use ! to force, or :w first)'
-        echohl None
+        call wplus#util#warn_msg('bufdelete', 'buffer has unsaved changes (use ! to force, or :w first)')
         return
     endif
 

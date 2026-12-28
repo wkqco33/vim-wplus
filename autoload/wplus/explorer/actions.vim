@@ -72,6 +72,7 @@ function! wplus#explorer#actions#dir_is_nonempty(path) abort
     try
         return !empty(readdir(a:path))
     catch
+        call wplus#log#log('debug', 'explorer', 'directory read failed: ' . v:exception)
         return 1
     endtry
 endfunction

@@ -59,8 +59,8 @@ set background=dark
 
 " ═ 1. LSP (Language Server Protocol) ═
 let g:wplus_lsp_enabled = 1
-let g:wplus_lsp_debug = 0
-let g:wplus_lsp_log_enabled = 0         " 디버그 로그 파일 (lsp.log)
+let g:wplus_lsp_debug = 0                " 레거시: lsp 모듈 debug 로그 활성화
+let g:wplus_lsp_log_enabled = 0         " 레거시: lsp 모듈 debug 로그 활성화 (경로는 g:wplus_log_file)
 let g:wplus_lsp_auto_hover = 1           " 커서 정지 시 심볼 정보 자동 표시
 let g:wplus_lsp_hover_delay = 1000       " 자동 Hover 지연 (ms)
 let g:wplus_lsp_hover_translate = 0      " AI 제공자·모델 설정 후 1이면 호버 설명을 한국어로 번역
@@ -212,6 +212,12 @@ let g:wplus_markdown_scroll_sync = 1        " 커서 위치 기반 라이브 스
 let g:wplus_update_enabled = 1
 let g:wplus_update_auto_check = 0           " 1=Vim 시작 시 백그라운드로 업데이트 여부 확인 (opt-in)
 let g:wplus_update_check_interval = 86400   " 자동 업데이트 확인 최소 간격(초, 기본 24시간)
+
+" ═ 로깅 ══════════════════════════════════════════════════════
+let g:wplus_log_level     = 0           " 0=off, 1=error, 2=warn, 3=info, 4=debug
+let g:wplus_log_file      = ''          " 비어 있으면 $XDG_STATE_HOME/wplus/wplus.log
+let g:wplus_log_max_bytes = 1048576     " 초과 시 <파일>.1 로 회전
+let g:wplus_log_payload   = 0           " 1이면 LSP SEND/RECV 본문 기록 (마스킹·잘라내기 적용)
 
 " ═ 6. AI Assistant (OpenAI, Claude, Azure, Ollama) ═
 " 제공자 선택: 'openai' | 'claude' | 'azure' | 'ollama'

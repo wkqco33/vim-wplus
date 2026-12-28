@@ -68,9 +68,9 @@ function! s:replace_mode() abort
 endfunction
 
 function! s:preview_replace(files, from, to) abort
-    echomsg printf('[wplus] preview: %d files, %s -> %s', len(a:files), a:from, a:to)
+    call wplus#util#info_msg('quickfix', printf('preview: %d files, %s -> %s', len(a:files), a:from, a:to))
     if !empty(a:files)
-        echo join(a:files[: min([len(a:files), 5]) - 1], "\n")
+        call wplus#util#info(join(a:files[: min([len(a:files), 5]) - 1], "\n"))
     endif
 endfunction
 
@@ -95,7 +95,7 @@ function! wplus#quickfix#run_replace(mode, from, to) abort
     finally
         let &hidden = l:saved_hidden
     endtry
-    echomsg '[wplus] project replace done: ' . a:from . ' → ' . a:to . ' (' . a:mode . ')'
+    call wplus#util#info_msg('quickfix', 'project replace done: ' . a:from . ' → ' . a:to . ' (' . a:mode . ')')
 endfunction
 
 " ── quickfix toggle ───────────────────────────────────────────────────────
@@ -155,9 +155,7 @@ endfunction
 function! wplus#quickfix#project_replace() abort
     let l:qflist = getqflist()
     if empty(l:qflist)
-        echohl WarningMsg
-        echomsg '[wplus] quickfix list is empty. Run :Wgrep first.'
-        echohl None
+        call wplus#util#warn_msg('quickfix', 'quickfix list is empty. Run :Wgrep first.')
         return
     endif
 

@@ -118,7 +118,12 @@ function! s:finish_request(request) abort
     let s:request = {}
     let s:job = v:null
     if bufwinid(s:diff_buf) != -1
-        call call(a:request.done, [a:request.status, a:request.lines, a:request.errors])
+        try
+            call call(a:request.done, [a:request.status, a:request.lines, a:request.errors])
+        catch
+            call wplus#util#log_exception('diffview', 'diff result handler failed', v:exception)
+            call wplus#util#warn_msg('diffview', 'diff result handler failed: ' . v:exception)
+        endtry
     endif
 endfunction
 

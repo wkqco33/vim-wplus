@@ -26,6 +26,7 @@ function! s:get_dir_entries(path) abort
     try
         let l:files = readdir(a:path)
     catch
+        call wplus#log#log('debug', 'explorer', 'readdir failed: ' . v:exception)
         return []
     endtry
 

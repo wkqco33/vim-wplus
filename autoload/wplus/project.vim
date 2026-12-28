@@ -26,6 +26,7 @@ function! s:read_trust_store() abort
         let l:dict = json_decode(l:content)
         return type(l:dict) == v:t_dict ? l:dict : {}
     catch
+        call wplus#log#log('debug', 'project', 'trust store read failed: ' . v:exception)
         return {}
     endtry
 endfunction

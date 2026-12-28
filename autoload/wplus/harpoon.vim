@@ -32,6 +32,7 @@ function! s:load_slots() abort
             let l:data = json_decode(join(readfile(l:file), ''))
             let s:slots = type(l:data) == v:t_list ? l:data : []
         catch
+            call wplus#log#log('debug', 'harpoon', 'slots read failed: ' . v:exception)
             let s:slots = []
         endtry
     else

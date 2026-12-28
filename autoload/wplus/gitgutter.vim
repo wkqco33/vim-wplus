@@ -380,6 +380,7 @@ function! s:on_buf_delete() abort
             try
                 call job_stop(l:job)
             catch
+                call wplus#log#log('debug', 'gitgutter', 'job_stop failed: ' . v:exception)
             endtry
         endif
     endfor
@@ -392,6 +393,7 @@ function! s:cleanup_jobs() abort
         try
             call job_stop(l:job)
         catch
+            call wplus#log#log('debug', 'gitgutter', 'cleanup job_stop failed: ' . v:exception)
         endtry
     endfor
 endfunction

@@ -216,13 +216,18 @@ function! s:on_test_exit(seq, bufnr, lnum, name, started, output, job, code) abo
     let s:active_job = v:null
     let l:ms = float2nr(reltimefloat(reltime(a:started)) * 1000) . 'ms'
     let l:status = a:code == 0 ? 'pass' : 'fail'
-    call s:apply_marker(a:bufnr, a:lnum, l:status, l:ms)
-    if a:code == 0
-        call wplus#util#info_msg('run', printf('PASS %s (%s)', a:name, l:ms))
-    else
-        call setqflist([], 'r', {'title': '[wplus-test] ' . a:name, 'lines': a:output})
-        call wplus#util#error_msg('run', printf('FAIL %s (%s) — :copen for output', a:name, l:ms))
-    endif
+    try
+        call s:apply_marker(a:bufnr, a:lnum, l:status, l:ms)
+        if a:code == 0
+            call wplus#util#info_msg('run', printf('PASS %s (%s)', a:name, l:ms))
+        else
+            call setqflist([], 'r', {'title': '[wplus-test] ' . a:name, 'lines': a:output})
+            call wplus#util#error_msg('run', printf('FAIL %s (%s) — :copen for output', a:name, l:ms))
+        endif
+    catch
+        call wplus#util#log_exception('run', 'test exit handler failed', v:exception)
+        call wplus#util#warn_msg('run', 'test exit handler failed: ' . v:exception)
+    endtry
 endfunction
 
 function! wplus#run#nearest#run() abort
