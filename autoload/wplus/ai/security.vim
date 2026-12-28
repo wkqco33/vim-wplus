@@ -134,6 +134,19 @@ endfunction
 let s:CREDENTIAL_KEY_RE = '\v\c["'']?%(api[_-]?key|secret[_-]?key|access[_-]?token|client[_-]?secret|private[_-]?key|password|aws_access_key_id|aws_secret_access_key)["'']?\s*[=:]'
 let s:STANDALONE_TOKEN_RE = '\v%(<(AKIA|ASIA)[A-Z0-9]{16}>|<(gh[pousr]|github_pat)_[A-Za-z0-9_+]{20,}|<(glpat|xox[baprs]|sk-ant)-[A-Za-z0-9_-]{20,})'
 
+" Match a file name or path against a single sensitive-file pattern.
+" Pure substring patterns (*token*) are skipped: they also match ordinary
+" source files such as tokenizer.py and would silently disable AI features.
+function! s:matches_secret_file_pattern(text, pattern) abort
+    if empty(a:pattern) || a:pattern =~# '^\*[^*]*\*$'
+        return 0
+    endif
+    if exists('*glob2regpat')
+        return a:text =~? glob2regpat(a:pattern)
+    endif
+    return tolower(a:text) ==# tolower(a:pattern)
+endfunction
+
 " Return true for files or content that should not be sent automatically to an
 " AI provider. This is deliberately fail-closed for common credential files
 " and strong secret assignments, while avoiding broad matches such as the word
@@ -153,19 +166,17 @@ function! wplus#ai#security#is_sensitive_file(filepath) abort
     if !empty(l:resolved) && l:resolved !=# a:filepath
         call add(l:candidates, l:resolved)
     endif
-    let l:patterns = get(g:, 'wplus_ai_sensitive_files', [])
+    let l:path_patterns = filter(copy(get(g:, 'wplus_ai_sensitive_files', [])), 'stridx(v:val, "/") >= 0')
     for l:cand in l:candidates
         let l:name = fnamemodify(l:cand, ':t')
         if empty(l:name) || l:name ==# 'COMMIT_EDITMSG'
             continue
         endif
-        for l:pattern in l:patterns
-            if exists('*glob2regpat')
-                let l:pat = glob2regpat(l:pattern)
-                if l:name =~? l:pat || l:cand =~? l:pat
-                    return 1
-                endif
-            elseif tolower(l:name) ==# tolower(l:pattern) || tolower(l:cand) ==# tolower(l:pattern)
+        if wplus#ai#security#is_secret_file_name(l:name)
+            return 1
+        endif
+        for l:pattern in l:path_patterns
+            if s:matches_secret_file_pattern(l:cand, l:pattern)
                 return 1
             endif
         endfor
@@ -232,10 +243,7 @@ let s:secret_file_patterns = ['.env', '.env.*', '*.pem', '*.key', '*.p12', '*.pf
 function! wplus#ai#security#is_secret_file_name(name) abort
     let l:patterns = copy(s:secret_file_patterns) + get(g:, 'wplus_ai_sensitive_files', [])
     for l:pattern in l:patterns
-        if l:pattern =~# '^\*[^*]*\*$' | continue | endif
-        if exists('*glob2regpat')
-            if a:name =~? glob2regpat(l:pattern) | return 1 | endif
-        elseif tolower(a:name) ==# tolower(l:pattern)
+        if s:matches_secret_file_pattern(a:name, l:pattern)
             return 1
         endif
     endfor

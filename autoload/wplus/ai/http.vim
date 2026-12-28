@@ -93,7 +93,18 @@ function! wplus#ai#http#write_payload_stdin(job, payload) abort
     endif
 endfunction
 
-function! s:dispatch_command_request(payload, OnContent, purpose, ...) abort
+function! s:notify_failure(req, message, ...) abort
+    if type(get(a:req, 'on_error', v:null)) == v:t_func
+        call call(a:req.on_error, [a:message])
+    endif
+    if a:0 >= 1 && a:1
+        call wplus#util#warn_msg('ai', a:message)
+    else
+        call wplus#util#error_msg('ai', a:message)
+    endif
+endfunction
+
+function! s:dispatch_command_request(payload, OnContent, purpose, OnError, ...) abort
     let l:retried = a:0 ? a:1 : 0
     if empty(a:payload)
         return ''
@@ -119,6 +130,7 @@ function! s:dispatch_command_request(payload, OnContent, purpose, ...) abort
         \ 'payload': a:payload,
         \ 'purpose': a:purpose,
         \ 'retried': l:retried,
+        \ 'on_error': a:OnError,
         \ 'response_buffer': '',
         \ 'error_buffer': '',
         \ 'curl_config': l:transport.config,
@@ -169,7 +181,7 @@ function! wplus#ai#http#send_request(prompt, OnContent, ...) abort
     let l:max_tokens = a:0 >= 1 && a:1 > 0 ? a:1 : get(g:, 'wplus_ai_max_tokens', 2048)
     let l:temperature = a:0 >= 2 ? a:2 : get(g:, 'wplus_ai_temperature', 0.7)
     let l:payload = wplus#ai#provider#build_request_payload(a:prompt, l:max_tokens, l:temperature, l:purpose)
-    return s:dispatch_command_request(l:payload, a:OnContent, l:purpose)
+    return s:dispatch_command_request(l:payload, a:OnContent, l:purpose, v:null)
 endfunction
 
 function! wplus#ai#http#send_chat_request(messages, system, OnContent, ...) abort
@@ -197,8 +209,9 @@ function! wplus#ai#http#send_chat_request(messages, system, OnContent, ...) abor
 
     let l:max_tokens = a:0 >= 1 && a:1 > 0 ? a:1 : get(g:, 'wplus_ai_max_tokens', 2048)
     let l:temperature = a:0 >= 2 ? a:2 : get(g:, 'wplus_ai_temperature', 0.7)
+    let l:on_error = a:0 >= 3 ? a:3 : v:null
     let l:payload = wplus#ai#provider#build_chat_payload(a:messages, a:system, l:max_tokens, l:temperature)
-    return s:dispatch_command_request(l:payload, a:OnContent, 'command')
+    return s:dispatch_command_request(l:payload, a:OnContent, 'command', l:on_error)
 endfunction
 
 function! s:on_response(request_id, channel, msg) abort
@@ -208,7 +221,7 @@ function! s:on_response(request_id, channel, msg) abort
     let l:req = s:command_requests[a:request_id]
     let l:req.response_buffer .= a:msg . "\n"
     if strlen(l:req.response_buffer) > g:wplus_ai_response_max_bytes
-        call wplus#util#error_msg('ai', 'response exceeded g:wplus_ai_response_max_bytes')
+        call s:notify_failure(l:req, 'response exceeded g:wplus_ai_response_max_bytes')
         if type(l:req.job) == v:t_job
             silent! call job_stop(l:req.job)
         endif
@@ -233,21 +246,21 @@ function! s:on_response_complete(request_id, channel) abort
     silent! redrawstatus
 
     if !empty(l:req.error_buffer) && empty(l:req.response_buffer)
-        call wplus#util#error_msg('ai', 'request error: ' . trim(l:req.error_buffer))
+        call s:notify_failure(l:req, 'request error: ' . trim(l:req.error_buffer))
         return
     endif
 
     try
         let l:json = json_decode(l:req.response_buffer)
     catch
-        call wplus#util#error_msg('ai', 'failed to parse JSON response: ' . v:exception)
+        call s:notify_failure(l:req, 'failed to parse JSON response: ' . v:exception)
         return
     endtry
     if type(l:json) != v:t_dict
         if !empty(l:req.error_buffer)
-            call wplus#util#error_msg('ai', 'request error: ' . trim(l:req.error_buffer))
+            call s:notify_failure(l:req, 'request error: ' . trim(l:req.error_buffer))
         else
-            call wplus#util#error_msg('ai', 'invalid JSON response: expected object')
+            call s:notify_failure(l:req, 'invalid JSON response: expected object')
         endif
         return
     endif
@@ -262,7 +275,8 @@ function! s:on_response_complete(request_id, channel) abort
                 call wplus#ai#provider#mark_reasoning_effort_rejected(l:effort)
                 let l:retry_id = s:dispatch_command_request(
                     \ wplus#ai#provider#strip_reasoning_effort(l:req.payload),
-                    \ l:req.on_content, get(l:req, 'purpose', 'command'), 1)
+                    \ l:req.on_content, get(l:req, 'purpose', 'command'),
+                    \ get(l:req, 'on_error', v:null), 1)
                 if !empty(l:retry_id)
                     return
                 endif
@@ -270,10 +284,10 @@ function! s:on_response_complete(request_id, channel) abort
         endif
         let l:err = wplus#ai#provider#extract_error(l:json)
         if !empty(l:err)
-            call wplus#util#error_msg('ai', 'API Error: ' . l:err)
+            call s:notify_failure(l:req, 'API Error: ' . l:err)
         else
-            call wplus#util#warn_msg('ai', 'No content returned from AI'
-                \ . wplus#ai#provider#empty_content_reason(l:json))
+            call s:notify_failure(l:req, 'No content returned from AI'
+                \ . wplus#ai#provider#empty_content_reason(l:json), 1)
         endif
         return
     endif

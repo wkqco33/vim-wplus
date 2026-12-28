@@ -19,6 +19,42 @@ function! Test_replace_collect_matches_with_glob_and_literal_substitution() abor
     endtry
 endfunction
 
+function! Test_replace_persists_hidden_loaded_buffer() abort
+    call wplus#replace#setup()
+    let l:base = tempname()
+    let l:root = l:base . '/proj'
+    let l:bufs = []
+    try
+        call mkdir(l:root, 'p')
+        call writefile(['x = foo_old'], l:root . '/a.py')
+        call writefile(['y = foo_old'], l:root . '/b.py')
+
+        call wplus#replace#open_with(l:root, 'foo_old', 'foo_new', '')
+        execute 'badd' fnameescape(l:root . '/a.py')
+        let l:abuf = bufnr(fnameescape(l:root . '/a.py'))
+        call bufload(l:abuf)
+        call add(l:bufs, l:abuf)
+        execute 'edit' fnameescape(l:root . '/b.py')
+        call add(l:bufs, bufnr('%'))
+
+        call wplus#replace#apply_selected(1)
+        call assert_equal(['x = foo_new'], readfile(l:root . '/a.py'),
+            \ 'Hidden loaded buffers must be written to disk')
+        call assert_equal(['y = foo_new'], readfile(l:root . '/b.py'))
+        call assert_equal([], wplus#replace#collect_matches(l:root, 'foo_old', 'foo_new', ''),
+            \ 'Replacement must not leave matches after saving hidden buffers')
+    finally
+        let l:rbuf = bufnr('^WplusReplace$')
+        if l:rbuf != -1
+            silent! execute 'bwipeout!' l:rbuf
+        endif
+        for l:b in l:bufs
+            silent! execute 'bwipeout!' l:b
+        endfor
+        call delete(l:base, 'rf')
+    endtry
+endfunction
+
 function! Test_replace_toggle_and_apply_selected_only() abort
     call wplus#replace#setup()
     let l:base = tempname()

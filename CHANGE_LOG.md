@@ -15,6 +15,8 @@
 
 ### 수정
 
+- AI 파일명 민감정보 차단이 `tokenizer.py`, `secrets.py`, `credentials.py`처럼 이름에 `token`·`secret`·`credential`이 들어간 일반 소스 파일까지 막던 과도한 차단을 개선했습니다. 이제 모든 AI 요청이 비밀 파일 이름 패턴(`.env`, `*.pem`, `*.key`, `id_rsa*` 등)과 본문의 자격 증명 패턴을 기준으로 검사하며, `*token*`처럼 앞뒤가 `*`인 부분 문자열 패턴은 파일명 차단에서 제외합니다.
+
 - 호버 번역이 reasoning 모델에서 `finish_reason=length`로 빈 응답을 받아 "No content returned from AI"만 표시하던 문제를 고쳤습니다. 호버 요청은 기본적으로 `reasoning_effort = none`(`g:wplus_ai_hover_reasoning_effort`)으로 보내고, 이 필드를 거부하는 제공자는 필드를 빼고 한 번 재시도합니다. 응답이 JSON 코드 펜스나 앞선 문장으로 감싸여 와도 배열을 추출해 적용하며, 절단 시 경고에 `finish_reason`·`reasoning_tokens`를 표시합니다.
 - 호버 번역이 `tokenizer.py`, `secrets.py`처럼 이름에 `token`·`secret`이 들어간 소스 파일에서 조용히 꺼지던 문제를 고쳤습니다. 이제 요청 본문과 비밀 파일 이름(`.env`, `*.pem`, `*.key`, `id_rsa*`)만 검사하고, 번역을 건너뛴 사유는 `g:wplus_lsp_log_enabled`/`g:wplus_lsp_debug`가 켜졌을 때 `lsp.log`의 `HOVER_SKIP` 줄에 남깁니다.
 - 사용자 LSP 설정을 기본 서버 목록에 파일타입 단위로 병합해 설정하지 않은 언어의 기본값을 유지합니다.

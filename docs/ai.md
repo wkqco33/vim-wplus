@@ -261,7 +261,7 @@ Ghost Text와 명령어는 다음 컨텍스트를 자동으로 수집합니다:
 
 `g:wplus_ai_suggest_project_context = 1`일 때 위 추가 컨텍스트는 `g:wplus_ai_suggest_context_chars`(기본 `3000`) 문자 예산 안에서 우선순위별로 채워집니다. Ollama FIM(`g:wplus_ai_ollama_fim = 1`)을 사용할 때도 추가 컨텍스트가 있으면 언어별 주석으로 `prefix` 앞단에 주입됩니다. chat 방식 프롬프트는 prefix와 suffix 사이에 `<CURSOR>` 마커를 줄바꿈 없이 넣어, 줄 중간 완성(`if user.|`)을 새 줄 완성으로 오해하지 않게 합니다.
 
-외부 버퍼·짝 파일·로컬 import 파일·LSP 진단 등 모든 컨텍스트 소스는 파일명(`is_sensitive_file`)과 내용(`is_sensitive_content`)을 개별 검사해 민감 정보가 감지되면 제외됩니다.
+외부 버퍼·짝 파일·로컬 import 파일·LSP 진단 등 모든 컨텍스트 소스는 파일명(`is_sensitive_file`: `.env`, `*.pem`, `*.key`, `id_rsa*` 등 확장자·이름 패턴)과 내용(`is_sensitive_content`: 자격 증명 형태의 문자열)을 개별 검사해 민감 정보가 감지되면 제외됩니다. `tokenizer.py`, `secrets.py`처럼 이름에 `token`·`secret`이 들어간 일반 소스 파일은 이름만으로 차단하지 않습니다.
 
 지원 언어: Go, Python, TypeScript, JavaScript, Rust, Java, Kotlin, Ruby, Lua, C/C++
 
@@ -271,7 +271,7 @@ Ghost Text와 명령어는 다음 컨텍스트를 자동으로 수집합니다:
 
 - `WaiFixDiag`는 `lsp.vim`이 해당 파일타입에 대해 LSP 서버가 실행 중이어야 합니다.
 - `WaiCommitMsg`는 git 저장소 안에서 실행해야 하며 스테이징된 변경이 있어야 합니다 (`git add` 먼저).
-- `.env`, 인증서, 키/credential 파일 및 credential-like 패턴이 포함된 컨텍스트는 기본적으로 AI 전송이 차단됩니다. 특히 `WaiCommitMsg` 실행 시 스테이징된 파일 목록에 민감 파일(`.env`, `*.key`, `*.pem` 등)이 포함되어 있으면 diff 전송이 원천 차단됩니다.
+- `.env`, 인증서, 키/비밀 파일(`.env`, `*.key`, `*.pem` 등) 및 credential-like 패턴이 포함된 컨텍스트는 기본적으로 AI 전송이 차단됩니다. 특히 `WaiCommitMsg` 실행 시 스테이징된 파일 목록에 민감 파일(`.env`, `*.key`, `*.pem` 등)이 포함되어 있으면 diff 전송이 원천 차단됩니다.
 - `WaiCancel`(`<leader>ac`) 실행 시 진행 중인 HTTP 요청뿐만 아니라 백그라운드 Git diff 수집 작업까지 즉시 종료됩니다.
 - `ollama` provider라도 `*-cloud` 모델은 원격 서비스로 코드가 전송될 수 있습니다. 민감한 프로젝트에서는 로컬 모델을 사용하거나 자동 제안을 끄십시오.
 - 응답에는 제어문자를 허용하지 않으며, 최대 응답 크기(`g:wplus_ai_response_max_bytes`)를 초과하면 요청을 중단합니다.

@@ -5,6 +5,7 @@ let g:autoloaded_wplus_run_nearest = 1
 
 let s:SIGN_GROUP = 'wplus_test_nearest'
 let s:active_job = v:null
+let s:job_seq = 0
 
 function! s:ensure_ui() abort
     if !hlexists('WplusTestPass')
@@ -208,7 +209,10 @@ function! wplus#run#nearest#clear() abort
     endif
 endfunction
 
-function! s:on_test_exit(bufnr, lnum, name, started, output, job, code) abort
+function! s:on_test_exit(seq, bufnr, lnum, name, started, output, job, code) abort
+    if a:seq !=# s:job_seq
+        return
+    endif
     let s:active_job = v:null
     let l:ms = float2nr(reltimefloat(reltime(a:started)) * 1000) . 'ms'
     let l:status = a:code == 0 ? 'pass' : 'fail'
@@ -248,9 +252,11 @@ function! wplus#run#nearest#run() abort
     endif
 
     if type(s:active_job) == v:t_job
+        let s:job_seq += 1
         silent! call job_stop(s:active_job, 'kill')
         let s:active_job = v:null
     endif
+    let l:seq = s:job_seq
     call s:apply_marker(l:buf, l:info.lnum, 'running', '')
     let l:output = []
     let l:started = reltime()
@@ -258,7 +264,7 @@ function! wplus#run#nearest#run() abort
         \ 'cwd': l:root,
         \ 'out_cb': {_, msg -> add(l:output, msg)},
         \ 'err_cb': {_, msg -> add(l:output, msg)},
-        \ 'exit_cb': function('s:on_test_exit', [l:buf, l:info.lnum, l:info.name, l:started, l:output]),
+        \ 'exit_cb': function('s:on_test_exit', [l:seq, l:buf, l:info.lnum, l:info.name, l:started, l:output]),
         \ })
     if type(l:job) == v:t_job
         let s:active_job = l:job
@@ -270,4 +276,13 @@ endfunction
 
 function! wplus#run#nearest#_test_apply_result(bufnr, lnum, status, detail) abort
     call s:apply_marker(a:bufnr, a:lnum, a:status, a:detail)
+endfunction
+
+function! wplus#run#nearest#_test_bump_job_seq() abort
+    let s:job_seq += 1
+    return s:job_seq
+endfunction
+
+function! wplus#run#nearest#_test_apply_exit(seq, bufnr, lnum, name, started, output, code) abort
+    call s:on_test_exit(a:seq, a:bufnr, a:lnum, a:name, a:started, a:output, v:null, a:code)
 endfunction

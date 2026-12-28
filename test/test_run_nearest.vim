@@ -79,6 +79,26 @@ function! Test_run_nearest_builds_safe_argv_commands() abort
     call assert_equal(['bash', '/repo/test/run.sh', 'foo'], l:vim_cmd)
 endfunction
 
+function! Test_run_nearest_stale_exit_does_not_mark_failure() abort
+    call wplus#run#setup()
+    enew!
+    setlocal buftype=nofile bufhidden=wipe noswapfile filetype=python
+    call setline(1, ['def test_ok():', '    assert True'])
+    let l:buf = bufnr('%')
+
+    let l:old_seq = wplus#run#nearest#_test_bump_job_seq()
+    let l:new_seq = wplus#run#nearest#_test_bump_job_seq()
+    call wplus#run#nearest#_test_apply_exit(l:old_seq, l:buf, 1, 'test_ok', reltime(), ['killed'], 1)
+    let l:signs = sign_getplaced(l:buf, {'group': 'wplus_test_nearest'})[0].signs
+    call assert_equal(0, len(l:signs), 'A killed job exit must not mark the test failed')
+
+    call wplus#run#nearest#_test_apply_exit(l:new_seq, l:buf, 1, 'test_ok', reltime(), [], 0)
+    let l:signs = sign_getplaced(l:buf, {'group': 'wplus_test_nearest'})[0].signs
+    call assert_equal(1, len(l:signs), 'The current job exit must still mark the test')
+    call assert_equal('WplusTestPass', l:signs[0].name)
+    bwipeout!
+endfunction
+
 function! Test_run_nearest_inline_pass_and_fail_markers() abort
     call wplus#run#setup()
     enew!

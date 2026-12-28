@@ -47,6 +47,32 @@ function! Test_gitstatus_parse_and_stage_toggle() abort
     endtry
 endfunction
 
+function! Test_gitstatus_discard_staged_new_file() abort
+    let l:tmp = tempname()
+    call mkdir(l:tmp, 'p')
+    try
+        call s:git(l:tmp, ['init', '-q'])
+        call s:git(l:tmp, ['config', 'user.email', 'test@example.com'])
+        call s:git(l:tmp, ['config', 'user.name', 'Test'])
+        call writefile(['init'], l:tmp . '/base.txt')
+        call s:git(l:tmp, ['add', 'base.txt'])
+        call s:git(l:tmp, ['commit', '-q', '-m', 'init'])
+
+        call writefile(['new'], l:tmp . '/new.txt')
+        call s:git(l:tmp, ['add', 'new.txt'])
+        let l:entries = wplus#gitstatus#collect(l:tmp)
+        let l:new = filter(copy(l:entries), 'v:val.path ==# "new.txt"')[0]
+        call assert_equal('A', l:new.x)
+
+        call assert_equal(1, wplus#gitstatus#discard(l:tmp, l:new))
+        call assert_false(filereadable(l:tmp . '/new.txt'), 'Discarded new file must be deleted')
+        let l:after = wplus#gitstatus#collect(l:tmp)
+        call assert_equal([], l:after, 'Git status must be clean after discarding staged new file')
+    finally
+        call delete(l:tmp, 'rf')
+    endtry
+endfunction
+
 function! Test_gitstatus_unavailable_outside_git_repo() abort
     let l:tmp = tempname()
     call mkdir(l:tmp, 'p')

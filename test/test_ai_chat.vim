@@ -1,5 +1,12 @@
 " test/test_ai_chat.vim — Multi-turn AI Chat panel, context mentions, and code extraction
 
+let s:captured_prompt = ''
+
+function! s:capture_ai_prompt(...) abort
+    let s:captured_prompt = a:0 >= 1 ? a:1 : ''
+    return 'fake-request'
+endfunction
+
 function! s:save_chat_globals() abort
     return {
         \ 'provider': g:wplus_ai_provider,
@@ -177,6 +184,98 @@ function! Test_ai_chat_panel_history_and_code_block_extraction() abort
         call assert_equal(0, len(wplus#ai#chat#_test_history()), 'clear() must reset chat history')
     finally
         call setreg('"', l:saved_reg)
+        call wplus#ai#chat#_test_clear_send_interceptor()
+        call wplus#ai#chat#clear()
+        let l:cbuf = bufnr('^WplusAIChat$')
+        if l:cbuf != -1
+            silent! execute 'bwipeout!' l:cbuf
+        endif
+        silent! bwipeout!
+        call s:restore_chat_globals(l:saved)
+    endtry
+endfunction
+
+function! Test_ai_chat_fix_diagnostic_uses_list_diagnostics() abort
+    call wplus#ai#setup()
+    let l:saved = s:save_chat_globals()
+    try
+        let g:wplus_ai_provider = 'openai'
+        let g:wplus_ai_model = 'gpt-4o'
+        let g:wplus_ai_api_key = 'dummy'
+        enew!
+        setlocal buftype=nofile bufhidden=wipe noswapfile filetype=c
+        call setline(1, 'int x = ;')
+        let b:wplus_lsp_diags = {1: [{'sev': 1, 'msg': 'undefined foo', 'col': 1}]}
+        let s:captured_prompt = ''
+        call wplus#ai#_test_set_send_interceptor(function('s:capture_ai_prompt'))
+        try
+            call wplus#ai#fix_diagnostic()
+        catch
+            call assert_report('fix_diagnostic must not fail on list diagnostics: ' . v:exception)
+        endtry
+        call assert_match('Diagnostic: undefined foo', s:captured_prompt,
+            \ 'Diagnostic message must be included in the fix prompt')
+    finally
+        call wplus#ai#_test_clear_send_interceptor()
+        silent! bwipeout!
+        call s:restore_chat_globals(l:saved)
+    endtry
+endfunction
+
+function! Test_ai_chat_selection_fallback_uses_current_buffer() abort
+    call wplus#ai#setup()
+    let l:saved = s:save_chat_globals()
+    let l:captured = []
+    try
+        let g:wplus_ai_provider = 'openai'
+        let g:wplus_ai_model = 'gpt-4o'
+        let g:wplus_ai_api_key = 'dummy'
+        enew!
+        setlocal buftype= bufhidden=wipe noswapfile filetype=python
+        call setline(1, ['line one = 1', 'line two = 2'])
+        call wplus#ai#chat#clear()
+        call wplus#ai#chat#_test_set_send_interceptor({msgs, sys, cb -> [add(l:captured, msgs), cb('ok')]})
+        call wplus#ai#chat#ask('Summarize @selection')
+        call assert_equal(1, len(l:captured), 'Chat request must be sent')
+        let l:sent_user = l:captured[0][-1].content
+        call assert_match('line one = 1', l:sent_user,
+            \ '@selection without stored range must include current buffer lines')
+        call assert_match('line two = 2', l:sent_user)
+    finally
+        call wplus#ai#chat#_test_clear_send_interceptor()
+        call wplus#ai#chat#clear()
+        let l:cbuf = bufnr('^WplusAIChat$')
+        if l:cbuf != -1
+            silent! execute 'bwipeout!' l:cbuf
+        endif
+        silent! bwipeout!
+        call s:restore_chat_globals(l:saved)
+    endtry
+endfunction
+
+function! Test_ai_chat_error_clears_pending_state() abort
+    call wplus#ai#setup()
+    let l:saved = s:save_chat_globals()
+    try
+        let g:wplus_ai_provider = 'openai'
+        let g:wplus_ai_model = 'gpt-4o'
+        let g:wplus_ai_api_key = 'dummy'
+        enew!
+        setlocal buftype=nofile bufhidden=wipe noswapfile
+        call setline(1, ['hello'])
+        call wplus#ai#chat#clear()
+        call wplus#ai#chat#command(0, 1, 1, '')
+        call wplus#ai#chat#_test_set_send_interceptor({msgs, sys, cb -> 'fake-request'})
+        call wplus#ai#chat#ask('trigger error')
+        call assert_equal(1, wplus#ai#chat#_test_is_pending())
+        call wplus#ai#chat#_test_deliver_error('API Error: boom')
+        call assert_equal(0, wplus#ai#chat#_test_is_pending(),
+            \ 'Async AI error must clear the pending state')
+        let l:cbuf = bufnr('^WplusAIChat$')
+        let l:panel_text = l:cbuf == -1 ? '' : join(getbufline(l:cbuf, 1, '$'), "\n")
+        call assert_notmatch('\.\.\. thinking \.\.\.', l:panel_text,
+            \ 'Pending indicator must disappear after an error')
+    finally
         call wplus#ai#chat#_test_clear_send_interceptor()
         call wplus#ai#chat#clear()
         let l:cbuf = bufnr('^WplusAIChat$')

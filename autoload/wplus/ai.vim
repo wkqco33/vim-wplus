@@ -245,11 +245,23 @@ function! wplus#ai#fix_diagnostic() abort
     let l:diag_msg = ''
 
     if type(l:diags) == v:t_dict && has_key(l:diags, l:lnum)
-        let l:diag_msg = get(l:diags[l:lnum], 'msg', get(l:diags[l:lnum], 'text', ''))
+        let l:entries = type(l:diags[l:lnum]) == v:t_list ? l:diags[l:lnum] : [l:diags[l:lnum]]
+        for l:d in l:entries
+            if type(l:d) != v:t_dict | continue | endif
+            let l:msg = get(l:d, 'msg', get(l:d, 'text', ''))
+            if type(l:msg) == v:t_string && !empty(l:msg)
+                let l:diag_msg = l:msg
+                break
+            endif
+        endfor
     elseif type(l:diags) == v:t_list
         for l:d in l:diags
+            if type(l:d) != v:t_dict | continue | endif
             if get(l:d, 'lnum', 0) == l:lnum
-                let l:diag_msg = get(l:d, 'msg', get(l:d, 'text', ''))
+                let l:msg = get(l:d, 'msg', get(l:d, 'text', ''))
+                if type(l:msg) == v:t_string
+                    let l:diag_msg = l:msg
+                endif
                 break
             endif
         endfor

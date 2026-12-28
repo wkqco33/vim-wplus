@@ -236,7 +236,7 @@ HTML·CSS·JSON·YAML 기본 언어 서버의 문서 설명과 Marksman의 링�
 
 호버 번역은 기본적으로 `reasoning_effort = none`으로 요청해, reasoning 모델이 번역 대신 추론에 토큰 예산을 모두 쓰고 빈 응답을 돌려주는 문제를 막습니다(`g:wplus_ai_hover_reasoning_effort`). 이 필드를 지원하지 않는 제공자는 같은 요청을 필드 없이 한 번 재시도하고, 거부된 값은 세션 동안 다시 보내지 않습니다. 응답이 절단되면 경고에 `finish_reason`과 `reasoning_tokens`가 함께 표시됩니다.
 
-번역 요청에는 호버 설명 문장만 포함되므로 `tokenizer.py`, `secrets.py`처럼 파일 이름에 `token`, `secret`이 들어간 소스 파일도 번역합니다. `.env`, `*.pem`, `*.key`, `id_rsa*` 같은 비밀 파일 이름과 자격 증명 형태의 문장은 계속 차단합니다. `g:wplus_ai_sensitive_files`에 추가한 확장자·이름 패턴도 적용되지만, `*token*`처럼 앞뒤가 `*`인 부분 문자열 패턴은 소스 파일 오탐을 막기 위해 호버 번역에서 제외합니다. 번역을 건너뛴 사유는 `g:wplus_lsp_log_enabled = 1` 또는 `g:wplus_lsp_debug = 1`일 때 `lsp.log`의 `HOVER_SKIP` 줄로 확인합니다.
+AI 요청은 호버 설명뿐 아니라 Ghost Text·채팅 컨텍스트에도 파일명과 본문 검사를 적용합니다. 파일명 검사에는 `.env`, `*.pem`, `*.key`, `id_rsa*` 같은 비밀 파일 이름 패턴을 사용하므로 `tokenizer.py`, `secrets.py`처럼 이름에 `token`, `secret`이 들어간 일반 소스 파일은 허용되며, 본문에 자격 증명 형태의 문장이 있으면 계속 차단합니다. `g:wplus_ai_sensitive_files`에 추가한 확장자·이름 패턴도 적용되지만, `*token*`처럼 앞뒤가 `*`인 부분 문자열 패턴은 소스 파일 오탐을 막기 위해 파일명 차단에서 제외합니다. 호버 번역을 건너뛴 사유는 `g:wplus_lsp_log_enabled = 1` 또는 `g:wplus_lsp_debug = 1`일 때 `lsp.log`의 `HOVER_SKIP` 줄로 확인합니다.
 
 이 옵션을 켜면 번역할 설명만 설정한 AI 제공자로 전송됩니다. 호버 내용과 요청에 민감정보 검사를 적용하고, 민감정보를 감지하면 원문을 표시합니다. 기본값은 `0`입니다.
 

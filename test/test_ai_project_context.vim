@@ -337,6 +337,32 @@ function! Test_ai_project_context_fim_comment_injection_and_compat() abort
     endtry
 endfunction
 
+function! Test_ai_project_context_large_buffer_is_not_snapshotted() abort
+    call s:setup_openai_env()
+    let l:saved = s:save_ai_globals()
+    let l:buf = -1
+    try
+        call wplus#ai#project_context#_test_clear_recent_edits()
+        enew!
+        setlocal buftype=nofile bufhidden=wipe noswapfile filetype=python
+        execute 'file ' . fnameescape(tempname() . '.py')
+        let l:lines = map(range(1, 2001), "'line_' . v:val")
+        call setline(1, l:lines)
+        let l:buf = bufnr('%')
+        call wplus#ai#project_context#snapshot_buffer(l:buf)
+        call setline(1, 'changed_line_1')
+        call wplus#ai#project_context#record_edit(l:buf)
+        let l:recent = wplus#ai#project_context#get_recent_edits(0, 0, 1000)
+        call assert_equal('', l:recent, 'Buffers over 2000 lines must not be snapshotted or recorded')
+    finally
+        call wplus#ai#project_context#_test_clear_recent_edits()
+        if l:buf > 0
+            silent! execute 'bwipeout!' l:buf
+        endif
+        call s:restore_ai_globals(l:saved)
+    endtry
+endfunction
+
 function! Test_ai_project_context_blocks_sensitive_external_sources() abort
     call s:setup_openai_env()
     let l:saved = s:save_ai_globals()
@@ -351,7 +377,7 @@ function! Test_ai_project_context_blocks_sensitive_external_sources() abort
 
         let l:env_file = l:root . '/.env'
         call writefile(['TokenSync = "secret_env_marker"', 'API_KEY=abcdefghijklmno12345'], l:env_file)
-        let l:sec_name = l:root . '/secrets.py'
+        let l:sec_name = l:root . '/private.key'
         call writefile(['def build_order():', '    secret_named_marker = 1'], l:sec_name)
         let l:bad_helper = l:root . '/helper.py'
         call writefile([
@@ -380,7 +406,7 @@ function! Test_ai_project_context_blocks_sensitive_external_sources() abort
 
         let l:chat_str = wplus#ai#_test_build_suggest_payload(l:prefix, '')
         call assert_notmatch('secret_env_marker', l:chat_str, '.env buffer must never leak into chat payload')
-        call assert_notmatch('secret_named_marker', l:chat_str, 'Sensitive filename buffer must never leak into chat payload')
+        call assert_notmatch('secret_named_marker', l:chat_str, 'Secret key filename buffer must never leak into chat payload')
         call assert_notmatch('leaked_inline_secret', l:chat_str, 'Buffer with literal secret must never leak into chat payload')
 
         let g:wplus_ai_provider = 'ollama'
@@ -388,7 +414,7 @@ function! Test_ai_project_context_blocks_sensitive_external_sources() abort
         let g:wplus_ai_ollama_fim = 1
         let l:fim_str = wplus#ai#_test_build_suggest_payload(l:prefix, '')
         call assert_notmatch('secret_env_marker', l:fim_str, '.env buffer must never leak into FIM payload')
-        call assert_notmatch('secret_named_marker', l:fim_str, 'Sensitive filename buffer must never leak into FIM payload')
+        call assert_notmatch('secret_named_marker', l:fim_str, 'Secret key filename buffer must never leak into FIM payload')
         call assert_notmatch('leaked_inline_secret', l:fim_str, 'Buffer with literal secret must never leak into FIM payload')
     finally
         silent! execute 'cd' fnameescape(l:save_cwd)

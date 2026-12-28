@@ -390,6 +390,14 @@ function! Test_ai_is_sensitive_file() abort
     call assert_true(wplus#ai#security#is_sensitive_file('path/to/.env.local'), 'relative path to sensitive file must be detected')
     call assert_false(wplus#ai#security#is_sensitive_file('main.rs'), 'normal source files must not be blocked')
     call assert_false(wplus#ai#security#is_sensitive_file('config.go'), 'config.go must not be blocked')
+    call assert_false(wplus#ai#security#is_sensitive_file('tokenizer.py'),
+        \ 'Source files with token in the name must not be blocked by substring patterns')
+    call assert_false(wplus#ai#security#is_sensitive_file('secrets.py'),
+        \ 'Source files with secret in the name must not be blocked by substring patterns')
+    call assert_false(wplus#ai#security#is_sensitive_file('credentials.py'),
+        \ 'Source files with credential in the name must not be blocked by substring patterns')
+    call assert_true(wplus#ai#security#is_sensitive_file('id_rsa'),
+        \ 'Built-in private key names must still be blocked')
 endfunction
 
 function! Test_ai_commit_blocks_staged_sensitive_file() abort
@@ -534,6 +542,8 @@ function! Test_ai_hover_guard_allows_source_files_but_blocks_secrets() abort
         execute 'file ' . fnameescape(tempname() . '/tokenizer.py')
         call assert_false(wplus#ai#security#reject_sensitive('["Read the file."]', 'hover'),
             \ 'Hover translation must not be blocked by a source file name')
+        call assert_false(wplus#ai#security#reject_sensitive('["Read the file."]'),
+            \ 'Default AI requests must not be blocked by a source file name')
         call assert_true(wplus#ai#security#reject_sensitive('["api_key = ''abcdefghijklmnop''"]', 'hover'),
             \ 'Credential-like hover prose must stay blocked')
         execute 'file ' . fnameescape(tempname() . '/.env')

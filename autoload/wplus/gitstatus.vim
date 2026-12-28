@@ -84,8 +84,23 @@ endfunction
 
 function! wplus#gitstatus#discard(root, entry) abort
     if empty(a:root) || empty(a:entry) | return 0 | endif
-    if get(a:entry, 'x', '') ==# '?'
-        return delete(a:root . '/' . a:entry.path, 'rf') == 0
+    let l:x = get(a:entry, 'x', '')
+    let l:path = a:root . '/' . a:entry.path
+    if l:x ==# '?'
+        return delete(l:path, 'rf') == 0
+    endif
+    if l:x ==# 'A'
+        " A staged new file does not exist in HEAD: reset+checkout leaves it
+        " untracked and reports failure. Remove it from the index and delete it.
+        let l:removed = 0
+        call s:git_cmd(a:root, ['rm', '--cached', '-f', '--', a:entry.path])
+        if v:shell_error == 0
+            let l:removed = 1
+        endif
+        if filereadable(l:path) || isdirectory(l:path)
+            return delete(l:path, isdirectory(l:path) ? 'rf' : '') == 0 ? l:removed : 0
+        endif
+        return l:removed
     endif
     if get(a:entry, 'staged', 0)
         call s:git_cmd(a:root, ['reset', 'HEAD', '--', a:entry.path])

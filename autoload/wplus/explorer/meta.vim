@@ -6,6 +6,32 @@ let g:autoloaded_wplus_explorer_meta = 1
 let s:GIT_PRIO = {'D': 4, 'M': 3, 'A': 2, '?': 1}
 let s:DIAG_PRIO = {'E': 2, 'W': 1}
 let s:git_job = v:null
+let s:git_request_id = 0
+
+function! s:unquote_git_path(path) abort
+    if strlen(a:path) < 2 || a:path[0] !=# '"' || a:path[-1:] !=# '"'
+        return a:path
+    endif
+    let l:path = a:path[1:-2]
+    let l:out = ''
+    let l:i = 0
+    let l:n = strlen(l:path)
+    while l:i < l:n
+        let l:c = l:path[l:i]
+        if l:c ==# "\\" && l:i + 1 < l:n
+            let l:next = l:path[l:i + 1]
+            if l:next ==# "\\" || l:next ==# '"' || l:next ==# 't'
+                \ || l:next ==# 'n' || l:next ==# 'r'
+                let l:out .= l:next ==# 't' ? "\t" : l:next ==# 'n' ? "\n" : l:next ==# 'r' ? "\r" : l:next
+                let l:i += 2
+                continue
+            endif
+        endif
+        let l:out .= l:c
+        let l:i += 1
+    endwhile
+    return l:out
+endfunction
 
 function! s:norm(path) abort
     let l:p = simplify(fnamemodify(a:path, ':p'))
@@ -81,7 +107,7 @@ function! wplus#explorer#meta#parse_git_status(root, lines) abort
         if stridx(l:rel, ' -> ') >= 0
             let l:rel = substitute(l:rel, '^.* -> ', '', '')
         endif
-        let l:rel = substitute(l:rel, '^"\(.*\)"$', '\1', '')
+        let l:rel = s:unquote_git_path(l:rel)
         let l:rel = substitute(l:rel, '/\+$', '', '')
         let l:full = l:root . '/' . l:rel
         call s:set_max_badge(l:map, l:full, l:code, s:GIT_PRIO)
@@ -91,6 +117,8 @@ function! wplus#explorer#meta#parse_git_status(root, lines) abort
 endfunction
 
 function! wplus#explorer#meta#refresh_git(root, on_done) abort
+    let s:git_request_id += 1
+    let l:request_id = s:git_request_id
     if type(s:git_job) == v:t_job
         silent! call job_stop(s:git_job, 'kill')
         let s:git_job = v:null
@@ -105,9 +133,9 @@ function! wplus#explorer#meta#refresh_git(root, on_done) abort
         return
     endif
     let l:lines = []
-    let l:job = job_start(['git', '-C', l:git_root, 'status', '--porcelain=v1', '-uall'], {
+    let l:job = job_start(['git', '-c', 'core.quotePath=false', '-C', l:git_root, 'status', '--porcelain=v1', '-uall'], {
         \ 'out_cb': {_, msg -> add(l:lines, msg)},
-        \ 'close_cb': {_ -> s:on_git_close(l:git_root, l:lines, a:on_done)},
+        \ 'close_cb': {_ -> s:on_git_close(l:request_id, l:git_root, l:lines, a:on_done)},
         \ 'err_cb': {_ch, _msg -> 0},
         \ })
     if type(l:job) == v:t_job
@@ -117,7 +145,10 @@ function! wplus#explorer#meta#refresh_git(root, on_done) abort
     endif
 endfunction
 
-function! s:on_git_close(git_root, lines, on_done) abort
+function! s:on_git_close(request_id, git_root, lines, on_done) abort
+    if a:request_id !=# s:git_request_id
+        return
+    endif
     let s:git_job = v:null
     let l:map = wplus#explorer#meta#parse_git_status(a:git_root, a:lines)
     call a:on_done(l:map)
@@ -169,4 +200,12 @@ function! wplus#explorer#meta#format_badge(path, git_map, diag_map) abort
     if !empty(l:g) | call add(l:parts, l:g) | endif
     if !empty(l:d) | call add(l:parts, l:d) | endif
     return empty(l:parts) ? '' : ' [' . join(l:parts, ' ') . ']'
+endfunction
+
+function! wplus#explorer#meta#_test_set_request_id(id) abort
+    let s:git_request_id = a:id
+endfunction
+
+function! wplus#explorer#meta#_test_on_git_close(request_id, git_root, lines, on_done) abort
+    call s:on_git_close(a:request_id, a:git_root, a:lines, a:on_done)
 endfunction

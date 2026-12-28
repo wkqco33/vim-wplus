@@ -613,12 +613,13 @@ g:wplus_lsp_hover_translate = 1을 지정하세요. 자동·수동 호버에 원
 한 번 재시도하고 거부된 값은 세션 동안 다시 보내지 않습니다. 응답이 절단되면
 경고에 finish_reason과 reasoning_tokens가 함께 표시됩니다.
 
-번역 요청에는
-호버의 설명 문장만 담기므로 tokenizer.py처럼 이름에 token·secret·credential이
-들어간 소스 파일도 번역합니다. .env, *.pem, *.key, id_rsa 같은 비밀 파일과
-자격 증명 형태의 문장은 차단하며, g:wplus_ai_sensitive_files에 추가한 패턴 중
-*token*처럼 앞뒤가 *인 부분 문자열 패턴은 소스 오탐을 막기 위해 제외합니다.
-번역을 건너뛴 사유는 g:wplus_lsp_log_enabled = 1(또는 g:wplus_lsp_debug = 1)일
+AI 요청은 호버 설명뿐 아니라 Ghost Text·채팅 컨텍스트에도 파일명과 본문
+검사를 적용합니다. 파일명 검사에는 .env, *.pem, *.key, id_rsa 같은 비밀
+파일 이름 패턴을 사용하므로 tokenizer.py처럼 이름에 token·secret·credential이
+들어간 일반 소스 파일은 허용하며, 본문에 자격 증명 형태의 문장이 있으면 계속
+차단합니다. g:wplus_ai_sensitive_files에 추가한 패턴 중 *token*처럼 앞뒤가 *인
+부분 문자열 패턴은 소스 오탐을 막기 위해 파일명 차단에서 제외합니다.
+호버 번역을 건너뛴 사유는 g:wplus_lsp_log_enabled = 1(또는 g:wplus_lsp_debug = 1)일
 때 lsp.log의 HOVER_SKIP 항목에 기록됩니다.
 
 ==============================================================================

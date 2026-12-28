@@ -268,6 +268,20 @@ function! wplus#replace#open(...) abort
     call wplus#replace#open_with(l:root, l:from, l:to, trim(l:glob))
 endfunction
 
+function! s:write_hidden_buffer(buf, path) abort
+    let l:lines = getbufline(a:buf, 1, '$')
+    let l:ff = getbufvar(a:buf, '&fileformat', 'unix')
+    let l:eol = getbufvar(a:buf, '&endofline', 1)
+    if l:ff ==# 'dos'
+        let l:lines = map(l:lines, 'v:val . "\r"')
+        return writefile(l:lines, a:path, l:eol ? '' : 'b')
+    elseif l:ff ==# 'mac'
+        let l:content = join(l:lines, "\r") . (l:eol ? "\r" : '')
+        return writefile([l:content], a:path, 'b')
+    endif
+    return writefile(l:lines, a:path, l:eol ? '' : 'b')
+endfunction
+
 function! wplus#replace#apply_selected(...) abort
     let l:skip_confirm = a:0 >= 1 ? a:1 : 0
     let l:selected = filter(copy(s:matches), 'v:val.included')
@@ -297,6 +311,10 @@ function! wplus#replace#apply_selected(...) abort
     for [l:path, l:items] in items(l:by_file)
         let l:buf = bufnr(l:path)
         if l:buf > 0 && bufloaded(l:buf)
+            if !getbufvar(l:buf, '&modifiable', 0)
+                call wplus#util#warn_msg('replace', 'skipped nomodifiable buffer: ' . l:path)
+                continue
+            endif
             for l:m in l:items
                 call setbufline(l:buf, l:m.lnum, l:m.after)
                 let l:applied += 1
@@ -307,6 +325,10 @@ function! wplus#replace#apply_selected(...) abort
                 call win_gotoid(l:win)
                 silent! update
                 if win_id2win(l:cur) > 0 | call win_gotoid(l:cur) | endif
+            elseif s:write_hidden_buffer(l:buf, l:path) == 0
+                call setbufvar(l:buf, '&modified', 0)
+            else
+                call wplus#util#warn_msg('replace', 'failed to write hidden buffer: ' . l:path)
             endif
         elseif filereadable(l:path)
             let l:lines = readfile(l:path)

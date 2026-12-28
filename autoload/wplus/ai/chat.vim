@@ -9,6 +9,7 @@ let s:target_win = -1
 let s:history = []
 let s:selection = {}
 let s:pending = 0
+let s:last_error = ''
 let s:send_interceptor = v:null
 
 let s:SYSTEM_PROMPT = 'You are a helpful coding assistant embedded in Vim. Be concise and wrap code snippets in fenced markdown code blocks.'
@@ -91,6 +92,9 @@ function! s:render() abort
         endif
         call add(l:lines, '')
     endfor
+    if !empty(s:last_error)
+        call add(l:lines, '! ' . s:last_error)
+    endif
     if s:pending
         call add(l:lines, '... thinking ...')
     endif
@@ -162,7 +166,7 @@ function! s:build_expanded_prompt(prompt) abort
             let l:sel_text = s:selection.text
             let l:sel_path = fnamemodify(bufname(s:selection.bufnr), ':p')
         elseif l:buf > 0
-            let l:sel_text = join(getbufline(l:buf, 1, min([line('$', l:buf), 40])), "\n")
+            let l:sel_text = join(getbufline(l:buf, 1, 40), "\n")
         endif
         if !empty(l:sel_text)
             if wplus#ai#security#is_sensitive_source(l:sel_path, l:sel_text)
@@ -209,10 +213,17 @@ endfunction
 
 function! s:on_reply(content) abort
     let s:pending = 0
+    let s:last_error = ''
     call add(s:history, {'role': 'assistant', 'content': a:content})
     if len(s:history) > 40
         let s:history = s:history[-40 :]
     endif
+    call s:render()
+endfunction
+
+function! s:on_error(message) abort
+    let s:pending = 0
+    let s:last_error = a:message
     call s:render()
 endfunction
 
@@ -234,13 +245,16 @@ function! wplus#ai#chat#ask(prompt) abort
 
     let l:api_msgs = map(copy(s:history), {_, v -> {'role': v.role, 'content': v.content}})
     let s:pending = 1
+    let s:last_error = ''
     call s:render()
 
     if s:send_interceptor isnot v:null
         call call(s:send_interceptor, [l:api_msgs, s:SYSTEM_PROMPT, function('s:on_reply')])
         return 1
     endif
-    let l:id = wplus#ai#http#send_chat_request(l:api_msgs, s:SYSTEM_PROMPT, function('s:on_reply'))
+    let l:id = wplus#ai#http#send_chat_request(l:api_msgs, s:SYSTEM_PROMPT,
+        \ function('s:on_reply'), g:wplus_ai_max_tokens, g:wplus_ai_temperature,
+        \ function('s:on_error'))
     if empty(l:id)
         let s:pending = 0
         call s:render()
@@ -365,7 +379,9 @@ endfunction
 
 function! wplus#ai#chat#clear() abort
     let s:history = []
+    let s:selection = {}
     let s:pending = 0
+    let s:last_error = ''
     call s:render()
 endfunction
 
@@ -383,4 +399,12 @@ endfunction
 
 function! wplus#ai#chat#_test_build_prompt(prompt) abort
     return s:build_expanded_prompt(a:prompt)
+endfunction
+
+function! wplus#ai#chat#_test_deliver_error(message) abort
+    call s:on_error(a:message)
+endfunction
+
+function! wplus#ai#chat#_test_is_pending() abort
+    return s:pending
 endfunction

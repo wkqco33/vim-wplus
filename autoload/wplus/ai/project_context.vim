@@ -481,6 +481,10 @@ endfunction
 
 " ── Recent edits ring buffer ──────────────────────────────────────────────────
 
+function! s:buffer_too_large(bufnr) abort
+    return len(getbufline(a:bufnr, 1, 2001)) > 2000
+endfunction
+
 function! wplus#ai#project_context#snapshot_buffer(...) abort
     let l:bufnr = a:0 >= 1 ? a:1 : bufnr('%')
     if !bufloaded(l:bufnr) || getbufvar(l:bufnr, '&buftype') !=# '' || getbufvar(l:bufnr, 'wplus_largefile', 0)
@@ -490,7 +494,7 @@ function! wplus#ai#project_context#snapshot_buffer(...) abort
     if empty(l:path) || wplus#ai#security#is_sensitive_file(l:path)
         return
     endif
-    if line('$', l:bufnr) > 2000
+    if s:buffer_too_large(l:bufnr)
         return
     endif
     let s:buf_snapshots[l:bufnr] = {
@@ -536,7 +540,7 @@ function! wplus#ai#project_context#record_edit(...) abort
         return
     endif
     let l:prev = s:buf_snapshots[l:bufnr]
-    if l:prev.tick == l:tick || line('$', l:bufnr) > 2000
+    if l:prev.tick == l:tick || s:buffer_too_large(l:bufnr)
         return
     endif
     let l:old = l:prev.lines

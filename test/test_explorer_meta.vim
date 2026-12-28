@@ -1,5 +1,33 @@
 " test/test_explorer_meta.vim — Explorer Git status badges, LSP diagnostics rollup, and tree filter
 
+function! Test_explorer_meta_git_status_quoted_and_korean_paths() abort
+    let l:root = '/tmp/wplus_exp_meta_quoted'
+    let l:lines = [
+        \ 'A  "한글 파일.txt"',
+        \ '?? "quote\"name.txt"',
+        \ ' M "back\\slash.txt"',
+        \ ]
+    let l:map = wplus#explorer#meta#parse_git_status(l:root, l:lines)
+    call assert_equal('A', get(l:map, l:root . '/한글 파일.txt', ''),
+        \ 'Quoted UTF-8 paths must match the real filename')
+    call assert_equal('?', get(l:map, l:root . '/quote"name.txt', ''),
+        \ 'Escaped quotes in git output must be unescaped')
+    call assert_equal('M', get(l:map, l:root . '/back\slash.txt', ''),
+        \ 'Escaped backslashes in git output must be unescaped')
+endfunction
+
+function! Test_explorer_meta_ignores_stale_git_callback() abort
+    call wplus#explorer#meta#_test_set_request_id(2)
+    let l:stale = []
+    call wplus#explorer#meta#_test_on_git_close(1, '/tmp/root', [' M a.go'], {m -> add(l:stale, m)})
+    call assert_equal([], l:stale, 'A callback from an older git request must be ignored')
+
+    let l:fresh = []
+    call wplus#explorer#meta#_test_on_git_close(2, '/tmp/root', [' M a.go'], {m -> add(l:fresh, m)})
+    call assert_equal(1, len(l:fresh), 'The current git request callback must run')
+    call assert_equal('M', get(l:fresh[0], '/tmp/root/a.go', ''))
+endfunction
+
 function! Test_explorer_meta_git_status_and_dir_rollup() abort
     let l:root = '/tmp/wplus_exp_meta_git'
     let l:lines = [
