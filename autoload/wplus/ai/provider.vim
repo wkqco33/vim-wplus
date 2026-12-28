@@ -103,13 +103,6 @@ function! wplus#ai#provider#extract_content(json) abort
     if type(a:json) != v:t_dict
         return ''
     endif
-    if g:wplus_ai_provider ==# 'ollama'
-        if has_key(a:json, 'message') && type(a:json.message) == v:t_dict
-            let l:c = get(a:json.message, 'content', '')
-            return type(l:c) == v:t_string ? l:c : ''
-        endif
-        return ''
-    endif
     let l:prov = wplus#ai#provider#get(g:wplus_ai_provider)
     if empty(l:prov) | return '' | endif
     return call(l:prov.extract, [a:json])

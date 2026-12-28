@@ -61,16 +61,6 @@ function! s:stop_timer() abort
     endif
 endfunction
 
-" Return the part of a:content left after the user typed a:typed, '' when the
-" suggestion was typed completely, or v:null when the input diverged.
-" Text typed on the anchor line since (lnum, col), or v:null when the cursor
-" left the line or moved before the anchor.
-" Accepting returns a <Cmd> call instead of the text itself. Replaying the
-" text as typed keys ran autoindent on every <CR> (doubling indentation the
-" model already produced) and triggered indentkeys/textwidth/abbreviations.
-" The work happens in the <Cmd> call because, when keys arrive faster than
-" Vim processes them, characters typed just before the accept key are not in
-" the buffer yet while the <expr> mapping is evaluated.
 " Re-align the suggestion with the cursor. TextChangedI does not run for
 " every key of fast or queued input, so the suggestion may still be anchored
 " before text the user already typed. Returns 0 (and drops the suggestion)

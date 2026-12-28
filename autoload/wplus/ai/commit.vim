@@ -4,6 +4,22 @@ if exists('g:autoloaded_wplus_ai_commit') | finish | endif
 let g:autoloaded_wplus_ai_commit = 1
 
 let s:active_git_jobs = []
+let s:commit_generation = 0
+
+function! s:call_paths_done(generation, root, lines, SendFn) abort
+    if a:generation !=# s:commit_generation | return | endif
+    call wplus#ai#commit#on_commit_paths_done(a:root, a:lines, a:SendFn)
+endfunction
+
+function! s:call_stat_done(generation, root, lines, SendFn) abort
+    if a:generation !=# s:commit_generation | return | endif
+    call wplus#ai#commit#on_commit_stat_done(a:root, a:lines, a:SendFn)
+endfunction
+
+function! s:call_diff_collected(generation, stat, lines, SendFn) abort
+    if a:generation !=# s:commit_generation | return | endif
+    call wplus#ai#commit#on_commit_diff_collected(a:stat, a:lines, a:SendFn)
+endfunction
 
 function! wplus#ai#commit#start(SendFn) abort
     let l:file = expand('%:p')
@@ -24,10 +40,12 @@ function! wplus#ai#commit#start(SendFn) abort
         return
     endif
 
+    call wplus#ai#commit#cancel()
+    let l:generation = s:commit_generation
     let l:path_lines = []
     let l:job = job_start(['git', '-C', l:root, 'diff', '--cached', '--name-only'], {
         \ 'out_cb':   {_, l -> add(l:path_lines, l)},
-        \ 'close_cb': {_ -> s:on_commit_paths_done(l:root, l:path_lines, a:SendFn)},
+        \ 'close_cb': {_ -> s:call_paths_done(l:generation, l:root, l:path_lines, a:SendFn)},
         \ 'err_cb':   {_ch, _msg -> 0},
         \ })
     call add(s:active_git_jobs, l:job)
@@ -47,10 +65,11 @@ function! wplus#ai#commit#on_commit_paths_done(root, path_lines, SendFn) abort
         endif
     endfor
 
+    let l:generation = s:commit_generation
     let l:stat_lines = []
     let l:job = job_start(['git', '-C', a:root, 'diff', '--cached', '--stat'], {
         \ 'out_cb':   {_, l -> add(l:stat_lines, l)},
-        \ 'close_cb': {_ -> s:on_commit_stat_done(a:root, l:stat_lines, a:SendFn)},
+        \ 'close_cb': {_ -> s:call_stat_done(l:generation, a:root, l:stat_lines, a:SendFn)},
         \ 'err_cb':   {_ch, _msg -> 0},
         \ })
     call add(s:active_git_jobs, l:job)
@@ -62,10 +81,11 @@ function! wplus#ai#commit#on_commit_stat_done(root, stat_lines, SendFn) abort
         call wplus#util#warn_msg('ai', 'no staged changes (git add first)')
         return
     endif
+    let l:generation = s:commit_generation
     let l:diff_lines = []
     let l:job = job_start(['git', '-C', a:root, 'diff', '--cached'], {
         \ 'out_cb':   {_, l -> add(l:diff_lines, l)},
-        \ 'close_cb': {_ -> s:on_commit_diff_collected(l:stat, l:diff_lines, a:SendFn)},
+        \ 'close_cb': {_ -> s:call_diff_collected(l:generation, l:stat, l:diff_lines, a:SendFn)},
         \ 'err_cb':   {_ch, _msg -> 0},
         \ })
     call add(s:active_git_jobs, l:job)
@@ -87,6 +107,9 @@ function! wplus#ai#commit#on_commit_diff_collected(stat, lines, SendFn) abort
 endfunction
 
 function! wplus#ai#commit#truncate_diff(diff, max) abort
+    if a:max <= 0
+        return ''
+    endif
     if len(a:diff) <= a:max
         return a:diff
     endif
@@ -103,6 +126,7 @@ function! wplus#ai#commit#truncate_diff(diff, max) abort
 endfunction
 
 function! wplus#ai#commit#cancel() abort
+    let s:commit_generation += 1
     for l:job in s:active_git_jobs
         silent! call job_stop(l:job, 'kill')
     endfor

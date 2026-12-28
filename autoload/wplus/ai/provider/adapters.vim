@@ -201,8 +201,14 @@ function! wplus#ai#provider#adapters#extract_gemini(json) abort
         let l:content = get(l:candidate, 'content', {})
         if type(l:content) != v:t_dict | return '' | endif
         let l:parts = get(l:content, 'parts', [])
-        if type(l:parts) == v:t_list && len(l:parts) > 0 && type(l:parts[0]) == v:t_dict && type(get(l:parts[0], 'text', v:null)) == v:t_string
-            return l:parts[0].text
+        if type(l:parts) == v:t_list && len(l:parts) > 0
+            let l:text = []
+            for l:part in l:parts
+                if type(l:part) == v:t_dict && type(get(l:part, 'text', v:null)) == v:t_string
+                    call add(l:text, l:part.text)
+                endif
+            endfor
+            return join(l:text, '')
         endif
     endif
     return ''

@@ -46,6 +46,16 @@ function! Test_ai_gemini_extract_and_error() abort
         \ }
     call assert_equal('print("hello gemini")', wplus#ai#provider#extract_content(l:sample_resp))
 
+    let l:multi_part = {
+        \ 'candidates': [{
+        \   'content': {
+        \     'parts': [{'text': "line1\n"}, {'text': 'line2'}]
+        \   }
+        \ }]
+        \ }
+    call assert_equal("line1\nline2", wplus#ai#provider#extract_content(l:multi_part),
+        \ 'Gemini extraction must join every text part')
+
     let l:error_resp = {'error': {'message': 'Invalid API Key'}}
     call assert_equal('Invalid API Key', wplus#ai#provider#extract_error(l:error_resp))
 endfunction

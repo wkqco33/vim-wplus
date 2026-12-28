@@ -3,6 +3,8 @@
 if exists('g:autoloaded_wplus_ai_suggest_text') | finish | endif
 let g:autoloaded_wplus_ai_suggest_text = 1
 
+" Return the part of a:content left after the user typed a:typed, '' when the
+" suggestion was typed completely, or v:null when the input diverged.
 function! wplus#ai#suggest#text#advance(content, typed) abort
     if empty(a:typed)
         return a:content
@@ -13,6 +15,8 @@ function! wplus#ai#suggest#text#advance(content, typed) abort
     return strpart(a:content, strlen(a:typed))
 endfunction
 
+" Text typed on the anchor line since (lnum, col), or v:null when the cursor
+" left the line or moved before the anchor.
 function! wplus#ai#suggest#text#typed_since(lnum, col) abort
     if line('.') != a:lnum || col('.') < a:col
         return v:null
@@ -38,6 +42,12 @@ function! wplus#ai#suggest#text#insert_text_at_cursor(content) abort
     call cursor(l:lnum + len(l:replacement) - 1, strlen(l:replacement[-1]) - strlen(l:suffix) + 1)
 endfunction
 
+" Accepting returns a <Cmd> call instead of the text itself. Replaying the
+" text as typed keys ran autoindent on every <CR> (doubling indentation the
+" model already produced) and triggered indentkeys/textwidth/abbreviations.
+" The work happens in the <Cmd> call because, when keys arrive faster than
+" Vim processes them, characters typed just before the accept key are not in
+" the buffer yet while the <expr> mapping is evaluated.
 function! wplus#ai#suggest#text#accept_keys(mode) abort
     return "\<Cmd>call wplus#ai#suggest#apply_pending('" . a:mode . "')\<CR>"
 endfunction

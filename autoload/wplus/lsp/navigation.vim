@@ -86,7 +86,7 @@ function! wplus#lsp#navigation#show_workspace_symbols(result) abort
             \ 'lnum': v:val.lnum,
             \ 'col': v:val.col,
             \ }")
-        call wplus#finder#open(l:items, function('s:open_symbol_item'), 'Workspace Symbols', {'preview': 1})
+        call wplus#finder#open(l:items, function('wplus#lsp#navigation#open_symbol_item'), 'Workspace Symbols', {'preview': 1})
     else
         botright copen
     endif
