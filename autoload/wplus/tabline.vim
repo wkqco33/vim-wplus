@@ -21,7 +21,7 @@ function! wplus#tabline#render() abort
         endif
         let l:name = fnamemodify(bufname(l:bufnum), ':t')
         if empty(l:name) | let l:name = '[No Name]' | endif
-        let l:escaped = substitute(l:name, '%', '%%', 'g')
+        let l:escaped = substitute(l:name, '\m%', '%%', 'g')
         let l:modified = getbufvar(l:bufnum, '&modified')
         if l:bufnum == l:current
             let l:hl = l:modified ? 'WplusTabModSel' : 'WplusTabSel'

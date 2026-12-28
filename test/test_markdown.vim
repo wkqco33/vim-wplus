@@ -217,22 +217,11 @@ function! Test_markdown_server_exits_on_stdin_eof() abort
     " Start server via sh that immediately closes stdin (< /dev/null -> EOF)
     let l:job = job_start(['python3', '-u', l:srv, l:tmp, l:tmp], {})
     let l:ch = job_getchannel(l:job)
-    " Wait briefly for PORT output, then close stdin pipe to simulate Vim crash
-    let l:tries = 0
-    while l:tries < 20 && job_status(l:job) ==# 'run'
-        sleep 50m
-        if ch_status(l:ch) ==# 'open'
-            break
-        endif
-        let l:tries += 1
-    endwhile
+    " Wait briefly for the channel, then close stdin pipe to simulate Vim crash
+    call WaitUntil({-> ch_status(l:ch) ==# 'open' || job_status(l:job) !=# 'run'}, 1000)
     call ch_close_in(l:ch)
 
-    let l:tries = 0
-    while l:tries < 40 && job_status(l:job) ==# 'run'
-        sleep 50m
-        let l:tries += 1
-    endwhile
+    call WaitUntil({-> job_status(l:job) !=# 'run'}, 2000)
     let l:status = job_status(l:job)
     if l:status ==# 'run'
         call job_stop(l:job)

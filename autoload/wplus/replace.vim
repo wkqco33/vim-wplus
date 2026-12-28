@@ -13,7 +13,7 @@ let s:matches = []
 
 function! s:norm(path) abort
     let l:p = simplify(fnamemodify(a:path, ':p'))
-    return l:p ==# '/' ? l:p : substitute(l:p, '/\+$', '', '')
+    return l:p ==# '/' ? l:p : substitute(l:p, '\m/\+$', '', '')
 endfunction
 
 function! s:inside_root(path, root) abort
@@ -37,7 +37,7 @@ function! s:matches_glob(rel, glob) abort
         return 1
     endif
     let l:name = fnamemodify(a:rel, ':t')
-    for l:g in split(a:glob, '[, ]\+')
+    for l:g in split(a:glob, '\m[, ]\+')
         if empty(l:g) | continue | endif
         let l:pat = exists('*glob2regpat') ? glob2regpat(l:g) : l:g
         if l:name =~# l:pat || a:rel =~# l:pat
@@ -55,7 +55,7 @@ function! s:run_search_cmd(root, from, glob) abort
     if executable('rg')
         let l:cmd = ['rg', '--vimgrep', '--fixed-strings', '--no-heading', '--color=never']
         if !empty(a:glob)
-            for l:g in split(a:glob, '[, ]\+')
+            for l:g in split(a:glob, '\m[, ]\+')
                 if !empty(l:g)
                     call extend(l:cmd, ['-g', l:g])
                 endif
@@ -94,17 +94,17 @@ function! wplus#replace#collect_matches(root, from, to, glob) abort
     let l:prefix = l:root . '/'
 
     for l:raw in l:raw_lines
-        let l:m = matchlist(l:raw, '^\(.\{-}\):\(\d\+\):\(\d\+\):\(.*\)$')
+        let l:m = matchlist(l:raw, '\m^\(.\{-}\):\(\d\+\):\(\d\+\):\(.*\)$')
         if !empty(l:m)
             let [l:fpath, l:lnum, l:col, l:text] = [l:m[1], str2nr(l:m[2]), str2nr(l:m[3]), l:m[4]]
         else
-            let l:m2 = matchlist(l:raw, '^\(.\{-}\):\(\d\+\):\(.*\)$')
+            let l:m2 = matchlist(l:raw, '\m^\(.\{-}\):\(\d\+\):\(.*\)$')
             if empty(l:m2) | continue | endif
             let [l:fpath, l:lnum, l:col, l:text] = [l:m2[1], str2nr(l:m2[2]), 1, l:m2[3]]
         endif
         let l:rel = strpart(l:fpath, 0, strlen(l:prefix)) ==# l:prefix
             \ ? strpart(l:fpath, strlen(l:prefix))
-            \ : substitute(l:fpath, '^\./', '', '')
+            \ : substitute(l:fpath, '\m^\./', '', '')
         if !s:matches_glob(l:rel, a:glob)
             continue
         endif

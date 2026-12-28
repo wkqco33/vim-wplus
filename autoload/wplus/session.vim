@@ -58,8 +58,8 @@ function! s:get_session_name() abort
     let l:root = resolve(fnamemodify(l:root, ':p'))
     " A readable basename is useful for inspection, while the hash prevents
     " collisions such as /a_b and /a/b sharing a session file.
-    let l:base = substitute(fnamemodify(l:root, ':t'), '[^A-Za-z0-9_.-]', '_', 'g')
-    let l:digest = exists('*sha256') ? sha256(l:root)[:15] : substitute(l:root, '[^A-Za-z0-9]', '_', 'g')[:31]
+    let l:base = substitute(fnamemodify(l:root, ':t'), '\m[^A-Za-z0-9_.-]', '_', 'g')
+    let l:digest = exists('*sha256') ? sha256(l:root)[:15] : substitute(l:root, '\m[^A-Za-z0-9]', '_', 'g')[:31]
     return s:session_dir . '/' . l:base . '-' . l:digest . '.vim'
 endfunction
 

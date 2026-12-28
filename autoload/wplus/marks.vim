@@ -8,7 +8,7 @@ let g:wplus_marks_sign_prefix = get(g:, 'wplus_marks_sign_prefix', '')
 let s:sign_group = 'wplus_marks'
 let s:update_timer = -1
 
-let s:all_marks = split('abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ', '\zs')
+let s:all_marks = split('abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ', '\m\zs')
 
 " ── sign definitions ──────────────────────────────────────────────────────
 
@@ -83,7 +83,7 @@ function! wplus#marks#list() abort
 endfunction
 
 function! s:jump_to_mark(item) abort
-    let l:c = matchstr(a:item, '^\S')
+    let l:c = matchstr(a:item, '\m^\S')
     if !empty(l:c)
         execute "normal! '" . l:c
     endif

@@ -82,11 +82,11 @@ endfunction
 " first and fall back when it doesn't match. Filename uses a greedy match so
 " a Windows drive letter ('C:\...') isn't mistaken for the field separator.
 function! s:parse_grep_line(line) abort
-    let l:m = matchlist(a:line, '^\(.*\):\(\d\+\):\(\d\+\):\(.*\)$')
+    let l:m = matchlist(a:line, '\m^\(.*\):\(\d\+\):\(\d\+\):\(.*\)$')
     if !empty(l:m)
         return {'file': l:m[1], 'lnum': str2nr(l:m[2]), 'col': str2nr(l:m[3]), 'text': trim(l:m[4])}
     endif
-    let l:m = matchlist(a:line, '^\(.*\):\(\d\+\):\(.*\)$')
+    let l:m = matchlist(a:line, '\m^\(.*\):\(\d\+\):\(.*\)$')
     if !empty(l:m)
         return {'file': l:m[1], 'lnum': str2nr(l:m[2]), 'col': 1, 'text': trim(l:m[3])}
     endif
@@ -104,7 +104,7 @@ function! s:build_search_cmd(backend_name) abort
     elseif a:backend_name ==# 'git'
         return ['git', 'grep', '-n', '-E', '\b(' . l:joined . ')\b']
     elseif a:backend_name ==# 'grep'
-        return ['grep', '-rn', '\(' . substitute(l:joined, '|', '\\|', 'g') . '\)', '.']
+        return ['grep', '-rn', '\(' . substitute(l:joined, '\m|', '\\|', 'g') . '\)', '.']
     elseif a:backend_name ==# 'findstr'
         return ['findstr', '/S', '/N', '/I', join(l:keywords, ' '), '*']
     endif

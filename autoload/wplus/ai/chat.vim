@@ -85,10 +85,10 @@ function! s:render() abort
     for l:item in s:history
         if l:item.role ==# 'user'
             call add(l:lines, '## You')
-            call extend(l:lines, split(get(l:item, 'display', l:item.content), "\n", 1))
+            call extend(l:lines, split(get(l:item, 'display', l:item.content), "\\m\n", 1))
         else
             call add(l:lines, '## AI')
-            call extend(l:lines, split(l:item.content, "\n", 1))
+            call extend(l:lines, split(l:item.content, "\\m\n", 1))
         endif
         call add(l:lines, '')
     endfor
@@ -148,7 +148,7 @@ function! s:build_expanded_prompt(prompt) abort
     let l:rel = !empty(l:target_path) ? wplus#ai#context#get_relative_path(l:target_path) : ''
     let l:ft = l:buf > 0 ? getbufvar(l:buf, '&filetype', '') : ''
 
-    if a:prompt =~# '@file\>' && l:buf > 0
+    if a:prompt =~# '\m@file\>' && l:buf > 0
         let l:text = join(getbufline(l:buf, 1, '$'), "\n")
         if strlen(l:text) > 8192
             let l:text = strpart(l:text, 0, 8192) . "\n... (truncated)"
@@ -159,7 +159,7 @@ function! s:build_expanded_prompt(prompt) abort
         call add(l:ctx, "File (" . (!empty(l:rel) ? l:rel : 'buffer') . "):\n```" . l:ft . "\n" . l:text . "\n```")
     endif
 
-    if a:prompt =~# '@selection\>'
+    if a:prompt =~# '\m@selection\>'
         let l:sel_text = ''
         let l:sel_path = l:target_path
         if !empty(s:selection) && !empty(get(s:selection, 'text', ''))
@@ -176,14 +176,14 @@ function! s:build_expanded_prompt(prompt) abort
         endif
     endif
 
-    if a:prompt =~# '@diag\>' && l:buf > 0
+    if a:prompt =~# '\m@diag\>' && l:buf > 0
         let l:diag_text = s:collect_diag_text(l:buf)
         if !empty(l:diag_text)
             call add(l:ctx, "Diagnostics:\n" . l:diag_text)
         endif
     endif
 
-    if a:prompt =~# '@diff\>' && !empty(l:target_path) && executable('git')
+    if a:prompt =~# '\m@diff\>' && !empty(l:target_path) && executable('git')
         let l:root = wplus#util#find_git_root(fnamemodify(l:target_path, ':h'))
         if !empty(l:root)
             let l:cmd = join(map(['git', '-C', l:root, 'diff', '--', l:target_path], 'shellescape(v:val)'), ' ')

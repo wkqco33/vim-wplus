@@ -44,8 +44,8 @@ endfunction
 " Windows unless 'shellslash' is set). Normalize both to '/' before comparing
 " so the prefix match works regardless of which style either side used.
 function! wplus#util#relpath(root, file) abort
-    let l:root = substitute(a:root, '\\', '/', 'g')
-    let l:file = substitute(a:file, '\\', '/', 'g')
+    let l:root = substitute(a:root, '\m\\', '/', 'g')
+    let l:file = substitute(a:file, '\m\\', '/', 'g')
     return l:file[: len(l:root)] ==# l:root . '/' ? l:file[len(l:root) + 1 :] : a:file
 endfunction
 
@@ -63,7 +63,7 @@ function! wplus#util#channel_key(ch_or_job) abort
 endfunction
 
 function! wplus#util#find_git_root(dir) abort
-    if a:dir =~# '^\\\\' || a:dir =~# '^//' | return '' | endif
+    if a:dir =~# '\m^\\\\' || a:dir =~# '\m^//' | return '' | endif
     if has_key(s:git_root_cache, a:dir) | return s:git_root_cache[a:dir] | endif
     let l:curr = a:dir
     let l:prev = ''
@@ -139,7 +139,7 @@ function! wplus#util#fit_display(text, max_width) abort
     if a:max_width == 1
         return '…'
     endif
-    let l:chars = split(a:text, '\zs')
+    let l:chars = split(a:text, '\m\zs')
     let l:out = ''
     let l:used = 0
     for l:ch in l:chars

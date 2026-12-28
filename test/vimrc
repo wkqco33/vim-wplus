@@ -25,3 +25,16 @@ let g:wplus_session_autosave = 0
 
 filetype plugin indent on
 syntax enable
+
+" Wait until Condition() is truthy or timeout_ms elapses. Keeps async tests
+" bounded without ad-hoc fixed sleeps in each test file.
+function! WaitUntil(Condition, timeout_ms) abort
+    let l:start = reltime()
+    while reltimefloat(reltime(l:start)) * 1000.0 < a:timeout_ms
+        if a:Condition()
+            return 1
+        endif
+        sleep 10m
+    endwhile
+    return a:Condition()
+endfunction

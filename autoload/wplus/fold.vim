@@ -178,8 +178,8 @@ function! wplus#fold#setup() abort
     function! WplusFoldText() abort
         let l:line   = getline(v:foldstart)
         let l:count  = v:foldend - v:foldstart + 1
-        let l:indent = matchstr(l:line, '^\s*')
-        let l:body   = substitute(l:line, '^\s*', '', '')
+        let l:indent = matchstr(l:line, '\m^\s*')
+        let l:body   = substitute(l:line, '\m^\s*', '', '')
         return l:indent . '▶ ' . l:body . '  [' . l:count . ' lines]'
     endfunction
     set foldtext=WplusFoldText()

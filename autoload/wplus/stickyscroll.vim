@@ -23,7 +23,7 @@ function! s:ensure_hl() abort
 endfunction
 
 function! s:line_indent(text) abort
-    return strlen(matchstr(substitute(a:text, '\t', repeat(' ', &tabstop), 'g'), '^\s*'))
+    return strlen(matchstr(substitute(a:text, '\m\t', repeat(' ', &tabstop), 'g'), '\m^\s*'))
 endfunction
 
 function! s:walk_lsp_symbols(bufnr, symbols, cur_line, top_line, out) abort

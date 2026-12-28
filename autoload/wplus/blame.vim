@@ -46,23 +46,23 @@ endfunction
 
 function! s:format_blame_lines(lines) abort
     if empty(a:lines) | return '' | endif
-    let l:hash    = matchstr(a:lines[0], '^[0-9a-fA-F]\+')[:6]
+    let l:hash    = matchstr(a:lines[0], '\m^[0-9a-fA-F]\+')[:6]
     let l:author  = ''
     let l:summary = ''
     let l:epoch   = 0
     for l:l in a:lines
-        if l:l =~# '^author '      | let l:author  = strpart(l:l, 7) | endif
-        if l:l =~# '^summary '     | let l:summary = strpart(l:l, 8) | endif
-        if l:l =~# '^author-time ' | let l:epoch   = str2nr(strpart(l:l, 12)) | endif
+        if l:l =~# '\m^author '      | let l:author  = strpart(l:l, 7) | endif
+        if l:l =~# '\m^summary '     | let l:summary = strpart(l:l, 8) | endif
+        if l:l =~# '\m^author-time ' | let l:epoch   = str2nr(strpart(l:l, 12)) | endif
     endfor
     if empty(l:author) || l:author ==# 'Not Committed Yet' | return '' | endif
 
     let l:date = strftime(g:wplus_blame_date_format, l:epoch)
     let l:tpl  = g:wplus_blame_template
-    let l:tpl  = substitute(l:tpl, '<hash>',    escape(l:hash, '\&'), 'g')
-    let l:tpl  = substitute(l:tpl, '<author>',  escape(l:author, '\&'), 'g')
-    let l:tpl  = substitute(l:tpl, '<date>',    escape(l:date, '\&'), 'g')
-    let l:tpl  = substitute(l:tpl, '<summary>', escape(l:summary, '\&'), 'g')
+    let l:tpl  = substitute(l:tpl, '\m<hash>',    escape(l:hash, '\&'), 'g')
+    let l:tpl  = substitute(l:tpl, '\m<author>',  escape(l:author, '\&'), 'g')
+    let l:tpl  = substitute(l:tpl, '\m<date>',    escape(l:date, '\&'), 'g')
+    let l:tpl  = substitute(l:tpl, '\m<summary>', escape(l:summary, '\&'), 'g')
     return g:wplus_blame_prefix . l:tpl
 endfunction
 

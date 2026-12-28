@@ -282,106 +282,12 @@ function! wplus#ai#fix_diagnostic() abort
     call s:send_ai_request(l:prompt, function('wplus#ai#ui#preview_replace_range', [l:bufnr, l:lnum, l:lnum]))
 endfunction
 
-let s:active_git_jobs = []
-
-function! wplus#ai#commit_message() abort
-    let l:file = expand('%:p')
-    let l:root = !empty(l:file) ? wplus#util#find_git_root(fnamemodify(l:file, ':h')) : ''
-    if empty(l:root)
-        let l:root = wplus#util#find_git_root(getcwd())
-    endif
-    if empty(l:root)
-        call wplus#util#error_msg('ai', 'not a git repository')
-        return
-    endif
-    if g:wplus_ai_provider !=# 'ollama' && empty(g:wplus_ai_api_key)
-        call wplus#util#error_msg('ai', 'API key not configured (g:wplus_ai_api_key)')
-        return
-    endif
-    if empty(g:wplus_ai_model)
-        call wplus#util#error_msg('ai', 'model not configured (g:wplus_ai_model)')
-        return
-    endif
-
-    let l:path_lines = []
-    let l:job = job_start(['git', '-C', l:root, 'diff', '--cached', '--name-only'], {
-        \ 'out_cb':   {_, l -> add(l:path_lines, l)},
-        \ 'close_cb': {_ -> s:on_commit_paths_done(l:root, l:path_lines)},
-        \ 'err_cb':   {_ch, _msg -> 0},
-        \ })
-    call add(s:active_git_jobs, l:job)
-    call wplus#util#info_msg('ai', 'checking staged file paths...')
-endfunction
-
-function! s:on_commit_paths_done(root, path_lines) abort
-    let l:paths = filter(copy(a:path_lines), '!empty(v:val)')
-    if empty(l:paths)
-        call wplus#util#warn_msg('ai', 'no staged changes (git add first)')
-        return
-    endif
-    for l:path in l:paths
-        if wplus#ai#security#is_sensitive_file(l:path)
-            call wplus#util#warn_msg('ai', 'commit message blocked: staged sensitive file (' . l:path . ')')
-            return
-        endif
-    endfor
-
-    let l:stat_lines = []
-    let l:job = job_start(['git', '-C', a:root, 'diff', '--cached', '--stat'], {
-        \ 'out_cb':   {_, l -> add(l:stat_lines, l)},
-        \ 'close_cb': {_ -> s:on_commit_stat_done(a:root, l:stat_lines)},
-        \ 'err_cb':   {_ch, _msg -> 0},
-        \ })
-    call add(s:active_git_jobs, l:job)
-endfunction
-
-function! s:on_commit_stat_done(root, stat_lines) abort
-    let l:stat = trim(join(a:stat_lines, "\n"))
-    if empty(l:stat)
-        call wplus#util#warn_msg('ai', 'no staged changes (git add first)')
-        return
-    endif
-    let l:diff_lines = []
-    let l:job = job_start(['git', '-C', a:root, 'diff', '--cached'], {
-        \ 'out_cb':   {_, l -> add(l:diff_lines, l)},
-        \ 'close_cb': {_ -> s:on_commit_diff_collected(l:stat, l:diff_lines)},
-        \ 'err_cb':   {_ch, _msg -> 0},
-        \ })
-    call add(s:active_git_jobs, l:job)
-endfunction
-
-function! s:on_commit_diff_collected(stat, lines) abort
-    let l:diff = join(a:lines, "\n")
-    if empty(trim(l:diff))
-        call wplus#util#warn_msg('ai', 'no staged changes (git add first)')
-        return
-    endif
-    let l:max = g:wplus_ai_commit_diff_max_bytes
-    if len(l:diff) > l:max
-        call wplus#util#warn_msg('ai', 'diff too large (' . (len(l:diff)/1024) . 'KB), truncating to ' . (l:max/1024) . 'KB')
-        let l:diff = s:truncate_diff(l:diff, l:max)
-    endif
-    let l:prompt = wplus#ai#provider#build_commit_prompt(a:stat, l:diff)
-    call s:send_ai_request(l:prompt, function('wplus#ai#ui#preview_commit'), g:wplus_ai_commit_max_tokens, 0.3)
-endfunction
 
 " Truncate a git diff to at most a:max bytes, cutting at a file boundary
 " (a line starting with "diff --git ") so the tail of a file is never
 " dropped mid-hunk. Falls back to the last newline when no boundary fits.
-function! s:truncate_diff(diff, max) abort
-    if len(a:diff) <= a:max
-        return a:diff
-    endif
-    let l:cut = a:diff[:a:max - 1]
-    let l:idx = strridx(l:cut, "\ndiff --git ")
-    if l:idx > 0
-        return l:cut[:l:idx]
-    endif
-    let l:last_nl = strridx(l:cut, "\n")
-    if l:last_nl > 0
-        return l:cut[:l:last_nl]
-    endif
-    return l:cut
+function! wplus#ai#commit_message() abort
+    call wplus#ai#commit#start(function('s:send_ai_request'))
 endfunction
 
 function! wplus#ai#review() range abort
@@ -464,10 +370,7 @@ function! wplus#ai#toggle_suggest() abort
 endfunction
 
 function! wplus#ai#cancel() abort
-    for l:job in s:active_git_jobs
-        silent! call job_stop(l:job, 'kill')
-    endfor
-    let s:active_git_jobs = []
+    call wplus#ai#commit#cancel()
     call wplus#ai#http#cancel_all()
     call wplus#ai#suggest#dismiss()
     call wplus#util#info_msg('ai', 'canceled all AI requests')
@@ -520,15 +423,15 @@ function! wplus#ai#_test_build_completion_payload(prompt) abort
 endfunction
 
 function! wplus#ai#_test_truncate_diff(diff, max) abort
-    return s:truncate_diff(a:diff, a:max)
+    return wplus#ai#commit#truncate_diff(a:diff, a:max)
 endfunction
 
 function! wplus#ai#_test_on_commit_stat_done(root, stat_lines) abort
-    call s:on_commit_stat_done(a:root, a:stat_lines)
+    call wplus#ai#commit#on_commit_stat_done(a:root, a:stat_lines, function('s:send_ai_request'))
 endfunction
 
 function! wplus#ai#_test_on_commit_paths_done(root, path_lines) abort
-    call s:on_commit_paths_done(a:root, a:path_lines)
+    call wplus#ai#commit#on_commit_paths_done(a:root, a:path_lines, function('s:send_ai_request'))
 endfunction
 
 function! wplus#ai#_test_set_send_interceptor(fn) abort

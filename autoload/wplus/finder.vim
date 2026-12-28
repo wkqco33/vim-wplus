@@ -9,8 +9,6 @@ let g:wplus_finder_fuzzy_limit  = get(g:, 'wplus_finder_fuzzy_limit', 10000)
 let g:wplus_finder_preview      = get(g:, 'wplus_finder_preview', 1)
 
 let s:prompt = '> '
-let s:file_request = {}
-let s:file_job = v:null
 let s:ext_syntax = {
     \ 'c': 'c', 'h': 'c', 'cpp': 'cpp', 'cc': 'cpp', 'hpp': 'cpp',
     \ 'py': 'python', 'go': 'go', 'rs': 'rust', 'js': 'javascript',
@@ -403,97 +401,10 @@ endfunction
 
 " ── Sources ────────────────────────────────────────────────────────────────
 
-function! s:on_file_job_output(request, channel, lines) abort
-    if a:request isnot s:file_request
-        return
-    endif
-    let l:limit = 50000
-    if len(a:request.items) >= l:limit
-        return
-    endif
-    if type(a:lines) == v:t_list
-        let l:rem = l:limit - len(a:request.items)
-        call extend(a:request.items, a:lines[: l:rem - 1])
-    else
-        call add(a:request.items, a:lines)
-    endif
-    if len(a:request.items) >= l:limit && type(s:file_job) == v:t_job && job_status(s:file_job) ==# 'run'
-        silent! call job_stop(s:file_job)
-    endif
-endfunction
-
-function! s:finish_file_request(request) abort
-    " Exit may arrive before the channel has delivered all output.
-    if a:request isnot s:file_request || !a:request.closed || a:request.status is v:null
-        return
-    endif
-    let s:file_request = {}
-    let s:file_job = v:null
-    if a:request.status != 0
-        call wplus#util#warn_msg('finder', 'file search failed (exit ' . a:request.status . ')')
-        return
-    endif
-    call wplus#finder#open(filter(a:request.items, '!empty(v:val)'), 'edit', 'Find Files')
-endfunction
-
-function! s:on_file_job_close(request, channel) abort
-    let a:request.closed = 1
-    call s:finish_file_request(a:request)
-endfunction
-
-function! s:on_file_job_exit(request, job, status) abort
-    let a:request.status = a:status
-    call s:finish_file_request(a:request)
-endfunction
-
-function! wplus#finder#files() abort
-    let l:previous = s:file_job
-    let s:file_request = {}
-    let s:file_job = v:null
-    if type(l:previous) == v:t_job && job_status(l:previous) ==# 'run'
-        call job_stop(l:previous)
-    endif
-    if executable('rg')
-        let l:cmd = ['rg', '--files']
-    elseif executable('git')
-        let l:cmd = ['git', 'ls-files']
-    else
-        let l:items = glob('**/*', 0, 1)
-        call filter(l:items, '!isdirectory(v:val)')
-        call wplus#finder#open(l:items, 'edit', 'Find Files')
-        return
-    endif
-    let l:request = {'items': [], 'closed': 0, 'status': v:null}
-    let s:file_request = l:request
-    let s:file_job = job_start(l:cmd, {
-        \ 'out_mode': 'nl',
-        \ 'out_cb': function('s:on_file_job_output', [l:request]),
-        \ 'close_cb': function('s:on_file_job_close', [l:request]),
-        \ 'exit_cb': function('s:on_file_job_exit', [l:request]),
-        \ })
-    if job_status(s:file_job) ==# 'fail'
-        let s:file_request = {}
-        let s:file_job = v:null
-        call wplus#util#error_msg('finder', 'failed to start file search')
-    endif
-endfunction
-
-function! wplus#finder#buffers() abort
-    let l:bufs = filter(getbufinfo({'buflisted':1}), 'v:val.name != ""')
-    let l:items = map(l:bufs, 'fnamemodify(v:val.name, ":.")')
-    call wplus#finder#open(l:items, 'buffer', 'Find Buffers')
-endfunction
-
-function! wplus#finder#mru() abort
-    let l:items = filter(copy(v:oldfiles), 'filereadable(v:val) && v:val !~# "lsp.log$"')
-    let l:items = map(l:items, 'fnamemodify(v:val, ":.")')
-    call wplus#finder#open(l:items, 'edit', 'Recent Files')
-endfunction
-
 function! wplus#finder#setup() abort
     augroup WplusFinder
         autocmd!
-        autocmd VimLeavePre * if type(s:file_job) == v:t_job | silent! call job_stop(s:file_job) | endif
+        autocmd VimLeavePre * call wplus#finder#sources#cancel()
     augroup END
 
     command! WfindFiles   call wplus#finder#files()
@@ -516,4 +427,16 @@ function! wplus#finder#_test_state() abort
         \ 'preview_winid': s:state.preview_winid,
         \ 'preview_on': s:state.preview_on,
         \ }
+endfunction
+
+function! wplus#finder#files() abort
+    return wplus#finder#sources#files()
+endfunction
+
+function! wplus#finder#buffers() abort
+    return wplus#finder#sources#buffers()
+endfunction
+
+function! wplus#finder#mru() abort
+    return wplus#finder#sources#mru()
 endfunction

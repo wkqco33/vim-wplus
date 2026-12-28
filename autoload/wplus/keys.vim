@@ -63,9 +63,9 @@ function! s:module_from_path(path) abort
         return ''
     endif
     let l:rel = strpart(l:path, len(s:module_dir))
-    if l:rel !~# '\.vim$' | return '' | endif
+    if l:rel !~# '\m\.vim$' | return '' | endif
     " autoload/wplus/ai/provider.vim belongs to the ai module.
-    return split(substitute(l:rel, '\.vim$', '', ''), '/')[0]
+    return split(substitute(l:rel, '\m\.vim$', '', ''), '\m/')[0]
 endfunction
 
 function! s:module_of_sid(sid) abort
@@ -93,7 +93,7 @@ endfunction
 " Fallbacks keep the reference useful on Vims without getscriptinfo(): the
 " autoload call in the rhs still names the owning module.
 function! s:module_from_text(text) abort
-    let l:m = matchstr(a:text, 'wplus#\zs\h\w*\ze#')
+    let l:m = matchstr(a:text, '\mwplus#\zs\h\w*\ze#')
     return empty(l:m) ? '' : l:m
 endfunction
 
@@ -117,7 +117,7 @@ function! s:normalize_mode(mode) abort
 endfunction
 
 function! s:truncate(text, width) abort
-    let l:text = substitute(a:text, '\n', ' ', 'g')
+    let l:text = substitute(a:text, '\m\n', ' ', 'g')
     return wplus#util#fit_display(l:text, a:width)
 endfunction
 
@@ -131,7 +131,7 @@ function! s:collect_keys() abort
     for l:m in maplist()
         let l:lhs = get(l:m, 'lhs', '')
         " <Plug>/<SNR> are wiring, not surfaces a user can type.
-        if l:lhs =~# '^<Plug>' || l:lhs =~# '^<SNR>' | continue | endif
+        if l:lhs =~# '\m^<Plug>' || l:lhs =~# '\m^<SNR>' | continue | endif
         let l:rhs = get(l:m, 'rhs', '')
         let l:module = s:module_of_sid(get(l:m, 'sid', 0))
         if empty(l:module)
@@ -187,9 +187,9 @@ function! s:collect_commands(keys) abort
     endfor
 
     let l:out = []
-    for l:line in split(execute('command'), "\n")
+    for l:line in split(execute('command'), "\\m\n")
         " Column 1 holds the command flags, including '|' for bar-terminated ones.
-        let l:name = matchstr(l:line, '^\s*[!b"|]*\s*\zs\u\w*')
+        let l:name = matchstr(l:line, '\m^\s*[!b"|]*\s*\zs\u\w*')
         if empty(l:name) | continue | endif
         let l:module = s:command_module(l:name)
         if empty(l:module) | continue | endif
@@ -213,7 +213,7 @@ function! s:commands_in_rhs(rhs) abort
     let l:out = []
     let l:rest = a:rhs
     while 1
-        let l:m = matchstr(l:rest, ':\zs\u\w\+')
+        let l:m = matchstr(l:rest, '\m:\zs\u\w\+')
         if empty(l:m) | break | endif
         if index(l:out, l:m) < 0 | call add(l:out, l:m) | endif
         let l:rest = strpart(l:rest, stridx(l:rest, l:m) + len(l:m))
@@ -242,7 +242,7 @@ function! s:collect_modules(keys, commands) abort
         for l:key in a:keys
             if l:key.module !=# l:name | continue | endif
             let l:key_count += 1
-            for l:ch in split(l:key.mode, '\zs')
+            for l:ch in split(l:key.mode, '\m\zs')
                 if index(l:modes, l:ch) < 0 | call add(l:modes, l:ch) | endif
             endfor
         endfor

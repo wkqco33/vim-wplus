@@ -18,14 +18,6 @@ let s:git_map = {}
 let s:diag_map = {}
 let s:filter = ''
 
-function! s:normalize_dir(path) abort
-    let l:path = simplify(fnamemodify(a:path, ':p'))
-    if l:path !=# '/'
-        let l:path = substitute(l:path, '/\+$', '', '')
-    endif
-    return l:path
-endfunction
-
 function! s:get_dir_entries(path) abort
     if has_key(s:dir_cache, a:path)
         return copy(s:dir_cache[a:path])
@@ -44,16 +36,8 @@ function! s:get_dir_entries(path) abort
     return l:files
 endfunction
 
-function! s:inside_root(path) abort
-    let l:root = resolve(s:normalize_dir(s:current_root))
-    let l:path = fnamemodify(a:path, ':p')
-    let l:parent = resolve(fnamemodify(l:path, ':h'))
-    let l:target = (filereadable(l:path) || isdirectory(l:path)) ? resolve(l:path) : l:parent . '/' . fnamemodify(l:path, ':t')
-    return l:target ==# l:root || l:target[: len(l:root)] ==# l:root . '/'
-endfunction
-
 function! s:invalidate_cache(path) abort
-    let l:prefix = s:normalize_dir(a:path)
+    let l:prefix = wplus#explorer#actions#normalize_dir(a:path)
     for l:key in keys(copy(s:dir_cache))
         if l:key ==# l:prefix || l:key[: len(l:prefix)] ==# l:prefix . '/'
             unlet s:dir_cache[l:key]
@@ -152,7 +136,7 @@ function! s:do_restore_explorer() abort
     for l:w in range(1, winnr('$'))
         let l:buf = winbufnr(l:w)
         " Find explorer window by name
-        if bufname(l:buf) =~# 'WplusExplorer'
+        if bufname(l:buf) =~# '\mWplusExplorer'
             let s:explorer_buf = l:buf
             call win_gotoid(win_getid(l:w))
             setfiletype wplus-explorer
@@ -166,11 +150,11 @@ function! s:do_restore_explorer() abort
 endfunction
 
 function! s:is_expanded(path) abort
-    return get(s:expanded, a:path, 0) || get(s:expanded, resolve(s:normalize_dir(a:path)), 0)
+    return get(s:expanded, a:path, 0) || get(s:expanded, resolve(wplus#explorer#actions#normalize_dir(a:path)), 0)
 endfunction
 
 function! s:render(root) abort
-    let s:current_root = s:normalize_dir(a:root)
+    let s:current_root = wplus#explorer#actions#normalize_dir(a:root)
     let s:tree_data = []
     let s:truncated = 0
     let s:entry_count = 0
@@ -296,25 +280,6 @@ function! s:item_at(lnum) abort
     return s:tree_data[l:idx]
 endfunction
 
-function! s:open_file_in_edit_win(path, ...) abort
-    let l:cmd = a:0 > 0 ? a:1 : 'edit'
-    if l:cmd ==# 'tabedit'
-        execute 'tabedit' fnameescape(a:path)
-        return
-    endif
-
-    if l:cmd !=# 'tabedit'
-        call wplus#util#goto_edit_window()
-        if l:cmd ==# 'split'
-            split
-        elseif l:cmd ==# 'vsplit'
-            vsplit
-        endif
-    endif
-    
-    execute 'edit' fnameescape(a:path)
-endfunction
-
 function! s:on_open(cmd) abort
     let l:lnum = line('.')
     if l:lnum == 1 | return | endif
@@ -322,7 +287,7 @@ function! s:on_open(cmd) abort
     if empty(l:item) | return | endif
 
     if l:item.is_dir
-        let l:resolved = resolve(s:normalize_dir(l:item.path))
+        let l:resolved = resolve(wplus#explorer#actions#normalize_dir(l:item.path))
         if s:is_expanded(l:item.path)
             silent! unlet s:expanded[l:item.path]
             silent! unlet s:expanded[l:resolved]
@@ -332,18 +297,18 @@ function! s:on_open(cmd) abort
         call s:render(s:current_root)
         execute l:lnum
     else
-        call s:open_file_in_edit_win(l:item.path, a:cmd)
+        call wplus#explorer#actions#open_file_in_edit_win(l:item.path, a:cmd)
     endif
 endfunction
 
 function! wplus#explorer#reveal(...) abort
     let l:file = a:0 > 0 ? a:1 : expand('%:p')
     if empty(l:file) | return | endif
-    let l:norm_file = resolve(s:normalize_dir(l:file))
+    let l:norm_file = resolve(wplus#explorer#actions#normalize_dir(l:file))
     
     let l:root = wplus#root#find_root()
     if empty(l:root) | let l:root = getcwd() | endif
-    let l:root = resolve(s:normalize_dir(l:root))
+    let l:root = resolve(wplus#explorer#actions#normalize_dir(l:root))
 
     let l:parent = resolve(fnamemodify(l:norm_file, ':h'))
     while l:parent !=# l:root && len(l:parent) >= len(l:root)
@@ -360,50 +325,12 @@ function! wplus#explorer#reveal(...) abort
     endif
 
     for l:i in range(len(s:tree_data))
-        if resolve(s:normalize_dir(s:tree_data[l:i].path)) ==# l:norm_file
+        if resolve(wplus#explorer#actions#normalize_dir(s:tree_data[l:i].path)) ==# l:norm_file
             execute (l:i + 2)
             normal! zz
             return
         endif
     endfor
-endfunction
-
-function! s:create_entry(parent, name) abort
-    if empty(a:name) | return 0 | endif
-    if a:name =~# '^/' || a:name =~# '^\a:\\' || a:name =~# '\.\.'
-        call wplus#util#warn_msg('explorer', 'path must stay inside the project root')
-        return 0
-    endif
-    let l:full_path = a:parent . '/' . a:name
-    if !s:inside_root(l:full_path)
-        call wplus#util#warn_msg('explorer', 'path must stay inside the project root')
-        return 0
-    endif
-    if filereadable(l:full_path) || isdirectory(l:full_path)
-        call wplus#util#warn_msg('explorer', 'already exists: ' . a:name)
-        return 0
-    endif
-    if a:name =~# '/$'
-        call mkdir(l:full_path, 'p')
-    else
-        let l:dir = fnamemodify(l:full_path, ':h')
-        if !isdirectory(l:dir)
-            call mkdir(l:dir, 'p')
-        endif
-        if writefile([], l:full_path) != 0
-            call wplus#util#error_msg('explorer', 'Failed to create: ' . a:name)
-            return 0
-        endif
-    endif
-    return 1
-endfunction
-
-function! s:dir_is_nonempty(path) abort
-    try
-        return !empty(readdir(a:path))
-    catch
-        return 1
-    endtry
 endfunction
 
 function! s:on_add() abort
@@ -413,7 +340,7 @@ function! s:on_add() abort
     if !isdirectory(l:parent) | let l:parent = fnamemodify(l:parent, ':h') | endif
     
     let l:name = input('New file/dir: ')
-    if !s:create_entry(l:parent, l:name)
+    if !wplus#explorer#actions#create_entry(l:parent, l:name, s:current_root)
         return
     endif
     call s:invalidate_cache(l:parent)
@@ -429,7 +356,7 @@ function! s:on_delete() abort
     " A non-empty directory is deleted recursively and is not recoverable, so it
     " takes more than a keypress: the name has to be typed. Plain files and empty
     " directories keep the yes/no prompt, but defaulting to No.
-    let l:recursive = l:item.is_dir && s:dir_is_nonempty(l:item.path)
+    let l:recursive = l:item.is_dir && wplus#explorer#actions#dir_is_nonempty(l:item.path)
     if l:recursive
         let l:answer = input(printf('Recursively delete "%s" and everything in it? Type the name to confirm: ', l:item.name))
         if l:answer !=# l:item.name
@@ -455,12 +382,12 @@ function! s:on_rename() abort
     if empty(l:item) | return | endif
     let l:new_name = input('Rename to: ', l:item.name)
     if empty(l:new_name) || l:new_name == l:item.name | return | endif
-    if l:new_name =~# '^/' || l:new_name =~# '^\a:\\' || l:new_name =~# '\.\.'
+    if l:new_name =~# '\m^/' || l:new_name =~# '\m^\a:\\' || l:new_name =~# '\m\.\.'
         call wplus#util#warn_msg('explorer', 'path must stay inside the project root')
         return
     endif
     let l:destination = fnamemodify(l:item.path, ':h') . '/' . l:new_name
-    if !s:inside_root(l:destination)
+    if !wplus#explorer#actions#inside_root(l:destination, s:current_root)
         call wplus#util#warn_msg('explorer', 'path must stay inside the project root')
         return
     endif
@@ -493,11 +420,11 @@ function! s:refresh() abort
 endfunction
 
 function! wplus#explorer#_test_create_entry(parent, name) abort
-    return s:create_entry(a:parent, a:name)
+    return wplus#explorer#actions#create_entry(a:parent, a:name, s:current_root)
 endfunction
 
 function! wplus#explorer#_test_dir_is_nonempty(path) abort
-    return s:dir_is_nonempty(a:path)
+    return wplus#explorer#actions#dir_is_nonempty(a:path)
 endfunction
 
 function! wplus#explorer#_test_set_filter(query) abort

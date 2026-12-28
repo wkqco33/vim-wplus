@@ -35,7 +35,7 @@ function! wplus#textobj#indent(around) abort
     let l:top = l:curlnum
     while l:top > 1
         let l:prev = l:top - 1
-        if getline(l:prev) =~# '^\s*$'
+        if getline(l:prev) =~# '\m^\s*$'
             break
         endif
         if indent(l:prev) < l:curindent
@@ -49,7 +49,7 @@ function! wplus#textobj#indent(around) abort
     let l:last = line('$')
     while l:bot < l:last
         let l:next = l:bot + 1
-        if getline(l:next) =~# '^\s*$'
+        if getline(l:next) =~# '\m^\s*$'
             break
         endif
         if indent(l:next) < l:curindent

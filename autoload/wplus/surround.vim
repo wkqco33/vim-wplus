@@ -61,7 +61,7 @@ function! s:find_surrounding(char) abort
         let l:at_ch = matchstr(l:line, '\m.', l:col0)
         if l:at_ch ==# open
             let l:before = strpart(l:line, 0, l:col0)
-            let l:cnt = count(split(l:before, '\zs'), open)
+            let l:cnt = count(split(l:before, '\m\zs'), open)
             if l:cnt % 2 == 0
                 " Cursor is on opening quote: find closing quote to the right
                 let l:next = stridx(l:line, close, l:col0 + strlen(l:at_ch))
@@ -94,7 +94,7 @@ function! s:char_byte_len(str, byte_idx) abort
     if a:byte_idx < 0 || a:byte_idx >= strlen(a:str)
         return 0
     endif
-    return max([1, strlen(matchstr(a:str, '.', a:byte_idx))])
+    return max([1, strlen(matchstr(a:str, '\m.', a:byte_idx))])
 endfunction
 
 function! s:delete_surround(char) abort
@@ -143,7 +143,7 @@ let s:pending_char = ''
 
 function! s:surround_line(lnum, char) abort
     let l:line = getline(a:lnum)
-    let l:indent = matchstr(l:line, '^\s*')
+    let l:indent = matchstr(l:line, '\m^\s*')
     let [l:open, l:close] = s:get_pair(a:char)
     call setline(a:lnum, l:indent . l:open . trim(l:line) . l:close)
 endfunction

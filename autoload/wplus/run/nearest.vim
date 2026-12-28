@@ -47,7 +47,7 @@ function! s:find_enclosing_py_class(lines, from_idx, func_indent) abort
         let l:line = a:lines[l:i]
         let l:m = matchlist(l:line, '\v^\s*class\s+(\w+)')
         if !empty(l:m)
-            let l:ind = strlen(matchstr(l:line, '^\s*'))
+            let l:ind = strlen(matchstr(l:line, '\m^\s*'))
             if l:ind < a:func_indent
                 return l:m[1]
             endif
@@ -69,7 +69,7 @@ function! s:has_rust_test_attr(lines, fn_idx) abort
         if l:t =~# '\v^#\[%(\w+::)*test\s*\]'
             return 1
         endif
-        if l:t !~# '^#\['
+        if l:t !~# '\m^#\['
             break
         endif
         let l:checked += 1
@@ -98,7 +98,7 @@ function! wplus#run#nearest#detect(bufnr, lnum) abort
         elseif l:ft ==# 'python'
             let l:m = matchlist(l:line, '\v^\s*%(async\s+)?def\s+(test_\w+)\s*\(')
             if !empty(l:m)
-                let l:ind = strlen(matchstr(l:line, '^\s*'))
+                let l:ind = strlen(matchstr(l:line, '\m^\s*'))
                 let l:cls = l:ind > 0 ? s:find_enclosing_py_class(l:lines, l:i - 1, l:ind) : ''
                 return {'name': l:m[1], 'lnum': l:ln, 'class': l:cls}
             endif
@@ -127,7 +127,7 @@ function! wplus#run#nearest#build_command(root, file, ft, info) abort
     if empty(a:info) || empty(get(a:info, 'name', ''))
         return []
     endif
-    let l:root = substitute(a:root, '/\+$', '', '')
+    let l:root = substitute(a:root, '\m/\+$', '', '')
     let l:prefix = l:root . '/'
     let l:rel = strpart(a:file, 0, strlen(l:prefix)) ==# l:prefix
         \ ? strpart(a:file, strlen(l:prefix))
@@ -135,7 +135,7 @@ function! wplus#run#nearest#build_command(root, file, ft, info) abort
 
     if a:ft ==# 'go'
         let l:dir = fnamemodify(l:rel, ':h')
-        let l:pkg = (l:dir ==# '.' || empty(l:dir)) ? '.' : './' . substitute(l:dir, '^\./', '', '')
+        let l:pkg = (l:dir ==# '.' || empty(l:dir)) ? '.' : './' . substitute(l:dir, '\m^\./', '', '')
         return ['go', 'test', '-v', '-run', '^' . a:info.name . '$', l:pkg]
     elseif a:ft ==# 'python'
         let l:node = l:rel . (empty(get(a:info, 'class', '')) ? '' : '::' . a:info.class) . '::' . a:info.name
@@ -145,7 +145,7 @@ function! wplus#run#nearest#build_command(root, file, ft, info) abort
     elseif a:ft =~# '\v^(javascript|typescript|javascriptreact|typescriptreact)$'
         return ['npx', 'jest', l:rel, '-t', a:info.name]
     elseif a:ft ==# 'vim'
-        let l:short = substitute(fnamemodify(a:file, ':t:r'), '^test_', '', '')
+        let l:short = substitute(fnamemodify(a:file, ':t:r'), '\m^test_', '', '')
         return ['bash', l:root . '/test/run.sh', l:short]
     endif
     return []

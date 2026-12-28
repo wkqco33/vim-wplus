@@ -45,12 +45,12 @@ let g:wplus_run_use_terminal = get(g:, 'wplus_run_use_terminal', 1)
 
 function! s:expand_cmd(tpl, file) abort
     let l:stem = fnamemodify(a:file, ':t:r')   " filename without extension
-    let l:cmd = substitute(a:tpl, '%s', escape(shellescape(a:file), '\&~'), 'g')
-    let l:cmd = substitute(l:cmd, '%r', escape(shellescape(l:stem), '\&~'), 'g')
-    if l:cmd =~# '%o'
+    let l:cmd = substitute(a:tpl, '\m%s', escape(shellescape(a:file), '\&~'), 'g')
+    let l:cmd = substitute(l:cmd, '\m%r', escape(shellescape(l:stem), '\&~'), 'g')
+    if l:cmd =~# '\m%o'
         let l:output = tempname()
         let l:quoted = shellescape(l:output)
-        let l:cmd = substitute(l:cmd, '%o', escape(l:quoted, '\&~'), 'g')
+        let l:cmd = substitute(l:cmd, '\m%o', escape(l:quoted, '\&~'), 'g')
         " Run inside a POSIX subshell so cleanup + exit code work in quickfix
         " without terminating an interactive terminal buffer.
         let l:cmd = '( ' . l:cmd . '; rc=$?; rm -f ' . l:quoted . '; exit $rc )'

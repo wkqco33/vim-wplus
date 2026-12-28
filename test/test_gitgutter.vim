@@ -73,10 +73,8 @@ function! s:git(dir, args) abort
     try
         let l:job = job_start(['git', '-C', a:dir] + a:args,
             \ {'out_io': 'file', 'out_name': l:output, 'err_io': 'null', 'in_io': 'null'})
-        let l:start = reltime()
-        while job_status(l:job) ==# 'run' && reltimefloat(reltime(l:start)) < 2.0
-            sleep 10m
-        endwhile
+        let l:done = WaitUntil({-> job_status(l:job) !=# 'run'}, 2000)
+        call assert_true(l:done, 'git command should finish before timeout: ' . string(a:args))
         call assert_equal('dead', job_status(l:job), string(a:args))
         call assert_equal(0, job_info(l:job).exitval, string(a:args))
         return readfile(l:output)
@@ -88,10 +86,7 @@ endfunction
 function! s:refresh(bufnr) abort
     call wplus#gitgutter#refresh(a:bufnr)
     call wplus#gitgutter#refresh(a:bufnr)
-    let l:start = reltime()
-    while empty(getbufvar(a:bufnr, 'wplus_gitgutter_hunks', [])) && reltimefloat(reltime(l:start)) < 2.0
-        sleep 10m
-    endwhile
+    call WaitUntil({-> !empty(getbufvar(a:bufnr, 'wplus_gitgutter_hunks', []))}, 2000)
 endfunction
 
 function! Test_gitgutter_refresh_publishes_hunks_for_changed_file() abort

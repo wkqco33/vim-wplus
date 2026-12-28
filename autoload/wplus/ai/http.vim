@@ -21,7 +21,7 @@ function! wplus#ai#http#write_curl_config(headers) abort
     for l:header in a:headers
         " curl config syntax accepts one header per line. Escape backslashes
         " and quotes so provider values cannot change the config structure.
-        let l:value = substitute(substitute(l:header, '\\', '\\\\', 'g'), '"', '\\"', 'g')
+        let l:value = substitute(substitute(l:header, '\m\\', '\\\\', 'g'), '\m"', '\\"', 'g')
         call add(l:lines, 'header = "' . l:value . '"')
     endfor
     if writefile([], l:file) != 0

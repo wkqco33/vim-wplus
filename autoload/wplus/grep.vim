@@ -70,7 +70,7 @@ function! s:configure_grep() abort
 endfunction
 
 function! s:escape_regex(text) abort
-    return substitute(a:text, '[\\.^$*+?(){}|\[\]]', '\\&', 'g')
+    return substitute(a:text, '\m[\\.^$*+?(){}|\[\]]', '\\&', 'g')
 endfunction
 
 function! s:get_visual_text() abort
@@ -83,14 +83,14 @@ function! s:get_visual_text() abort
 
     let l:last_line = l:lines[-1]
     if &selection ==# 'inclusive'
-        let l:end_char_len = max([1, strlen(matchstr(l:last_line, '.', l:col_end - 1))])
+        let l:end_char_len = max([1, strlen(matchstr(l:last_line, '\m.', l:col_end - 1))])
         let l:end_bytes = l:col_end - 1 + l:end_char_len
     else
         let l:end_bytes = max([0, l:col_end - 1])
     endif
     let l:lines[-1] = strpart(l:last_line, 0, l:end_bytes)
     let l:lines[0]  = strpart(l:lines[0], max([0, l:col_start - 1]))
-    return trim(substitute(join(l:lines, "\n"), '\_s\+', ' ', 'g'))
+    return trim(substitute(join(l:lines, "\n"), '\m\_s\+', ' ', 'g'))
 endfunction
 
 function! s:add_to_history(query) abort

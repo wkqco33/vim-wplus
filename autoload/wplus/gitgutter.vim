@@ -30,10 +30,10 @@ function! s:parse_diff(lines) abort
     " otherwise be misread as content lines.
     let in_hunk = 0
     for line in a:lines
-        if line =~# '^@@'
+        if line =~# '\m^@@'
             let in_hunk = 1
             " @@ -old_start[,old_count] +new_start[,new_count] @@
-            let m = matchlist(line, '^@@ -\d\+\%(,\d\+\)\? +\(\d\+\)\%(,\(\d\+\)\)\? @@')
+            let m = matchlist(line, '\m^@@ -\d\+\%(,\d\+\)\? +\(\d\+\)\%(,\(\d\+\)\)\? @@')
             if !empty(m)
                 let new_lnum = str2nr(m[1])
             endif
@@ -72,11 +72,11 @@ function! s:parse_hunks(lines) abort
     let l:hunks = []
     let l:current = {}
     for l:line in a:lines
-        if l:line =~# '^@@'
+        if l:line =~# '\m^@@'
             if !empty(l:current)
                 call add(l:hunks, l:current)
             endif
-            let l:m = matchlist(l:line, '^@@ -\d\+\%(,\d\+\)\? +\(\d\+\)\%(,\(\d\+\)\)\? @@')
+            let l:m = matchlist(l:line, '\m^@@ -\d\+\%(,\d\+\)\? +\(\d\+\)\%(,\(\d\+\)\)\? @@')
             if !empty(l:m)
                 let l:current = {
                     \ 'new_start': str2nr(l:m[1]),

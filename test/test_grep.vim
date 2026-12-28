@@ -54,10 +54,7 @@ function! Test_grep_searches_project_files_with_ripgrep() abort
         execute 'lcd' fnameescape(l:dir)
         let g:wplus_grep_backend = 'rg'
         Wgrep palette needle
-        let l:start = reltime()
-        while empty(getqflist()) && reltimefloat(reltime(l:start)) < 2.0
-            sleep 10m
-        endwhile
+        call WaitUntil({-> !empty(getqflist())}, 2000)
         let l:matches = getqflist()
         call assert_equal(1, len(l:matches))
         if empty(l:matches) | return | endif

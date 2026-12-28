@@ -25,8 +25,8 @@ function! s:parse_diff_location(lines, lnum) abort
     let l:i = a:lnum - 1
     while l:i >= 0
         let l:line = a:lines[l:i]
-        if l:line =~# '^@@'
-            let l:m = matchlist(l:line, '^@@ -\d\+\%(,\d\+\)\? +\(\d\+\)')
+        if l:line =~# '\m^@@'
+            let l:m = matchlist(l:line, '\m^@@ -\d\+\%(,\d\+\)\? +\(\d\+\)')
             if !empty(l:m)
                 let l:hunk_idx = l:i
                 let l:new_start = str2nr(l:m[1])
@@ -55,11 +55,11 @@ function! s:parse_diff_location(lines, lnum) abort
     let l:i = l:hunk_idx
     while l:i >= 0
         let l:line = a:lines[l:i]
-        if l:line =~# '^+++ '
+        if l:line =~# '\m^+++ '
             if l:line ==# '+++ /dev/null'
                 return {}
             endif
-            let l:target_file = substitute(l:line, '^+++ [ab]/', '', '')
+            let l:target_file = substitute(l:line, '\m^+++ [ab]/', '', '')
             break
         endif
         let l:i -= 1

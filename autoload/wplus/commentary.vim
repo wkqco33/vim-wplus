@@ -32,7 +32,7 @@ endfunction
 
 function! s:comment_line(lnum, left, right) abort
     let l:line   = getline(a:lnum)
-    let l:indent = matchstr(l:line, '^\s*')
+    let l:indent = matchstr(l:line, '\m^\s*')
     let l:body   = strpart(l:line, strlen(l:indent))
     if empty(a:left) && !empty(a:right)
         call setline(a:lnum, l:indent . l:body . ' ' . a:right)

@@ -126,7 +126,7 @@ function! wplus#lsp#hover#content(contents, translate, filetype, server) abort
         let l:dict = type(l:item) == v:t_dict
         let l:value = l:dict ? get(l:item, 'value', v:null) : l:item
         if type(l:value) != v:t_string | continue | endif
-        let l:lines = split(l:value, "\n")
+        let l:lines = split(l:value, "\\m\n")
         let l:markdown = !l:dict || (get(l:item, 'kind', '') is# 'markdown' && !has_key(l:item, 'language'))
         if a:translate && l:markdown
             let l:offset = len(l:content.lines)
@@ -215,4 +215,225 @@ function! wplus#lsp#hover#apply(lines, spans, offset, response) abort
             \ . strpart(l:line, l:span.start + l:span.length)
     endfor
     return l:lines
+endfunction
+
+function! wplus#lsp#hover#cancel_auto_hover_timer() abort
+    if wplus#lsp#state#get('auto_hover_timer') > 0 && !empty(timer_info(wplus#lsp#state#get('auto_hover_timer')))
+        call timer_stop(wplus#lsp#state#get('auto_hover_timer'))
+    endif
+    call wplus#lsp#state#set('auto_hover_timer', -1)
+endfunction
+
+function! wplus#lsp#hover#close_auto_hover_popup() abort
+    if wplus#lsp#state#get('auto_hover_popup')
+        call wplus#lsp#hover#close_hover()
+    endif
+endfunction
+
+function! wplus#lsp#hover#cancel_hover_translation() abort
+    let l:request = get(wplus#lsp#state#get('hover_translation'), 'request', '')
+    call wplus#lsp#state#set('hover_translation', {})
+    if type(l:request) == v:t_string && !empty(l:request)
+        call wplus#ai#http#cancel_request(l:request)
+    endif
+endfunction
+
+function! wplus#lsp#hover#detach_hover_popup() abort
+    let l:winid = wplus#lsp#state#get('hover_winid')
+    call wplus#lsp#state#set('hover_winid', -1)
+    call wplus#lsp#hover#close_popup(l:winid)
+endfunction
+
+function! wplus#lsp#hover#close_hover() abort
+    call wplus#lsp#hover#cancel_hover_translation()
+    call wplus#lsp#hover#detach_hover_popup()
+    call wplus#lsp#state#set('auto_hover_popup', 0)
+    call wplus#lsp#state#set('hover_focused', 0)
+endfunction
+
+function! wplus#lsp#hover#on_hover_closed(winid, result) abort
+    if a:winid == wplus#lsp#state#get('hover_winid')
+        call wplus#lsp#state#set('hover_winid', -1)
+        call wplus#lsp#hover#close_hover()
+    endif
+endfunction
+
+function! wplus#lsp#hover#auto_hover_callback(timer) abort
+    call wplus#lsp#state#set('auto_hover_timer', -1)
+    if !get(g:, 'wplus_lsp_auto_hover', 1) || mode(1) !=# 'n'
+        return
+    endif
+    call wplus#lsp#hover#hover(1)
+endfunction
+
+function! wplus#lsp#hover#start_auto_hover_timer() abort
+    call wplus#lsp#state#set('auto_hover_timer', timer_start(g:wplus_lsp_hover_delay, function('wplus#lsp#hover#auto_hover_callback')))
+endfunction
+
+function! wplus#lsp#hover#schedule_auto_hover() abort
+    let l:__st_servers = wplus#lsp#state#get('servers')
+    call wplus#lsp#hover#cancel_auto_hover_timer()
+    call wplus#lsp#hover#close_auto_hover_popup()
+    if !get(g:, 'wplus_lsp_auto_hover', 1) || mode(1) !=# 'n'
+        return
+    endif
+    if wplus#lsp#state#get('hover_focused') && wplus#lsp#state#get('hover_winid') != -1 && !empty(popup_getpos(wplus#lsp#state#get('hover_winid')))
+        return
+    endif
+    if !has_key(l:__st_servers, &filetype)
+        return
+    endif
+    call wplus#lsp#hover#start_auto_hover_timer()
+endfunction
+
+function! wplus#lsp#hover#_hover_filter(winid, key) abort
+    if a:winid != wplus#lsp#state#get('hover_winid') | return 0 | endif
+    if a:key ==# 'q' || a:key ==# "\<Esc>" || a:key ==# "\<C-c>"
+        call wplus#lsp#hover#close_hover()
+        return 1
+    elseif a:key ==# 'j' || a:key ==# "\<Down>" || a:key ==# "\<C-n>"
+        silent! call win_execute(a:winid, "normal! \<C-e>")
+    elseif a:key ==# 'k' || a:key ==# "\<Up>" || a:key ==# "\<C-p>"
+        silent! call win_execute(a:winid, "normal! \<C-y>")
+    elseif a:key ==# "\<C-d>"
+        silent! call win_execute(a:winid, "normal! \<C-d>")
+    elseif a:key ==# "\<C-u>"
+        silent! call win_execute(a:winid, "normal! \<C-u>")
+    elseif a:key ==# 'g'
+        silent! call win_execute(a:winid, 'normal! gg')
+    elseif a:key ==# 'G'
+        silent! call win_execute(a:winid, 'normal! G')
+    endif
+    return 1
+endfunction
+
+function! wplus#lsp#hover#focus_hover_popup() abort
+    if empty(wplus#lsp#state#get('hover_lines')) || !exists('*popup_create') | return | endif
+    call wplus#lsp#hover#detach_hover_popup()
+    let l:maxw = min([80, max([30, &columns - 6])])
+    let l:maxh = min([20, max([5, &lines - 6])])
+    call wplus#lsp#state#set('hover_winid', popup_create(wplus#lsp#state#get('hover_lines'), wplus#util#popup_options({
+        \ 'title': ' Hover (j/k scroll, q/Esc close) ',
+        \ 'line': 'cursor-1',
+        \ 'col': 'cursor',
+        \ 'maxwidth': l:maxw,
+        \ 'maxheight': l:maxh,
+        \ 'scrollbar': 1,
+        \ 'filter': 'wplus#lsp#hover#_hover_filter',
+        \ 'callback': function('wplus#lsp#hover#on_hover_closed'),
+        \ 'mapping': 0,
+        \ })))
+    call wplus#lsp#state#set('auto_hover_popup', 0)
+    call wplus#lsp#state#set('hover_focused', 1)
+endfunction
+
+function! wplus#lsp#hover#hover(...) abort
+    let l:__st_servers = wplus#lsp#state#get('servers')
+    let l:tag = a:0 && a:1 ? 'auto_hover' : ''
+    if empty(l:tag)
+        call wplus#lsp#hover#cancel_auto_hover_timer()
+        if wplus#lsp#state#get('hover_winid') != -1 && !empty(popup_getpos(wplus#lsp#state#get('hover_winid'))) && !wplus#lsp#state#get('hover_focused') && !empty(wplus#lsp#state#get('hover_lines'))
+            call wplus#lsp#hover#focus_hover_popup()
+            return
+        endif
+    endif
+    call wplus#lsp#server#flush_changes(bufnr('%'))
+    let l:ft = &filetype
+    if !has_key(l:__st_servers, l:ft) | return | endif
+    let l:uri = wplus#lsp#protocol#get_buf_uri(bufnr('%'))
+    if empty(l:uri) | return | endif
+    call wplus#lsp#rpc#send(l:ft, 'textDocument/hover', {
+        \ 'textDocument': {'uri': l:uri},
+        \ 'position': wplus#lsp#protocol#cursor_lsp_position(),
+        \ }, 0, 1, l:tag)
+endfunction
+
+function! wplus#lsp#hover#apply_hover_translation(context, response) abort
+    if wplus#lsp#state#get('hover_translation') isnot a:context | return | endif
+    call wplus#lsp#state#set('hover_translation', {})
+    if g:wplus_lsp_hover_translate isnot# 1 || !get(g:, 'wplus_ai_enabled', 1)
+        \ || [win_getid(), bufnr('%'), b:changedtick, getpos('.')] != a:context.location
+        \ || empty(popup_getpos(wplus#lsp#state#get('hover_winid')))
+        call wplus#lsp#rpc#log(&filetype, 'HOVER_SKIP', 'translation dropped: popup closed or buffer/cursor changed')
+        return
+    endif
+    let l:lines = wplus#lsp#hover#apply(wplus#lsp#state#get('hover_lines'), a:context.spans, a:context.offset, a:response)
+    if empty(l:lines)
+        call wplus#lsp#rpc#log(&filetype, 'HOVER_SKIP', 'translation rejected: response is not a matching JSON string array')
+        return
+    endif
+    call wplus#lsp#state#set('hover_lines', l:lines)
+    call popup_settext(wplus#lsp#state#get('hover_winid'), wplus#lsp#state#get('hover_lines'))
+endfunction
+
+function! wplus#lsp#hover#translate_hover(content, offset) abort
+    if empty(a:content.spans)
+        call wplus#lsp#rpc#log(&filetype, 'HOVER_SKIP', 'translation skipped: no prose span in the hover body')
+        return
+    endif
+    if wplus#ai#security#is_sensitive_hover(join(a:content.lines, "\n"))
+        call wplus#lsp#rpc#log(&filetype, 'HOVER_SKIP', 'translation blocked: secret file name or credential-like hover text')
+        return
+    endif
+    let l:context = {
+        \ 'location': [win_getid(), bufnr('%'), b:changedtick, getpos('.')],
+        \ 'spans': a:content.spans,
+        \ 'offset': a:offset,
+        \ }
+    call wplus#lsp#state#set('hover_translation', l:context)
+    let l:fragments = map(copy(a:content.spans), 'v:val.text')
+    let l:context.request = wplus#ai#translate_hover(l:fragments, function('wplus#lsp#hover#apply_hover_translation', [l:context]))
+    if empty(l:context.request)
+        call wplus#lsp#rpc#log(&filetype, 'HOVER_SKIP', 'translation not started: AI disabled, provider model/key missing, or request rejected')
+    endif
+endfunction
+
+function! wplus#lsp#hover#show_hover(result, is_auto, server) abort
+    if a:is_auto
+        if mode(1) !=# 'n' | return | endif
+        if exists('*popup_list')
+            let l:others = filter(popup_list(), "v:val != wplus#lsp#state#get('hover_winid')")
+            if !empty(l:others) | return | endif
+        endif
+    endif
+    if type(a:result) != v:t_dict || !has_key(a:result, 'contents') | return | endif
+    let l:translate = g:wplus_lsp_hover_translate is# 1 && get(g:, 'wplus_ai_enabled', 1)
+    let l:content = wplus#lsp#hover#content(a:result.contents, l:translate, &l:filetype, a:server)
+    let l:lines = l:content.lines
+    if empty(l:lines) | return | endif
+    let l:line_diags = get(get(b:, 'wplus_lsp_diags', {}), line('.'), [])
+    if !empty(l:line_diags)
+        let l:diag_header = []
+        for l:d in l:line_diags
+            let l:st = wplus#lsp#diagnostics#diag_style(get(l:d, 'sev', 4))
+            let l:first = trim(get(split(get(l:d, 'msg', ''), "\\m\n"), 0, ''))
+            if !empty(l:first)
+                call add(l:diag_header, '[' . l:st.label . '] ' . l:first)
+            endif
+        endfor
+        if !empty(l:diag_header)
+            call add(l:diag_header, repeat('─', 24))
+            let l:lines = l:diag_header + l:lines
+        endif
+    endif
+    call wplus#lsp#hover#close_hover()
+    call wplus#lsp#state#set('hover_lines', l:lines)
+    call wplus#lsp#state#set('hover_winid', popup_create(l:lines, wplus#util#popup_options({
+        \ 'line': 'cursor-1',
+        \ 'col': 'cursor',
+        \ 'moved': 'any',
+        \ 'callback': function('wplus#lsp#hover#on_hover_closed'),
+        \ 'maxwidth': min([80, max([30, &columns - 6])]),
+        \ 'maxheight': min([20, max([5, &lines - 6])]),
+        \ })))
+    call wplus#lsp#state#set('auto_hover_popup', a:is_auto)
+    if wplus#lsp#state#get('hover_winid') > 0 && l:translate
+        call wplus#lsp#hover#translate_hover(l:content, len(l:lines) - len(l:content.lines))
+    endif
+endfunction
+
+function! wplus#lsp#hover#close_popup(winid) abort
+    if a:winid != -1 && popup_getoptions(a:winid) != {}
+        call popup_close(a:winid)
+    endif
 endfunction

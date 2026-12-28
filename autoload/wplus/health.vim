@@ -92,11 +92,11 @@ endfunction
 
 function! s:mode_matches(map_mode, target) abort
     if a:map_mode ==# ' '
-        return a:target =~# '\C^[nxso]$'
+        return a:target =~# '\m\C^[nxso]$'
     elseif a:map_mode ==# '!'
-        return a:target =~# '\C^[ic]$'
+        return a:target =~# '\m\C^[ic]$'
     elseif a:map_mode ==# 'v'
-        return a:target =~# '\C^[xs]$'
+        return a:target =~# '\m\C^[xs]$'
     endif
     return stridx(a:map_mode, a:target) >= 0
 endfunction
@@ -117,9 +117,9 @@ function! s:collect(mode) abort
         return l:out
     endif
 
-    let l:lines = split(execute(a:mode ==# 'n' ? 'nmap' : a:mode . 'map'), "\n")
+    let l:lines = split(execute(a:mode ==# 'n' ? 'nmap' : a:mode . 'map'), "\\m\n")
     for l:line in l:lines
-        let l:parts = matchlist(l:line, '^\S*\s\+\(\S\+\)\s\+[*&@ ]*\(.*\)$')
+        let l:parts = matchlist(l:line, '\m^\S*\s\+\(\S\+\)\s\+[*&@ ]*\(.*\)$')
         if empty(l:parts) | continue | endif
         call add(l:out, {
             \ 'lhs': l:parts[1],
@@ -132,10 +132,10 @@ endfunction
 
 function! s:is_internal(entry) abort
     for l:s in [a:entry.lhs, a:entry.display]
-        if l:s =~# "^\<Plug>" || l:s =~# "^\<SNR>"
+        if l:s =~# "\\m^\<Plug>" || l:s =~# "\\m^\<SNR>"
             return 1
         endif
-        if l:s =~# '^<Plug>' || l:s =~# '^<SNR>'
+        if l:s =~# '\m^<Plug>' || l:s =~# '\m^<SNR>'
             return 1
         endif
     endfor
@@ -222,7 +222,7 @@ endfunction
 function! wplus#health#unknown_options() abort
     let l:unknown = []
     for [l:key, l:val] in items(g:)
-        if l:key =~# '^wplus_' && index(s:known_options, l:key) == -1
+        if l:key =~# '\m^wplus_' && index(s:known_options, l:key) == -1
             call add(l:unknown, l:key)
         endif
     endfor

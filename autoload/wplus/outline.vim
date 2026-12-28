@@ -66,15 +66,15 @@ function! s:get_symbols_ctags(file) abort
     let l:syms = []
     for l:line in l:raw
         if l:line[0] ==# '!' | continue | endif
-        let l:parts = split(l:line, "\t")
+        let l:parts = split(l:line, "\\m\t")
         if len(l:parts) < 3 | continue | endif
         let l:name = l:parts[0]
         let l:lnum = 0
         let l:kind = '?'
         for l:field in l:parts[3:]
-            if l:field =~# '^line:'
+            if l:field =~# '\m^line:'
                 let l:lnum = str2nr(l:field[5:])
-            elseif l:field =~# '^kind:'
+            elseif l:field =~# '\m^kind:'
                 let l:kind = l:field[5:]
             elseif len(l:field) == 1
                 let l:kind = l:field

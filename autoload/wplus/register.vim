@@ -9,8 +9,8 @@ let s:popup_id = -1
 " ── helpers ───────────────────────────────────────────────────────────────
 
 function! s:truncate(str, width) abort
-    let l:s = substitute(a:str, '\n', '↵ ', 'g')
-    let l:s = substitute(l:s, '\t', '→', 'g')
+    let l:s = substitute(a:str, '\m\n', '↵ ', 'g')
+    let l:s = substitute(l:s, '\m\t', '→', 'g')
     return len(l:s) > a:width ? l:s[: a:width - 2] . '…' : l:s
 endfunction
 

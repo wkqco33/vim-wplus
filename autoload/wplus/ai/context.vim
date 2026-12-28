@@ -306,7 +306,7 @@ endfunction
 function! wplus#ai#context#is_in_comment() abort
     try
         let l:syn = synIDattr(synID(line('.'), col('.'), 1), 'name')
-        return l:syn =~? 'comment' ? v:true : v:false
+        return l:syn =~? '\mcomment' ? v:true : v:false
     catch
         return v:false
     endtry
@@ -316,7 +316,7 @@ function! s:strip_root_prefix(path, root) abort
     if empty(a:path) || empty(a:root)
         return ''
     endif
-    let l:prefix = substitute(a:root, '/\+$', '', '') . '/'
+    let l:prefix = substitute(a:root, '\m/\+$', '', '') . '/'
     if strpart(a:path, 0, strlen(l:prefix)) ==# l:prefix
         return strpart(a:path, strlen(l:prefix))
     endif
@@ -436,7 +436,7 @@ function! wplus#ai#context#get_nearby_diagnostics(line_nr, ...) abort
                 continue
             endif
             let l:raw_msg = get(l:d, 'msg', get(l:d, 'text', ''))
-            let l:msg = trim(substitute(l:raw_msg, '\_s\+', ' ', 'g'))
+            let l:msg = trim(substitute(l:raw_msg, '\m\_s\+', ' ', 'g'))
             if empty(l:msg) || wplus#ai#security#is_sensitive_content(l:msg)
                 continue
             endif

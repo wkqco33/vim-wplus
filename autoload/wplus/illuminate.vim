@@ -61,7 +61,7 @@ function! s:do_illuminate() abort
         return
     endif
     let s:last_word = word
-    if word =~# '^\w\+$'
+    if word =~# '\m^\w\+$'
         call s:apply(word)
     else
         call s:clear()

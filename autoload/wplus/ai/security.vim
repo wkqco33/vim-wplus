@@ -8,7 +8,7 @@ let g:autoloaded_wplus_ai_security = 1
 " untrusted input and must never be allowed to contain terminal/Vim controls.
 function! wplus#ai#security#sanitize_text(content) abort
     let l:out = []
-    for l:ch in split(a:content, '\zs')
+    for l:ch in split(a:content, '\m\zs')
         let l:n = char2nr(l:ch)
         if l:n == 9 || l:n == 10 || (l:n > 31 && l:n != 127)
             call add(l:out, l:ch)
@@ -20,14 +20,14 @@ endfunction
 function! wplus#ai#security#clean_suggest_content(content) abort
     let l:txt = wplus#ai#security#sanitize_text(a:content)
     " Remove completed <think>...</think> and <thought>...</thought> tags
-    let l:txt = substitute(l:txt, '<\%(think\|thought\)\_.\{-}</\%(think\|thought\)>', '', 'g')
+    let l:txt = substitute(l:txt, '\m<\%(think\|thought\)\_.\{-}</\%(think\|thought\)>', '', 'g')
     " Remove unclosed <think> or <thought> tags to the end
-    let l:txt = substitute(l:txt, '<\%(think\|thought\)\_.*$', '', 'g')
+    let l:txt = substitute(l:txt, '\m<\%(think\|thought\)\_.*$', '', 'g')
     " Remove markdown code blocks
-    let l:txt = substitute(l:txt, '```.*\n', '', 'g')
-    let l:txt = substitute(l:txt, '```', '', 'g')
+    let l:txt = substitute(l:txt, '\m```.*\n', '', 'g')
+    let l:txt = substitute(l:txt, '\m```', '', 'g')
     " Chat models occasionally echo the prompt markers.
-    let l:txt = substitute(l:txt, '\C<CURSOR>\|</\=CODE>', '', 'g')
+    let l:txt = substitute(l:txt, '\m\C<CURSOR>\|</\=CODE>', '', 'g')
     " Keep all response whitespace. A leading newline is often the actual
     " insertion point (for example when completing the next indented line),
     " and indentation must survive acceptance. Use trim() only for checks.
@@ -49,9 +49,9 @@ function! wplus#ai#security#trim_suggest_content(content, suffix, prefix) abort
         return ''
     endif
 
-    let l:prefix_tail = matchstr(a:prefix, '[^\n]*$')
-    let l:prefix_indent = matchstr(l:prefix_tail, '^\s*')
-    let l:prefix_code = substitute(l:prefix_tail, '^\s*', '', '')
+    let l:prefix_tail = matchstr(a:prefix, '\m[^\n]*$')
+    let l:prefix_indent = matchstr(l:prefix_tail, '\m^\s*')
+    let l:prefix_code = substitute(l:prefix_tail, '\m^\s*', '', '')
     if !empty(l:prefix_code) && strpart(l:txt, 0, strlen(l:prefix_indent . l:prefix_code)) ==# l:prefix_indent . l:prefix_code
         let l:txt = strpart(l:txt, strlen(l:prefix_indent . l:prefix_code))
     elseif !empty(l:prefix_code) && strpart(l:txt, 0, strlen(l:prefix_code)) ==# l:prefix_code
@@ -64,7 +64,7 @@ function! wplus#ai#security#trim_suggest_content(content, suffix, prefix) abort
         return ''
     endif
 
-    let l:suffix_lines = split(a:suffix, '\n', 1)
+    let l:suffix_lines = split(a:suffix, '\m\n', 1)
     let l:first_suffix = ''
     for l:line in l:suffix_lines
         if !empty(trim(l:line))
@@ -73,7 +73,7 @@ function! wplus#ai#security#trim_suggest_content(content, suffix, prefix) abort
         endif
     endfor
     if !empty(l:first_suffix)
-        let l:lines = split(l:txt, '\n', 1)
+        let l:lines = split(l:txt, '\m\n', 1)
         for l:i in range(0, len(l:lines) - 1)
             if trim(l:lines[l:i]) ==# l:first_suffix
                 let l:lines = l:i > 0 ? l:lines[: l:i - 1] : []
@@ -90,7 +90,7 @@ endfunction
 " closer, so drop the longest tail of the insertion that is a prefix of the
 " rest of the current line.
 function! s:trim_suffix_overlap(txt, line_suffix) abort
-    if empty(a:line_suffix) || a:txt =~# '\n'
+    if empty(a:line_suffix) || a:txt =~# '\m\n'
         return a:txt
     endif
     let l:max = min([strlen(a:txt), strlen(a:line_suffix)])
@@ -121,13 +121,13 @@ endfunction
 function! wplus#ai#security#clean_commit_message(content) abort
     let l:txt = wplus#ai#security#sanitize_text(a:content)
     " Remove completed <think>...</think> and <thought>...</thought> tags
-    let l:txt = substitute(l:txt, '<\%(think\|thought\)\_.\{-}</\%(think\|thought\)>', '', 'g')
+    let l:txt = substitute(l:txt, '\m<\%(think\|thought\)\_.\{-}</\%(think\|thought\)>', '', 'g')
     " Remove unclosed <think> or <thought> tags to the end
-    let l:txt = substitute(l:txt, '<\%(think\|thought\)\_.*$', '', 'g')
+    let l:txt = substitute(l:txt, '\m<\%(think\|thought\)\_.*$', '', 'g')
     " Remove markdown code blocks (e.g. ```gitcommit ... ```)
     let l:txt = substitute(l:txt, '\v^```%(gitcommit|text|markdown)?\s*\n', '', 'g')
     let l:txt = substitute(l:txt, '\v\n```\s*$', '', 'g')
-    let l:txt = substitute(l:txt, '```', '', 'g')
+    let l:txt = substitute(l:txt, '\m```', '', 'g')
     return trim(l:txt)
 endfunction
 
@@ -138,7 +138,7 @@ let s:STANDALONE_TOKEN_RE = '\v%(<(AKIA|ASIA)[A-Z0-9]{16}>|<(gh[pousr]|github_pa
 " Pure substring patterns (*token*) are skipped: they also match ordinary
 " source files such as tokenizer.py and would silently disable AI features.
 function! s:matches_secret_file_pattern(text, pattern) abort
-    if empty(a:pattern) || a:pattern =~# '^\*[^*]*\*$'
+    if empty(a:pattern) || a:pattern =~# '\m^\*[^*]*\*$'
         return 0
     endif
     if exists('*glob2regpat')
@@ -191,15 +191,15 @@ function! wplus#ai#security#is_sensitive_content(text) abort
     if get(g:, 'wplus_ai_allow_sensitive_context', 0)
         return 0
     endif
-    for l:line in split(a:text, "\n", 1)
+    for l:line in split(a:text, "\\m\n", 1)
         " Match private key envelopes even when truncated or PGP-armored
         if l:line =~? '\v-----BEGIN\s+%(RSA |EC |OPENSSH |DSA |PGP )?PRIVATE KEY'
             return 1
         endif
-        if l:line =~? '\cauthorization:\s*bearer\s\+\S\{16,}' || l:line =~? '\cbearer\s\+[A-Za-z0-9._~-]\{16,}'
+        if l:line =~? '\m\cauthorization:\s*bearer\s\+\S\{16,}' || l:line =~? '\m\cbearer\s\+[A-Za-z0-9._~-]\{16,}'
             return 1
         endif
-        if l:line =~# s:STANDALONE_TOKEN_RE && l:line !~? 'your-\|example\|placeholder\|not-a-real-key'
+        if l:line =~# s:STANDALONE_TOKEN_RE && l:line !~? '\myour-\|example\|placeholder\|not-a-real-key'
             return 1
         endif
         " Check credential keyword assignments (api_key, secret_key, password, aws credentials)
@@ -281,22 +281,22 @@ function! s:extract_credential_rhs_value(line) abort
     let l:raw = trim(l:parts[1])
 
     " Single-quoted literal: 'secret_value' [optional comment]
-    let l:sq = matchlist(l:raw, "^'\\([^']*\\)'")
+    let l:sq = matchlist(l:raw, "\\m^'\\([^']*\\)'")
     if !empty(l:sq)
         return {'value': l:sq[1], 'quoted': 1}
     endif
 
     " Double-quoted literal: "secret_value" [optional comment]
-    let l:dq = matchlist(l:raw, '^"\([^"]*\)"')
+    let l:dq = matchlist(l:raw, '\m^"\([^"]*\)"')
     if !empty(l:dq)
         return {'value': l:dq[1], 'quoted': 1}
     endif
 
     " Unquoted identifier / expression / reference: strip trailing inline comments & punctuation
-    let l:val = substitute(l:raw, '\s*#.*$', '', '')
-    let l:val = substitute(l:val, '\s*//.*$', '', '')
-    let l:val = substitute(l:val, '\s*".*$', '', '')
-    let l:val = substitute(l:val, '[,;]\s*$', '', '')
+    let l:val = substitute(l:raw, '\m\s*#.*$', '', '')
+    let l:val = substitute(l:val, '\m\s*//.*$', '', '')
+    let l:val = substitute(l:val, '\m\s*".*$', '', '')
+    let l:val = substitute(l:val, '\m[,;]\s*$', '', '')
     return {'value': trim(l:val), 'quoted': 0}
 endfunction
 
@@ -310,35 +310,35 @@ function! s:value_is_literal_secret(value, quoted) abort
         return 0
     endif
     " Documented / example / placeholder values.
-    if a:value =~? 'your-\|example\|placeholder\|secret-api-key\|not-a-real-key\|allowed-by-explicit-override\|sk-\.\.\.'
+    if a:value =~? '\myour-\|example\|placeholder\|secret-api-key\|not-a-real-key\|allowed-by-explicit-override\|sk-\.\.\.'
         return 0
     endif
     " Credential formats must be checked before treating snake_case or
     " uppercase identifiers as references. Several real tokens use exactly
     " those shapes (for example AWS access-key IDs and GitHub PATs).
-    if a:value =~# '^AKIA[A-Z0-9]\{16}$' || a:value =~# '^ASIA[A-Z0-9]\{16}$'
-                \ || a:value =~? '^gh[pousr]_[A-Za-z0-9_]\{20,}$'
-                \ || a:value =~? '^github_pat_[A-Za-z0-9_+]\{20,}$'
-                \ || a:value =~? '^glpat-[A-Za-z0-9_-]\{20,}$'
-                \ || a:value =~? '^xox[baprs]-[A-Za-z0-9-]\{20,}$'
+    if a:value =~# '\m^AKIA[A-Z0-9]\{16}$' || a:value =~# '\m^ASIA[A-Z0-9]\{16}$'
+                \ || a:value =~? '\m^gh[pousr]_[A-Za-z0-9_]\{20,}$'
+                \ || a:value =~? '\m^github_pat_[A-Za-z0-9_+]\{20,}$'
+                \ || a:value =~? '\m^glpat-[A-Za-z0-9_-]\{20,}$'
+                \ || a:value =~? '\m^xox[baprs]-[A-Za-z0-9-]\{20,}$'
         return 1
     endif
     " Shell / environment variable references ($VAR).
-    if a:value =~# '^\$'
+    if a:value =~# '\m^\$'
         return 0
     endif
     if !a:quoted
         " Variable/function references: dotted member access (cfg.password,
         " settings.API_KEY), subscript/env lookups (os.environ["X"]), and function
         " calls (get_password_from_vault(), secrets.token_hex(32)).
-        if a:value =~# '\.' || a:value =~# '\[' || a:value =~# '\c^[a-z_][a-z0-9_]*(\s*'
+        if a:value =~# '\m\.' || a:value =~# '\m\[' || a:value =~# '\m\c^[a-z_][a-z0-9_]*(\s*'
             return 0
         endif
         " A bare identifier that looks like a variable/constant name (snake_case or
         " ALL_CAPS) is a reference, not a literal secret. Genuine literals almost
         " always contain mixed case/digits/symbols or a leading non-letter.
-        if a:value =~# '^[A-Za-z_][A-Za-z0-9_]*$'
-            if a:value =~# '_' || a:value =~# '^[A-Z][A-Z0-9]*$'
+        if a:value =~# '\m^[A-Za-z_][A-Za-z0-9_]*$'
+            if a:value =~# '\m_' || a:value =~# '\m^[A-Z][A-Z0-9]*$'
                 return 0
             endif
         endif

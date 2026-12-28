@@ -64,7 +64,7 @@ function! s:glob_to_regex(pat) abort
             let l:close = stridx(a:pat, '}', l:i + 1)
             if l:close > l:i
                 let l:inner = strpart(a:pat, l:i + 1, l:close - l:i - 1)
-                let l:alts = map(split(l:inner, ',', 1), 's:glob_to_regex(v:val)')
+                let l:alts = map(split(l:inner, '\m,', 1), 's:glob_to_regex(v:val)')
                 let l:out .= '\%(' . join(l:alts, '\|') . '\)'
                 let l:i = l:close + 1
                 continue
@@ -94,8 +94,8 @@ endfunction
 
 function! wplus#editorconfig#match(glob, relpath) abort
     if empty(a:glob) || empty(a:relpath) | return 0 | endif
-    let l:pat = substitute(a:glob, '^/', '', '')
-    let l:rel = substitute(substitute(a:relpath, '\\', '/', 'g'), '^/', '', '')
+    let l:pat = substitute(a:glob, '\m^/', '', '')
+    let l:rel = substitute(substitute(a:relpath, '\m\\', '/', 'g'), '\m^/', '', '')
     let l:target = stridx(l:pat, '/') >= 0 ? l:rel : fnamemodify(l:rel, ':t')
     let l:regex = '\m^' . s:glob_to_regex(l:pat) . '$'
     return l:target =~# l:regex

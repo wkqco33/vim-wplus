@@ -15,7 +15,7 @@ let s:loaded_root = ''
 function! s:harpoon_file() abort
     let l:root = wplus#root#find_root()
     if empty(l:root) | let l:root = getcwd() | endif
-    let l:safe = substitute(l:root, '[/\\:*?"<>|]', '_', 'g')
+    let l:safe = substitute(l:root, '\m[/\\:*?"<>|]', '_', 'g')
     let l:dir = expand('~/.vim/harpoon')
     if !isdirectory(l:dir) | call mkdir(l:dir, 'p') | endif
     return l:dir . '/' . l:safe . '.json'
@@ -123,7 +123,7 @@ function! wplus#harpoon#list() abort
 endfunction
 
 function! s:jump_from_list(item) abort
-    let l:m = matchlist(a:item, '^\(\d\+\)')
+    let l:m = matchlist(a:item, '\m^\(\d\+\)')
     if !empty(l:m)
         call wplus#harpoon#jump(str2nr(l:m[1]))
     endif

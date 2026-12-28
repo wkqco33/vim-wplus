@@ -13,16 +13,7 @@ let s:last_suggest_error = ''
 let s:last_suggest_error_at = 0
 
 function! wplus#ai#suggest#setup() abort
-    if empty(prop_type_get('WplusAISuggest'))
-        if !hlexists('WplusAISuggest')
-            if hlexists('Comment')
-                highlight default link WplusAISuggest Comment
-            else
-                highlight default WplusAISuggest ctermfg=244 guifg=#7c6f64
-            endif
-        endif
-        call prop_type_add('WplusAISuggest', {'highlight': 'WplusAISuggest'})
-    endif
+    call wplus#ai#suggest#render#ensure_ui()
 
     if g:wplus_ai_suggest_enabled
         call s:enable_autocmds()
@@ -42,58 +33,8 @@ function! s:enable_autocmds() abort
 endfunction
 
 function! wplus#ai#suggest#show() abort
-    let l:bufnr = s:suggest_bufnr
-
-    if empty(prop_type_get('WplusAISuggest'))
-        if !hlexists('WplusAISuggest')
-            if hlexists('Comment')
-                highlight default link WplusAISuggest Comment
-            else
-                highlight default WplusAISuggest ctermfg=244 guifg=#7c6f64
-            endif
-        endif
-        call prop_type_add('WplusAISuggest', {'highlight': 'WplusAISuggest'})
-    endif
-
-    if bufloaded(l:bufnr)
-        silent! call prop_remove({'type': 'WplusAISuggest', 'all': 1, 'bufnr': l:bufnr})
-    endif
-
-    if empty(s:suggest_content) | return | endif
-    if !bufloaded(l:bufnr) | return | endif
-
-    let l:lines = split(s:suggest_content, "\n", 1)
-    let l:line = s:suggest_line
-    let l:col  = s:suggest_col
-
-    try
-        if !empty(l:lines[0])
-            call prop_add(l:line, l:col, {
-                \ 'type': 'WplusAISuggest',
-                \ 'bufnr': l:bufnr,
-                \ 'text': l:lines[0],
-                \ 'id': 1,
-                \ })
-        endif
-
-        let l:i = 1
-        while l:i < len(l:lines)
-            let l:text = l:lines[l:i]
-            if empty(l:text) | let l:text = ' ' | endif
-            call prop_add(l:line, 0, {
-                \ 'type': 'WplusAISuggest',
-                \ 'bufnr': l:bufnr,
-                \ 'text': l:text,
-                \ 'text_align': 'below',
-                \ 'id': 1 + l:i,
-                \ })
-            let l:i += 1
-        endwhile
-
-        redraw
-    catch
-        call s:suggest_debug('failed to render ghost text: ' . v:exception)
-    endtry
+    call wplus#ai#suggest#render#show(
+        \ s:suggest_content, s:suggest_bufnr, s:suggest_line, s:suggest_col)
 endfunction
 
 function! wplus#ai#suggest#dismiss() abort
@@ -110,9 +51,7 @@ function! s:clear_suggestion() abort
     let s:suggest_line = 0
     let s:suggest_col = 0
     let s:suggest_bufnr = 0
-    if l:bufnr > 0 && bufloaded(l:bufnr)
-        silent! call prop_remove({'type': 'WplusAISuggest', 'all': 1, 'bufnr': l:bufnr})
-    endif
+    call wplus#ai#suggest#render#clear(l:bufnr)
 endfunction
 
 function! s:stop_timer() abort
@@ -124,53 +63,14 @@ endfunction
 
 " Return the part of a:content left after the user typed a:typed, '' when the
 " suggestion was typed completely, or v:null when the input diverged.
-function! s:advance(content, typed) abort
-    if empty(a:typed)
-        return a:content
-    endif
-    if strpart(a:content, 0, strlen(a:typed)) !=# a:typed
-        return v:null
-    endif
-    return strpart(a:content, strlen(a:typed))
-endfunction
-
 " Text typed on the anchor line since (lnum, col), or v:null when the cursor
 " left the line or moved before the anchor.
-function! s:typed_since(lnum, col) abort
-    if line('.') != a:lnum || col('.') < a:col
-        return v:null
-    endif
-    return strpart(getline('.'), a:col - 1, col('.') - a:col)
-endfunction
-
-function! s:insert_text_at_cursor(content) abort
-    let l:lines = split(wplus#ai#security#sanitize_text(a:content), "\n", 1)
-    if empty(l:lines) | return | endif
-    let l:lnum = line('.')
-    let l:byte = col('.') - 1
-    let l:current = getline(l:lnum)
-    let l:prefix = strpart(l:current, 0, l:byte)
-    let l:suffix = strpart(l:current, l:byte)
-    let l:replacement = copy(l:lines)
-    let l:replacement[0] = l:prefix . l:replacement[0]
-    let l:replacement[-1] .= l:suffix
-    call setline(l:lnum, l:replacement[0])
-    if len(l:replacement) > 1
-        call appendbufline(bufnr('%'), l:lnum, l:replacement[1:])
-    endif
-    call cursor(l:lnum + len(l:replacement) - 1, strlen(l:replacement[-1]) - strlen(l:suffix) + 1)
-endfunction
-
 " Accepting returns a <Cmd> call instead of the text itself. Replaying the
 " text as typed keys ran autoindent on every <CR> (doubling indentation the
 " model already produced) and triggered indentkeys/textwidth/abbreviations.
 " The work happens in the <Cmd> call because, when keys arrive faster than
 " Vim processes them, characters typed just before the accept key are not in
 " the buffer yet while the <expr> mapping is evaluated.
-function! s:accept_keys(mode) abort
-    return "\<Cmd>call wplus#ai#suggest#apply_pending('" . a:mode . "')\<CR>"
-endfunction
-
 " Re-align the suggestion with the cursor. TextChangedI does not run for
 " every key of fast or queued input, so the suggestion may still be anchored
 " before text the user already typed. Returns 0 (and drops the suggestion)
@@ -183,8 +83,8 @@ function! s:sync_with_cursor() abort
         call s:clear_suggestion()
         return 0
     endif
-    let l:typed = s:typed_since(s:suggest_line, s:suggest_col)
-    let l:rest = type(l:typed) == v:t_string ? s:advance(s:suggest_content, l:typed) : v:null
+    let l:typed = wplus#ai#suggest#text#typed_since(s:suggest_line, s:suggest_col)
+    let l:rest = type(l:typed) == v:t_string ? wplus#ai#suggest#text#advance(s:suggest_content, l:typed) : v:null
     if type(l:rest) != v:t_string || empty(l:rest)
         call s:clear_suggestion()
         return 0
@@ -198,7 +98,7 @@ function! wplus#ai#suggest#accept() abort
     if empty(s:suggest_content)
         return "\<Tab>"
     endif
-    return s:accept_keys('all')
+    return wplus#ai#suggest#text#accept_keys('all')
 endfunction
 
 " Insert the whole suggestion ('all') or its next word ('word'). Runs from
@@ -221,7 +121,7 @@ function! wplus#ai#suggest#apply_pending(...) abort
     if empty(l:text)
         return
     endif
-    call s:insert_text_at_cursor(l:text)
+    call wplus#ai#suggest#text#insert_text_at_cursor(l:text)
     if !empty(s:suggest_content)
         " Word acceptance: re-anchor the remaining suggestion at the cursor.
         let s:suggest_line = line('.')
@@ -233,7 +133,7 @@ function! wplus#ai#suggest#apply_pending(...) abort
 endfunction
 
 function! wplus#ai#suggest#accept_insert() abort
-    if mode() =~# 'i' && !s:sync_with_cursor()
+    if mode() =~# '\mi' && !s:sync_with_cursor()
         return
     endif
     if empty(s:suggest_content)
@@ -241,10 +141,10 @@ function! wplus#ai#suggest#accept_insert() abort
     endif
     let l:content = wplus#ai#security#sanitize_text(s:suggest_content)
     call wplus#ai#suggest#dismiss()
-    if mode() =~# 'i'
-        call s:insert_text_at_cursor(l:content)
+    if mode() =~# '\mi'
+        call wplus#ai#suggest#text#insert_text_at_cursor(l:content)
     else
-        call append(line('.'), split(l:content, "\n", 1))
+        call append(line('.'), split(l:content, "\\m\n", 1))
     endif
     call s:suggest_debug('suggestion accepted (insert)')
 endfunction
@@ -286,11 +186,11 @@ function! wplus#ai#suggest#accept_word() abort
     if empty(s:suggest_content)
         return ''
     endif
-    return s:accept_keys('word')
+    return wplus#ai#suggest#text#accept_keys('word')
 endfunction
 
 function! wplus#ai#suggest#accept_insert_word() abort
-    if empty(s:suggest_content) || mode() !~# 'i'
+    if empty(s:suggest_content) || mode() !~# '\mi'
         return
     endif
     call wplus#ai#suggest#apply_pending('word')
@@ -325,11 +225,11 @@ function! wplus#ai#suggest#accept_line() abort
     if empty(s:suggest_content)
         return ''
     endif
-    return s:accept_keys('line')
+    return wplus#ai#suggest#text#accept_keys('line')
 endfunction
 
 function! wplus#ai#suggest#accept_insert_line() abort
-    if empty(s:suggest_content) || mode() !~# 'i'
+    if empty(s:suggest_content) || mode() !~# '\mi'
         return
     endif
     call wplus#ai#suggest#apply_pending('line')
@@ -373,19 +273,14 @@ endfunction
 
 " Completing from the middle of an identifier produces poor suggestions that
 " are then appended in front of the existing word.
-function! s:cursor_mid_word(text, col) abort
-    let l:next = matchstr(strpart(a:text, a:col - 1), '^.')
-    return !empty(l:next) && l:next =~# '\m\k'
-endfunction
-
 function! s:on_suggest_timer(timer) abort
-    if mode() !~# '^i' || bufnr('%') != s:suggest_bufnr || get(b:, 'wplus_largefile', 0)
+    if mode() !~# '\m^i' || bufnr('%') != s:suggest_bufnr || get(b:, 'wplus_largefile', 0)
         return
     endif
     if b:changedtick != s:suggest_changedtick || line('.') != s:suggest_line || col('.') != s:suggest_col
         return
     endif
-    if s:cursor_mid_word(getline('.'), col('.'))
+    if wplus#ai#suggest#text#cursor_mid_word(getline('.'), col('.'))
         call s:suggest_debug('skipped: cursor inside a word')
         return
     endif
@@ -415,7 +310,7 @@ endfunction
 let s:request_started_at = []
 
 function! s:on_suggest_complete(request, json) abort
-    if mode() !~# '^i'
+    if mode() !~# '\m^i'
         return
     endif
     call s:handle_suggest_response(a:request, a:json)
@@ -431,9 +326,9 @@ function! s:handle_suggest_response(request, json) abort
     " The user may have kept typing while the request was in flight. The
     " response is still valid when the line before the anchor is unchanged
     " and everything typed since matches the start of the suggestion.
-    let l:typed = s:typed_since(get(a:request, 'line', -1), get(a:request, 'col', -1))
+    let l:typed = wplus#ai#suggest#text#typed_since(get(a:request, 'line', -1), get(a:request, 'col', -1))
     if type(l:typed) != v:t_string
-        \ || strpart(getline('.'), 0, a:request.col - 1) !=# matchstr(get(a:request, 'prefix', ''), '[^\n]*$')
+        \ || strpart(getline('.'), 0, a:request.col - 1) !=# matchstr(get(a:request, 'prefix', ''), '\m[^\n]*$')
         call s:suggest_debug('dropped stale suggestion response')
         return
     endif
@@ -475,12 +370,12 @@ function! s:handle_suggest_response(request, json) abort
         return
     endif
     let l:max_lines = get(g:, 'wplus_ai_suggest_max_lines', 5)
-    let l:lines = split(l:content, "\n", 1)
+    let l:lines = split(l:content, "\\m\n", 1)
     if len(l:lines) > l:max_lines
         let l:content = join(l:lines[:l:max_lines - 1], "\n")
     endif
 
-    let l:rest = s:advance(l:content, l:typed)
+    let l:rest = wplus#ai#suggest#text#advance(l:content, l:typed)
     if type(l:rest) != v:t_string || empty(l:rest)
         call s:suggest_debug('dropped suggestion that no longer matches the input')
         return
@@ -502,16 +397,6 @@ endfunction
 " Number"; a numeric String is also coerced so the timer is always scheduled.
 " The delay is intentionally constant: growing it after fast typing only
 " postponed the suggestion at the exact moment the user paused.
-function! s:normalize_suggest_delay() abort
-    let l:delay = g:wplus_ai_suggest_delay
-    if type(l:delay) == v:t_float
-        return float2nr(l:delay)
-    elseif type(l:delay) == v:t_number
-        return l:delay
-    endif
-    return str2nr(l:delay)
-endfunction
-
 function! s:on_text_changed() abort
     if !g:wplus_ai_suggest_enabled || get(b:, 'wplus_largefile', 0)
         return
@@ -521,8 +406,8 @@ function! s:on_text_changed() abort
     " Type-through: keep the suggestion while the user types exactly what it
     " predicts, instead of discarding it and waiting for a new round trip.
     if !empty(s:suggest_content) && bufnr('%') == s:suggest_bufnr
-        let l:typed = s:typed_since(s:suggest_line, s:suggest_col)
-        let l:rest = type(l:typed) == v:t_string ? s:advance(s:suggest_content, l:typed) : v:null
+        let l:typed = wplus#ai#suggest#text#typed_since(s:suggest_line, s:suggest_col)
+        let l:rest = type(l:typed) == v:t_string ? wplus#ai#suggest#text#advance(s:suggest_content, l:typed) : v:null
         if type(l:rest) == v:t_string && !empty(l:rest)
             let s:suggest_content = l:rest
             let s:suggest_col = col('.')
@@ -537,7 +422,7 @@ function! s:on_text_changed() abort
     let s:suggest_col = col('.')
     let s:suggest_bufnr = bufnr('%')
     let s:suggest_changedtick = b:changedtick
-    let s:suggest_timer = timer_start(s:normalize_suggest_delay(), function('s:on_suggest_timer'))
+    let s:suggest_timer = timer_start(wplus#ai#suggest#text#normalize_suggest_delay(), function('s:on_suggest_timer'))
 endfunction
 
 function! s:on_cursor_moved() abort
@@ -581,11 +466,11 @@ function! wplus#ai#suggest#_test_on_cursor_moved() abort
 endfunction
 
 function! wplus#ai#suggest#_test_compute_delay() abort
-    return s:normalize_suggest_delay()
+    return wplus#ai#suggest#text#normalize_suggest_delay()
 endfunction
 
 function! wplus#ai#suggest#_test_advance(content, typed) abort
-    return s:advance(a:content, a:typed)
+    return wplus#ai#suggest#text#advance(a:content, a:typed)
 endfunction
 
 function! wplus#ai#suggest#_test_content() abort
@@ -593,7 +478,7 @@ function! wplus#ai#suggest#_test_content() abort
 endfunction
 
 function! wplus#ai#suggest#_test_mid_word(lnum, col) abort
-    return s:cursor_mid_word(getline(a:lnum), a:col)
+    return wplus#ai#suggest#text#cursor_mid_word(getline(a:lnum), a:col)
 endfunction
 
 function! wplus#ai#suggest#_test_has_pending_timer() abort

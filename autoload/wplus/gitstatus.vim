@@ -29,8 +29,8 @@ endfunction
 function! s:unquote_git_path(path) abort
     if strlen(a:path) >= 2 && a:path[0] ==# '"' && a:path[-1:] ==# '"'
         let l:s = a:path[1:-2]
-        let l:s = substitute(l:s, '\\"', '"', 'g')
-        let l:s = substitute(l:s, '\\\\', '\\', 'g')
+        let l:s = substitute(l:s, '\m\\"', '"', 'g')
+        let l:s = substitute(l:s, '\m\\\\', '\\', 'g')
         return l:s
     endif
     return a:path
@@ -115,7 +115,7 @@ function! wplus#gitstatus#list_branches(root) abort
     if v:shell_error != 0 | return [] | endif
     let l:out = []
     for l:l in l:lines
-        let l:parts = split(l:l, '|', 1)
+        let l:parts = split(l:l, '\m|', 1)
         if len(l:parts) < 2 || empty(l:parts[1]) | continue | endif
         let l:cur = l:parts[0] ==# '*' ? 1 : 0
         call add(l:out, {
@@ -171,7 +171,7 @@ function! wplus#gitstatus#collect_log(root, limit) abort
     if v:shell_error != 0 | return [] | endif
     let l:out = []
     for l:l in l:lines
-        let l:p = split(l:l, "\t", 1)
+        let l:p = split(l:l, "\\m\t", 1)
         if len(l:p) < 4 | continue | endif
         call add(l:out, {
             \ 'hash': l:p[0],

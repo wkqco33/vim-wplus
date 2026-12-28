@@ -23,8 +23,8 @@ let s:mode_map = {
 function! s:mode_hl() abort
     let m = mode()
     if     m ==# 'i' || m ==# 'ic' || m ==# 'ix' | return 'WplusSlInsert'
-    elseif m =~# "^[vV\<C-v>]"                    | return 'WplusSlVisual'
-    elseif m =~# '^[rR]'                           | return 'WplusSlReplace'
+    elseif m =~# "\\m^[vV\<C-v>]"                    | return 'WplusSlVisual'
+    elseif m =~# '\m^[rR]'                           | return 'WplusSlReplace'
     elseif m ==# 'c'                               | return 'WplusSlCommand'
     endif
     return 'WplusSlNormal'
@@ -40,10 +40,10 @@ function! s:git_branch() abort
     endif
     " Uses b:wplus_git_branch cached by gitgutter (or direct HEAD read cached in b:wplus_sl_branch)
     if exists('b:wplus_git_branch') && !empty(b:wplus_git_branch)
-        return ' ' . substitute(b:wplus_git_branch, '%', '%%', 'g')
+        return ' ' . substitute(b:wplus_git_branch, '\m%', '%%', 'g')
     endif
     if has_key(b:, 'wplus_git_root') && has_key(b:, 'wplus_sl_branch')
-        return empty(b:wplus_sl_branch) ? '' : ' ' . substitute(b:wplus_sl_branch, '%', '%%', 'g')
+        return empty(b:wplus_sl_branch) ? '' : ' ' . substitute(b:wplus_sl_branch, '\m%', '%%', 'g')
     endif
     " Fast fallback: read .git/HEAD once and cache on buffer
     if !has_key(b:, 'wplus_git_root')
@@ -81,9 +81,9 @@ function! s:git_branch() abort
         return ''
     endif
     let l:line = l:lines[0]
-    let l:branch = l:line =~# '^ref: ' ? substitute(l:line, 'ref: refs/heads/', '', '') : l:line[:6]
+    let l:branch = l:line =~# '\m^ref: ' ? substitute(l:line, '\mref: refs/heads/', '', '') : l:line[:6]
     let b:wplus_sl_branch = l:branch
-    return ' ' . substitute(l:branch, '%', '%%', 'g')
+    return ' ' . substitute(l:branch, '\m%', '%%', 'g')
 endfunction
 
 function! s:diagnostics() abort
@@ -137,7 +137,7 @@ function! s:breadcrumbs() abort
         return ''
     endif
     let l:bc = wplus#util#fit_display(l:bc, 32)
-    return '› ' . substitute(l:bc, '%', '%%', 'g') . ' '
+    return '› ' . substitute(l:bc, '\m%', '%%', 'g') . ' '
 endfunction
 
 function! s:lsp_status() abort
@@ -149,7 +149,7 @@ function! s:lsp_status() abort
     endif
     let l:st = wplus#lsp#status()
     let l:state = get(l:st, 'state', 'inactive')
-    let l:srv = substitute(get(l:st, 'server', ''), '%', '%%', 'g')
+    let l:srv = substitute(get(l:st, 'server', ''), '\m%', '%%', 'g')
     if l:state ==# 'active'
         return '%#WplusSlLspOn# ● LSP:' . (empty(l:srv) ? 'on' : l:srv) . ' %#WplusSlMid#'
     elseif l:state ==# 'starting'

@@ -8,10 +8,7 @@ function! Test_finder_file_job_opens_with_collected_output() abort
     try
         execute 'lcd' fnameescape(s:repo)
         WfindFiles
-        let l:start = reltime()
-        while empty(popup_list()) && reltimefloat(reltime(l:start)) < 2.0
-            sleep 10m
-        endwhile
+        call WaitUntil({-> !empty(popup_list())}, 2000)
         let l:popups = popup_list()
         call assert_equal(1, len(l:popups), 'WfindFiles should open the file list')
         if empty(l:popups) | return | endif

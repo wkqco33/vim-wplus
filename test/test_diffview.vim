@@ -36,9 +36,8 @@ function! s:git(dir, args) abort
     let l:job = job_start(['git', '-C', a:dir] + a:args,
         \ {'out_io': 'null', 'err_io': 'null', 'in_io': 'null'})
     let l:start = reltime()
-    while job_status(l:job) ==# 'run' && reltimefloat(reltime(l:start)) < 2.0
-        sleep 10m
-    endwhile
+    let l:done = WaitUntil({-> job_status(l:job) !=# 'run'}, 2000)
+    call assert_true(l:done, 'git command should finish before timeout: ' . string(a:args))
     call assert_equal('dead', job_status(l:job), string(a:args))
     call assert_equal(0, job_info(l:job).exitval, string(a:args))
 endfunction
@@ -49,11 +48,7 @@ function! s:display_diff(command) abort
     call assert_equal('__WplusDiff__', bufname(l:buf), a:command)
     if bufname(l:buf) !=# '__WplusDiff__' | return [] | endif
     try
-        let l:start = reltime()
-        while index(['', '(loading diff...)'], get(getbufline(l:buf, 1), 0, '')) >= 0
-            \ && reltimefloat(reltime(l:start)) < 2.0
-            sleep 10m
-        endwhile
+        call WaitUntil({-> index(['', '(loading diff...)'], get(getbufline(l:buf, 1), 0, '')) < 0}, 2000)
         return getbufline(l:buf, 1, '$')
     finally
         close

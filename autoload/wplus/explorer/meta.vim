@@ -35,7 +35,7 @@ endfunction
 
 function! s:norm(path) abort
     let l:p = simplify(fnamemodify(a:path, ':p'))
-    return l:p ==# '/' ? l:p : substitute(l:p, '/\+$', '', '')
+    return l:p ==# '/' ? l:p : substitute(l:p, '\m/\+$', '', '')
 endfunction
 
 function! s:set_max_badge(map, key, val, prio_table) abort
@@ -92,7 +92,7 @@ function! wplus#explorer#meta#normalize_map(map) abort
 endfunction
 
 function! wplus#explorer#meta#parse_git_status(root, lines) abort
-    let l:root = substitute(a:root, '/\+$', '', '')
+    let l:root = substitute(a:root, '\m/\+$', '', '')
     let l:map = {}
     for l:line in a:lines
         if strlen(l:line) < 4
@@ -105,10 +105,10 @@ function! wplus#explorer#meta#parse_git_status(root, lines) abort
         endif
         let l:rel = strpart(l:line, 3)
         if stridx(l:rel, ' -> ') >= 0
-            let l:rel = substitute(l:rel, '^.* -> ', '', '')
+            let l:rel = substitute(l:rel, '\m^.* -> ', '', '')
         endif
         let l:rel = s:unquote_git_path(l:rel)
-        let l:rel = substitute(l:rel, '/\+$', '', '')
+        let l:rel = substitute(l:rel, '\m/\+$', '', '')
         let l:full = l:root . '/' . l:rel
         call s:set_max_badge(l:map, l:full, l:code, s:GIT_PRIO)
         call s:rollup_ancestors(l:map, l:full, l:root, l:code, s:GIT_PRIO)

@@ -108,7 +108,7 @@ function! s:apply_commit(msg) abort
     call setreg('"', a:msg)
     if has('clipboard') | silent! call setreg('+', a:msg) | endif
     if &filetype ==# 'gitcommit'
-        call append(0, split(a:msg, "\n"))
+        call append(0, split(a:msg, "\\m\n"))
         call wplus#util#info_msg('ai', 'commit message inserted')
     else
         call wplus#util#info_msg('ai', 'commit message copied to register "')
@@ -116,14 +116,14 @@ function! s:apply_commit(msg) abort
 endfunction
 
 function! wplus#ai#ui#preview_insert_after(bufnr, lnum, content) abort
-    let l:lines = split(a:content, "\n")
+    let l:lines = split(a:content, "\\m\n")
     if empty(l:lines) | call wplus#util#warn_msg('ai', 'empty response') | return | endif
     call wplus#ai#ui#open_preview(getbufvar(a:bufnr, '&filetype'), l:lines,
         \ function('s:apply_insert_after', [a:bufnr, a:lnum, l:lines]))
 endfunction
 
 function! wplus#ai#ui#preview_replace_range(bufnr, start, end, content) abort
-    let l:lines = split(a:content, "\n")
+    let l:lines = split(a:content, "\\m\n")
     if empty(l:lines) | call wplus#util#warn_msg('ai', 'empty response') | return | endif
     call wplus#ai#ui#open_preview(getbufvar(a:bufnr, '&filetype'), l:lines,
         \ function('s:apply_replace_range', [a:bufnr, a:start, a:end, l:lines]))
@@ -142,7 +142,7 @@ endfunction
 
 function! wplus#ai#ui#preview_edit_range(bufnr, start, end, expected_tick, content) abort
     let l:clean = wplus#ai#security#sanitize_text(a:content)
-    let l:lines = s:strip_code_fences(split(l:clean, "\n", 1))
+    let l:lines = s:strip_code_fences(split(l:clean, "\\m\n", 1))
     while !empty(l:lines) && empty(l:lines[-1])
         call remove(l:lines, -1)
     endwhile
@@ -154,11 +154,11 @@ endfunction
 function! wplus#ai#ui#preview_commit(content) abort
     let l:msg = wplus#ai#security#clean_commit_message(a:content)
     if empty(l:msg) | call wplus#util#warn_msg('ai', 'empty commit message') | return | endif
-    call wplus#ai#ui#open_preview('gitcommit', split(l:msg, "\n"), function('s:apply_commit', [l:msg]))
+    call wplus#ai#ui#open_preview('gitcommit', split(l:msg, "\\m\n"), function('s:apply_commit', [l:msg]))
 endfunction
 
 function! wplus#ai#ui#show_review_result(ft, title, content) abort
-    call wplus#ai#ui#open_result_split('markdown', split(a:content, "\n"), a:title)
+    call wplus#ai#ui#open_result_split('markdown', split(a:content, "\\m\n"), a:title)
 endfunction
 
 function! wplus#ai#ui#_test_missing_popup(ApplyFn) abort

@@ -36,7 +36,7 @@ function! s:get_files() abort
 
     for l:f in s:mru + v:oldfiles
         let l:norm = simplify(expand(l:f))
-        if has('win32') | let l:norm = substitute(l:norm, '\\', '/', 'g') | endif
+        if has('win32') | let l:norm = substitute(l:norm, '\m\\', '/', 'g') | endif
         if has_key(l:seen, l:norm) || !filereadable(l:norm) | continue | endif
         let l:seen[l:norm] = 1
         call add(l:result, l:norm)
@@ -46,7 +46,7 @@ function! s:get_files() abort
     if g:wplus_history_project_only
         let l:root = wplus#root#find_root()
         if !empty(l:root)
-            let l:root_norm = substitute(simplify(l:root), '\\', '/', 'g') . '/'
+            let l:root_norm = substitute(simplify(l:root), '\m\\', '/', 'g') . '/'
             let l:result = filter(l:result, 'v:val[: len(l:root_norm) - 1] ==# l:root_norm')
         endif
     endif

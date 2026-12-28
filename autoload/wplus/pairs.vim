@@ -62,7 +62,7 @@ function! wplus#pairs#open(open, close) abort
         " word character is nearly always possessive or a contraction ("don't",
         " "it's"), not the start of a quoted string. Checking only the character
         " *after* the cursor missed this entirely and turned "don'" into "don''".
-        if s:char_at() =~# '\w' || s:char_before() =~# '\w'
+        if s:char_at() =~# '\m\w' || s:char_before() =~# '\m\w'
             return a:open
         endif
     endif
