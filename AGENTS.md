@@ -73,7 +73,24 @@ run `./test/run.sh <name>`, implement, then rerun.
 
 - Declare tests at top level with no indentation:
   `function! Test_example() abort` (letters, digits, underscores only).
-  Each test file runs in a fresh Vim process using `test/vimrc`.
+  Each test file runs in a fresh Vim process using `test/vimrc`; the runner
+  also accepts `function Test_example()` and spacing before `()`.
+- The runner accepts names, paths, or globs and multiple targets:
+  `./test/run.sh pairs config`, `./test/run.sh test/test_lsp_*.vim`.
+  `--list` lists tests, `--timings` prints per-file seconds, and `--quiet`
+  prints only failures plus the summary.
+- Failures are reported per `Test_*` function with the file name; a source
+  failure skips the remaining tests. An early Vim exit (`qa!`), a crash, or a
+  missing report is a failure. A hung file fails after `WPLUS_TEST_TIMEOUT`
+  seconds (default 30, 0 disables).
+- Use `--fail-fast` while iterating on a failing suite. Use `--isolate` when
+  a test depends on or leaks process-global state (options, buffers, timers,
+  cwd); it reruns each `Test_*` in its own Vim process.
+- `-j N` runs test files in parallel (default 1). Files are isolated, so keep
+  tests parallel-safe: use `tempname()` for writable fixtures and do not rely
+  on fixed shared paths or global filesystem side effects.
+- On failure, `WPLUS_TEST_KEEP=1 ./test/run.sh --keep` preserves stdout, stderr,
+  verbose logs, and per-file reports under the printed temp directory.
 - Use fakes or local fixtures for external calls. AI tests must not perform
   real HTTP; assert payloads or blocking behavior. Add
   `wplus#<module>#_test_<name>()` entry points only when internal access is
@@ -95,7 +112,7 @@ run `./test/run.sh <name>`, implement, then rerun.
 | Module addition, load order, initialization | `vim -Nu NONE -i NONE -n -es -S test/load_check.vim -c 'qa!'` (exit 0 and `load_errors.txt` empty) |
 | Options | `./test/run.sh config health`; also keymaps when mappings change |
 | Keymaps / health UI | `./test/run.sh keymaps health`; inspect `:WplusHealth` with `vim -Nu test/vimrc -i NONE -n -c 'WplusHealth'` |
-| `test/run.sh` | `bash test/test_harness.sh` |
+| `test/run.sh` | `bash test/test_harness.sh`; add or extend a guard for every runner behavior change (exit status, report format, timeout, options) |
 | `install.sh`, `.vimrc.example` | `bash test/test_install.sh` |
 | Search / palette popup | Test search, execution targets, cancel, and unavailable state; check keyboard flow in a narrow terminal |
 

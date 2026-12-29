@@ -3,7 +3,17 @@
 ```sh
 ./test/run.sh            # 전체
 ./test/run.sh pairs      # test_pairs.vim 만
+./test/run.sh pairs config test/test_lsp_*.vim   # 여러 대상/경로/glob
 VIM_BIN=/usr/bin/vim ./test/run.sh
+WPLUS_TEST_TIMEOUT=10 ./test/run.sh   # 파일당 타임아웃(초), 0 은 비활성화
+WPLUS_TEST_KEEP=1 ./test/run.sh        # 실패 시 임시 로그 보관
+
+./test/run.sh --list      # 테스트 이름 목록
+./test/run.sh --timings   # 파일별 소요 시간
+./test/run.sh --quiet     # 실패와 요약만 출력
+./test/run.sh --fail-fast # 첫 실패 파일에서 중단
+./test/run.sh --isolate   # Test_* 함수마다 새 Vim 프로세스
+./test/run.sh -j 4        # 파일 단위 병렬 실행
 ```
 
 ## 왜 vim-themis 를 쓰지 않는가
@@ -11,12 +21,13 @@ VIM_BIN=/usr/bin/vim ./test/run.sh
 vim-wplus 는 "의존성 없는 대체"를 표방하는 플러그인이다. 테스트 의존성을
 벤더링하거나 `themis` 를 PATH 에 요구하는 것은 그 전제와 모순된다.
 Vim 8+ 내장 `assert_equal` / `assert_true` / `assert_report` 와 `v:errors` 가
-필요한 기능의 대부분을 제공하므로, `run.sh` 는 그 위에 얹은 40줄 러너다.
+필요한 기능의 대부분을 제공하므로, `run.sh` 는 그 위에 얹은 작은 러너다.
 
 각 `test_*.vim` 은 독립된 Vim 프로세스에서 `test/vimrc` 로 실행된다.
-`v:errors` 가 비어 있으면 통과, 하나라도 있으면 실패다. Vim 이 결과를 쓰기
-전에 죽으면 그것도 실패로 처리한다 (이전 CI 는 `2>&1 || true` 로 크래시를
-삼켜 통과했다).
+파일 안의 `Test_*` 함수를 하나씩 실행하며 실패는 함수명과 함께 보고된다.
+통과 기준은 러너가 마지막에 남기는 report 파일이며, 파일이 없으면 조기 종료나
+크래시로 실패 처리한다. 파일당 타임아웃이 있고, 실패 시 `WPLUS_TEST_KEEP=1` 로
+임시 로그를 보관할 수 있다.
 
 ## 핵심 회귀 방지 검증 항목
 
