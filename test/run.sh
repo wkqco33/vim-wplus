@@ -231,7 +231,16 @@ if [ "$opt_list" -eq 1 ]; then
 fi
 
 extract_tests() {
-    sed -n 's/^[[:blank:]]*function!\?[[:blank:]]\{1,\}\(Test_[A-Za-z0-9_]*\)[[:blank:]]*(.*/\1/p' "$1"
+    # awk (unlike GNU-only sed escapes such as \?) behaves the same on
+    # GNU/Linux and BSD/macOS.
+    awk '
+        /^[ \t]*function!?[ \t]+Test_[A-Za-z0-9_]*[ \t]*\(/ {
+            line = $0
+            sub(/^[ \t]*function!?[ \t]+/, "", line)
+            sub(/[ \t]*\(.*$/, "", line)
+            print line
+        }
+    ' "$1"
 }
 
 write_runner() {

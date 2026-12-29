@@ -287,3 +287,21 @@ if [ "$status" -ne 0 ] || [[ "$output" != *"ok   test_par_a"* ]] || [[ "$output"
     exit 1
 fi
 echo "PASS: -j runs test files in parallel"
+
+# ── guard 14: alternate Test_* declaration styles are discovered ──────────
+cat > "$tmp/test/test_alt_decl.vim" <<'VIM'
+function Test_alt_no_bang() abort
+    call assert_equal(1, 1)
+endfunction
+
+function!  Test_alt_spaced () abort
+    call assert_equal(1, 1)
+endfunction
+VIM
+output="$({ VIM_BIN="${VIM_BIN:-vim}" "$tmp/test/run.sh" alt_decl; } 2>&1)" && status=0 || status=$?
+if [ "$status" -ne 0 ] || ! printf '%s\n' "$output" | grep -q 'PASSED (1 test files)'; then
+    echo "FAIL: runner did not discover alternate Test_* declarations" >&2
+    echo "$output" >&2
+    exit 1
+fi
+echo "PASS: alternate Test_* declaration styles are discovered"
