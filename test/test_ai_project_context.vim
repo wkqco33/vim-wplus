@@ -375,3 +375,22 @@ function! Test_ai_project_context_toggle_and_budget() abort
         call s:restore_ai_globals(l:saved)
     endtry
 endfunction
+
+function! Test_ai_project_context_rank_tiebreaks_by_line() abort
+    let l:index = {
+        \ 'files': {'a.py': {'symbols': [
+        \     {'name': 'foo', 'kind': 'def', 'lnum': 5},
+        \     {'name': 'foo', 'kind': 'def', 'lnum': 2},
+        \ ]}},
+        \ 'token_index': {'foo': [['a.py', 5, 'foo', 'def'], ['a.py', 2, 'foo', 'def']]},
+        \ 'symbol_count': 2,
+        \ 'token_df': {'foo': 1},
+        \ }
+    let l:ctx = {
+        \ 'cur_rel': 'other.py',
+        \ 'imports': {}, 'transitive': {}, 'reverse': {}, 'changed': {}, 'recent': {},
+        \ }
+    let l:found = wplus#ai#project_context#rank#find(l:index, {'foo': 1}, l:ctx, 10)
+    call assert_equal(2, len(l:found))
+    call assert_equal([2, 5], map(copy(l:found), 'v:val.lnum'))
+endfunction

@@ -125,7 +125,7 @@ function! s:cmp_cand(a, b) abort
     if a:a.path !=# a:b.path
         return a:a.path <# a:b.path ? -1 : 1
     endif
-    return a:a.lnum == b:b.lnum ? 0 : (a:a.lnum < b:b.lnum ? -1 : 1)
+    return a:a.lnum == a:b.lnum ? 0 : (a:a.lnum < a:b.lnum ? -1 : 1)
 endfunction
 
 " Find the highest-scoring repository symbols for a query. The token index
