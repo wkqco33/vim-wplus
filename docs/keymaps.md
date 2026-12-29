@@ -156,11 +156,10 @@ LSP의 기존 `K`, `gd`, `gy`, `gr`, `[d`/`]d`, Insert `<C-s>` 키맵은
 
 ---
 
-## 7. 생산성 확장 키 (AI 채팅 · 검색 치환 · 단일 테스트 · 탐색기 · Sticky Scroll)
+## 7. 생산성 확장 키 (검색 치환 · 단일 테스트 · 탐색기 · Sticky Scroll)
 
 | 키 / 명령 | 동작 |
 |---|---|
-| `<leader>at` / `:WaiChat` · `:WaiChatToggle` | 우측 멀티턴 AI 채팅 패널 (`@file`, `@selection`, `@diag`, `@diff` 지원, 패널 내 `i`/`a`/`y`/`c`) |
 | `<leader>xR` / `:WgrepReplace` | 실시간 Diff 미리보기 프로젝트 검색·치환 (`<Space>`/`a` 토글, `r` 일괄 적용) |
 | `<leader>rT` / `:WtestNearest` | 커서 위치 테스트 함수만 실행하고 줄 옆에 `✓ PASS` / `✗ FAIL` 표시 (`:WtestNearestClear`) |
 | `:WstickyScrollToggle` | 창 상단 현재 함수·클래스 스코프 고정 표시 전환 |

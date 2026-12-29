@@ -41,35 +41,9 @@ nnoremap <leader>am :WaiCommitMsg<CR>
 | `:WaiFixDiag` | Normal | 현재 줄 LSP 진단 자동 수정 |
 | `:WaiToggleSuggest` | Normal | Ghost Text 자동완성 토글 |
 | `:WaiAcceptLine` | Insert 매핑 | Ghost Text에서 첫 줄만 수락 |
-| `:WaiChat [질문]` (또는 `:WaiChatToggle`) | Normal / Visual / Range | 우측 AI 채팅 패널 열기·질문 (`<leader>at`). `@file`, `@selection`, `@diag`, `@diff` 멘션 지원 |
-| `:WaiChatClear` | Normal | AI 채팅 대화 기록 초기화 |
 | `:WaiCancel` | Normal | 진행 중인 AI 요청과 AI 커밋 메시지용 Git 작업 취소 (`<leader>ac`) |
 
 `:WaiComplete`와 Ghost Text는 `g:wplus_ai_completion_model`을 사용하고, 리뷰·리팩토링·커밋 같은 명령은 `g:wplus_ai_model`을 사용합니다.
-
----
-
-## AI 채팅 사이드 패널
-
-우측 분할창(`WplusAIChat`)에서 멀티턴 대화를 이어가며 코드에 대한 질문·수정 제안을 받을 수 있습니다.
-
-| 키 / 명령 | 동작 |
-|---|---|
-| `<leader>at` / `:WaiChatToggle` | AI 채팅 패널 열기/닫기 |
-| `:'<,'>WaiChat [질문]` | 선택한 범위 컨텍스트를 포함해 채팅 패널에서 질문 |
-| `:WaiChatClear` | 대화 기록 초기화 |
-
-**채팅 패널 내 키:**
-
-| 키 | 동작 |
-|---|---|
-| `i` / `<CR>` | 질문 입력 (`@file`, `@selection`, `@diag`, `@diff` 멘션 지원) |
-| `a` | 커서 위치 또는 최신 AI 응답의 코드 블록을 미리보기 후 버퍼에 적용 |
-| `y` | 코드 블록을 레지스터 `"`(`+clipboard` 시 `+` 포함)에 복사 |
-| `c` | 대화 기록 초기화 |
-| `q` | 패널 닫기 |
-
-> `@file`, `@selection`, `@diag`, `@diff`로 첨부되는 모든 컨텍스트는 전송 전에 민감 파일명과 비밀 패턴 검사를 거쳐, 민감 정보가 감지되면 요청이 차단됩니다.
 
 ---
 
@@ -258,6 +232,8 @@ Ghost Text와 명령어는 다음 컨텍스트를 자동으로 수집합니다:
 - **근처 LSP 진단** — 커서 주변(`±5`줄)의 `b:wplus_lsp_diags` 오류·경고 요약
 - **교차 파일 시그니처 & Jaccard 관련 청크** — 짝 파일(`altfile`), 로컬 `import`/`#include` 파일의 선언 시그니처(64KB 이하·mtime 캐시)와 최근 열린 동일 언어 버퍼 중 커서 코드와 토큰 유사도(Jaccard)가 높은 상위 코드 청크(`<RELATED_CONTEXT>`)
 - **최근 편집 이력** — 직전 `InsertLeave`/`BufWritePost`에서 바뀐 비인접 스니펫(`<RECENT_EDITS>`)
+
+`g:wplus_ai_suggest_repo_index = 1`이면 프로젝트 루트별로 파일·심볼·로컬 import 인덱스를 백그라운드에서 만들어(타이머 청크 처리, insert-mode 요청 경로를 막지 않음) 다음 제안부터 활용합니다. 인덱스는 `g:wplus_ai_suggest_index_max_files`(기본 2000) 파일까지, 파일당 앞 200줄에서 선언을 뽑아 `g:wplus_ai_suggest_index_ttl`(기본 60초) 주기와 저장 시점에 갱신하며 `g:wplus_ai_suggest_index_cache = 1`일 때 `$XDG_CACHE_HOME/wplus/`(기본 `~/.cache/wplus/`)에 캐시합니다. 랭킹은 커서 주변 식별자·import 인접성·같은 디렉토리·git 변경 파일·최근 편집 이력을 IDF 가중으로 합산하고, 선별된 심볼 주변 코드(prefix/suffix와 중복되는 줄 제거)와 프로젝트 디렉토리 요약(`<PROJECT_MAP>`)을 예산 안에서 보탭니다.
 
 `g:wplus_ai_suggest_project_context = 1`일 때 위 추가 컨텍스트는 `g:wplus_ai_suggest_context_chars`(기본 `3000`) 문자 예산 안에서 우선순위별로 채워집니다. Ollama FIM(`g:wplus_ai_ollama_fim = 1`)을 사용할 때도 추가 컨텍스트가 있으면 언어별 주석으로 `prefix` 앞단에 주입됩니다. chat 방식 프롬프트는 prefix와 suffix 사이에 `<CURSOR>` 마커를 줄바꿈 없이 넣어, 줄 중간 완성(`if user.|`)을 새 줄 완성으로 오해하지 않게 합니다.
 

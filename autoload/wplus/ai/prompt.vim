@@ -32,6 +32,9 @@ function! wplus#ai#prompt#build_suggest_payload(prefix, suffix) abort
     if !empty(l:bundle.header)
         let l:prompt .= "\n<FILE_HEADER>\n" . l:bundle.header . "\n</FILE_HEADER>\n"
     endif
+    if !empty(get(l:bundle, 'repo_map', ''))
+        let l:prompt .= "\n<PROJECT_MAP>\n" . l:bundle.repo_map . "\n</PROJECT_MAP>\n"
+    endif
     if !empty(l:bundle.diagnostics)
         let l:prompt .= "\nDiagnostics nearby:\n" . l:bundle.diagnostics . "\n"
     endif
@@ -50,7 +53,17 @@ function! wplus#ai#prompt#build_suggest_payload(prefix, suffix) abort
         \ . "- If <CURSOR> is in the middle of a line, continue that line from the exact cursor position.\n"
         \ . "- The text after <CURSOR> already exists. Do not repeat the prefix or the suffix.\n"
         \ . "- At most " . l:max_lines . " lines. Keep indentation consistent with the surrounding code.\n"
+        \ . "- Prefer identifiers and APIs defined in the project context.\n"
         \ . "- No markdown fences, no explanations, no markers.\n"
+
+    if get(g:, 'wplus_ai_suggest_debug', 0)
+        call wplus#log#log('debug', 'ai', printf(
+            \ 'suggest bundle path=%s map=%d header=%d diag=%d recent=%d snippets=%d symbols=%d',
+            \ get(l:bundle, 'path', ''), strlen(get(l:bundle, 'repo_map', '')),
+            \ strlen(get(l:bundle, 'header', '')), strlen(get(l:bundle, 'diagnostics', '')),
+            \ strlen(get(l:bundle, 'recent_edits', '')), strlen(get(l:bundle, 'snippets', '')),
+            \ len(get(l:bundle, 'symbols', []))))
+    endif
 
     let l:spec = {
         \ 'system': 'You are a precise code completion engine for ' . l:language . '. Return only a short insertion at the cursor. Never explain your answer.',

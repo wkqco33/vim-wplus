@@ -135,6 +135,8 @@ function! Test_config_numeric_bool_float_string_validation() abort
     let l:saved = {}
     for l:name in [
         \ 'wplus_ai_suggest_delay', 'wplus_explorer_width', 'wplus_finder_width_ratio',
+        \ 'wplus_ai_suggest_index_max_files', 'wplus_ai_suggest_index_ttl',
+        \ 'wplus_ai_suggest_repo_index', 'wplus_ai_suggest_index_cache',
         \ 'wplus_lsp_definition_split', 'wplus_vscode_keymaps', 'wplus_explorer_max_entries',
         \ 'wplus_stickyscroll_max_lines', 'wplus_indent_char', 'wplus_markdown_backend',
         \ 'wplus_ai_temperature', 'wplus_lsp_enabled',
@@ -177,6 +179,15 @@ function! Test_config_numeric_bool_float_string_validation() abort
         call assert_equal(1, l:r.value, 'Module toggles must be 0 or 1')
 
         " Valid values must stay unchanged
+        let l:r = s:set_and_validate('wplus_ai_suggest_index_max_files', 0)
+        call assert_equal(2000, l:r.value, 'Index max files must be positive')
+
+        let l:r = s:set_and_validate('wplus_ai_suggest_index_ttl', -1)
+        call assert_equal(60, l:r.value, 'Index TTL must be non-negative')
+
+        let l:r = s:set_and_validate('wplus_ai_suggest_repo_index', 'yes')
+        call assert_equal(1, l:r.value, 'Repo index toggle must be 0 or 1')
+
         let g:wplus_ai_suggest_delay = 250
         call assert_equal([], wplus#config#validate())
         call assert_equal(250, g:wplus_ai_suggest_delay)

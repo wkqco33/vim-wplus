@@ -42,6 +42,12 @@ let g:wplus_ai_suggest_max_tokens = get(g:, 'wplus_ai_suggest_max_tokens', 256)
 let g:wplus_ai_suggest_max_lines = get(g:, 'wplus_ai_suggest_max_lines', 5)
 let g:wplus_ai_suggest_project_context = get(g:, 'wplus_ai_suggest_project_context', 1)
 let g:wplus_ai_suggest_context_chars = get(g:, 'wplus_ai_suggest_context_chars', 3000)
+" Repository index used by Ghost Text project context. Built lazily in the
+" background (never on the insert-mode request path) and cached per root.
+let g:wplus_ai_suggest_repo_index = get(g:, 'wplus_ai_suggest_repo_index', 1)
+let g:wplus_ai_suggest_index_max_files = get(g:, 'wplus_ai_suggest_index_max_files', 2000)
+let g:wplus_ai_suggest_index_ttl = get(g:, 'wplus_ai_suggest_index_ttl', 60)
+let g:wplus_ai_suggest_index_cache = get(g:, 'wplus_ai_suggest_index_cache', 1)
 let g:wplus_ai_suggest_debug = get(g:, 'wplus_ai_suggest_debug', 0)
 " Bind Insert-mode <Tab> to <Plug>WaiSmartTab by default (falls back to native
 " <Tab> when no suggestion or completion menu is active). Set to 0 to opt out.
@@ -108,6 +114,8 @@ function! wplus#ai#setup() abort
         autocmd VimLeavePre * call wplus#ai#http#cancel_all()
         autocmd VimLeavePre * call wplus#ai#suggest#dismiss()
         autocmd BufEnter,FileType,BufWritePost * call wplus#ai#context#invalidate(bufnr('%'))
+        autocmd BufWritePost * call wplus#ai#project_context#index#invalidate(0, expand('%:p'))
+        autocmd DirChanged * call wplus#ai#project_context#index#reset()
         autocmd BufReadPost,BufEnter * call wplus#ai#project_context#snapshot_buffer(bufnr('%'))
         autocmd InsertLeave,BufWritePost * call wplus#ai#project_context#record_edit(bufnr('%'))
     augroup END
@@ -140,9 +148,6 @@ function! wplus#ai#setup() abort
     command! -range WaiReview    <line1>,<line2>call wplus#ai#review()
     command! -range WaiExplain   <line1>,<line2>call wplus#ai#explain()
     command! WaiCancel           call wplus#ai#cancel()
-    command! -range -nargs=* WaiChat <line1>,<line2>call wplus#ai#chat#command(<range>, <line1>, <line2>, <q-args>)
-    command! WaiChatToggle       call wplus#ai#chat#toggle()
-    command! WaiChatClear        call wplus#ai#chat#clear()
 
     " Mappings
     nnoremap <silent> <Plug>WaiComment   :WaiComment<CR>
@@ -163,9 +168,6 @@ function! wplus#ai#setup() abort
         imap <silent> <Tab> <Plug>WaiSmartTab
     endif
     nnoremap <silent> <leader>ac :WaiCancel<CR>
-    nnoremap <silent> <Plug>WaiChat :WaiChatToggle<CR>
-    nnoremap <silent> <leader>at :WaiChatToggle<CR>
-    xnoremap <silent> <leader>at :WaiChat<CR>
 
 endfunction
 

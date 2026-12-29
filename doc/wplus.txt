@@ -613,7 +613,7 @@ g:wplus_lsp_hover_translate = 1을 지정하세요. 자동·수동 호버에 원
 한 번 재시도하고 거부된 값은 세션 동안 다시 보내지 않습니다. 응답이 절단되면
 경고에 finish_reason과 reasoning_tokens가 함께 표시됩니다.
 
-AI 요청은 호버 설명뿐 아니라 Ghost Text·채팅 컨텍스트에도 파일명과 본문
+AI 요청은 호버 설명뿐 아니라 Ghost Text·인라인 AI 명령 컨텍스트에도 파일명과 본문
 검사를 적용합니다. 파일명 검사에는 .env, *.pem, *.key, id_rsa 같은 비밀
 파일 이름 패턴을 사용하므로 tokenizer.py처럼 이름에 token·secret·credential이
 들어간 일반 소스 파일은 허용하며, 본문에 자격 증명 형태의 문장이 있으면 계속
@@ -898,14 +898,8 @@ Commands / Mappings: >
     :WaiCommitMsg        Generate commit message from staged diff
     :WaiFixDiag          Fix LSP diagnostic on current line
     :WaiToggleSuggest    Toggle Ghost Text auto-completion
-    <leader>at / :WaiChatToggle   Toggle multi-turn AI chat side panel
-    :'<,'>WaiChat [질문]          Send selection/prompt to AI chat panel
-    :WaiChatClear                 Clear AI chat history
     :WaiCancel                    Cancel all active AI requests (<leader>ac)
 <
-AI 채팅 패널은 @file, @selection, @diag, @diff 멘션을 지원하며(민감 파일·비밀
-패턴 자동 차단), 패널 안에서 i/<CR>(질문), a(코드 블록 적용 미리보기),
-y(레지스터 복사), c(초기화), q(닫기)를 사용할 수 있습니다.
 편집 지시를 생략하면 입력창을 엽니다. 범위를 생략하면 현재 줄을
 편집합니다. 편집 미리보기에서 <CR>/a로 적용하고 <Esc>로 취소합니다.
 요청 후 버퍼 내용이 바뀌면 응답을 적용하지 않습니다.
@@ -929,7 +923,15 @@ Ghost Text configuration: >
     let g:wplus_ai_tab_complete    = 1      " Insert <Tab> SmartTab (0 to disable)
     let g:wplus_ai_suggest_delay   = 500    " ms
     let g:wplus_ai_suggest_max_lines = 5
+    let g:wplus_ai_suggest_repo_index = 1   " background repository index
+    let g:wplus_ai_suggest_index_max_files = 2000
+    let g:wplus_ai_suggest_index_ttl = 60   " background refresh interval (s)
+    let g:wplus_ai_suggest_index_cache = 1  " XDG cache persistence
 <
+Repository context comes from the current buffer, cached LSP diagnostics,
+recent edits, alternate/local-import files, and a lazily built per-root
+symbol index (never scanned on the insert-mode request path).
+
 See docs/ai.md for the full provider setup guide.
 
 ==============================================================================

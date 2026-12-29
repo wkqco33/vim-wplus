@@ -31,6 +31,26 @@ function! wplus#ai#project_context#similarity#fit_budget(text, max_chars) abort
     return l:cut
 endfunction
 
+function! wplus#ai#project_context#similarity#is_stopword(word) abort
+    return has_key(s:STOPWORDS, tolower(a:word))
+endfunction
+
+" Split identifiers into lowercase words (snake_case and camelCase aware).
+" Order is preserved and duplicates are kept so callers can score by name.
+function! wplus#ai#project_context#similarity#split_words(text) abort
+    let l:s = substitute(a:text, '\m[^A-Za-z0-9_]\+', '_', 'g')
+    let l:s = substitute(l:s, '\m\C\([a-z0-9]\)\([A-Z]\)', '\1_\2', 'g')
+    let l:s = substitute(l:s, '\m\C\([A-Z]\+\)\([A-Z][a-z]\)', '\1_\2', 'g')
+    let l:out = []
+    for l:part in split(tolower(l:s), '_')
+        if empty(l:part) || len(l:part) < 2
+            continue
+        endif
+        call add(l:out, l:part)
+    endfor
+    return l:out
+endfunction
+
 function! wplus#ai#project_context#similarity#tokenize(text) abort
     let l:tokens = {}
     let l:idx = 0

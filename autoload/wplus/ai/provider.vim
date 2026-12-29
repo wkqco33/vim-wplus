@@ -192,28 +192,6 @@ function! wplus#ai#provider#build_request_payload(prompt, ...) abort
     return call(l:prov.payload, [l:spec])
 endfunction
 
-function! wplus#ai#provider#build_chat_payload(messages, system, ...) abort
-    let l:prov = wplus#ai#provider#get(g:wplus_ai_provider)
-    if empty(l:prov) | return '' | endif
-    let l:max_tokens = a:0 >= 1 && a:1 > 0 ? a:1 : get(g:, 'wplus_ai_max_tokens', 2048)
-    let l:temperature = a:0 >= 2 ? a:2 : get(g:, 'wplus_ai_temperature', 0.7)
-    let l:clean_msgs = []
-    for l:m in a:messages
-        if type(l:m) == v:t_dict && has_key(l:m, 'role') && has_key(l:m, 'content')
-            call add(l:clean_msgs, {'role': l:m.role, 'content': l:m.content})
-        endif
-    endfor
-    let l:spec = {
-        \ 'system': a:system,
-        \ 'messages': l:clean_msgs,
-        \ 'user': !empty(l:clean_msgs) ? l:clean_msgs[-1].content : '',
-        \ 'max_tokens': l:max_tokens,
-        \ 'temperature': l:temperature,
-        \ 'purpose': 'command',
-        \ }
-    return call(l:prov.payload, [l:spec])
-endfunction
-
 function! s:reasoning_effort(spec) abort
     let l:purpose = get(a:spec, 'purpose', '')
     if l:purpose ==# 'hover'

@@ -294,6 +294,7 @@ function! s:on_suggest_timer(timer) abort
     endif
 
     let s:request_started_at = reltime()
+    call wplus#ai#project_context#index#maybe_refresh(wplus#root#find_root())
     call wplus#ai#http#send_suggest_request(l:prefix, l:suffix, '', function('s:on_suggest_complete'))
 endfunction
 

@@ -270,6 +270,10 @@ let g:wplus_ai_suggest_temperature = 0.2
 let g:wplus_ai_suggest_timeout = 15
 let g:wplus_ai_suggest_project_context = 1  " 프로젝트·교차파일·편집이력 컨텍스트 포함
 let g:wplus_ai_suggest_context_chars = 3000 " 추가 프로젝트 컨텍스트 최대 문자 예산
+let g:wplus_ai_suggest_repo_index = 1       " 저장소 심볼 인덱스 기반 컨텍스트 사용
+let g:wplus_ai_suggest_index_max_files = 2000 " 인덱싱할 최대 파일 수
+let g:wplus_ai_suggest_index_ttl = 60       " 인덱스 백그라운드 갱신 주기(초)
+let g:wplus_ai_suggest_index_cache = 1      " 인덱스를 디스크 캐시에 저장
 let g:wplus_ai_suggest_debug = 0           " 1=제안 처리 과정·응답 시간(ms) 메시지 표시
 " let g:wplus_ai_openai_reasoning_effort = 'low'    " OpenAI/LiteLLM reasoning 모델용 ('none'|'low'|'medium'|'high')
 " let g:wplus_ai_suggest_reasoning_effort = 'none'  " Ghost Text 전용 추론 끄기 (저지연 권장)
@@ -333,7 +337,7 @@ nnoremap <leader>fR :WgrepRx<CR>
 " imap <C-Right> <Plug>WaiAcceptWord         " Ghost Text 단어 단위 수락
 " imap <C-Down> <Plug>WaiAcceptLine          " Ghost Text 한 줄 수락
 " :'<,'>WaiEdit [지시] : 선택한 줄을 지시에 따라 편집하고 미리보기
-" <leader>am: 커밋 메시지, <leader>ac: 요청 취소, <leader>ai: 자동완성 토글, <leader>at: AI 채팅, <leader>hc: 상태 진단
+" <leader>am: 커밋 메시지, <leader>ac: 요청 취소, <leader>ai: 자동완성 토글, <leader>hc: 상태 진단
 nnoremap <leader>am :WaiCommitMsg<CR>
 nnoremap <leader>ac :WaiCancel<CR>
 nnoremap <leader>ai :WaiToggleSuggest<CR>

@@ -104,6 +104,16 @@ function! wplus#ai#project_context#recent#record_edit(...) abort
     let s:buf_snapshots[l:bufnr] = {'tick': l:tick, 'lines': l:new}
 endfunction
 
+function! wplus#ai#project_context#recent#recent_paths() abort
+    let l:out = {}
+    for l:entry in s:recent_edits
+        if !empty(get(l:entry, 'path', ''))
+            let l:out[fnamemodify(l:entry.path, ':p')] = 1
+        endif
+    endfor
+    return l:out
+endfunction
+
 function! wplus#ai#project_context#recent#get_recent_edits(exclude_bufnr, exclude_line, max_chars) abort
     if a:max_chars <= 0 || empty(s:recent_edits)
         return ''

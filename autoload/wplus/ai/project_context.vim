@@ -3,7 +3,6 @@
 if exists('g:autoloaded_wplus_ai_project_context') | finish | endif
 let g:autoloaded_wplus_ai_project_context = 1
 
-let s:MAX_FILE_BYTES = 65536
 let s:file_sig_cache = {}
 
 function! wplus#ai#project_context#invalidate(...) abort
@@ -22,88 +21,6 @@ function! wplus#ai#project_context#invalidate(...) abort
     endif
 endfunction
 
-function! s:read_safe_lines(path, max_lines) abort
-    if empty(a:path) || wplus#ai#security#is_sensitive_file(a:path)
-        return []
-    endif
-    let l:full = fnamemodify(a:path, ':p')
-    let l:buf = bufnr(l:full)
-    if l:buf > 0 && bufloaded(l:buf)
-        if getbufvar(l:buf, 'wplus_largefile', 0)
-            return []
-        endif
-        let l:lines = getbufline(l:buf, 1, a:max_lines)
-        if wplus#ai#security#is_sensitive_source(l:full, join(l:lines, "\n"))
-            return []
-        endif
-        return l:lines
-    endif
-    if !filereadable(l:full)
-        return []
-    endif
-    let l:size = getfsize(l:full)
-    if l:size <= 0 || l:size > s:MAX_FILE_BYTES
-        return []
-    endif
-    try
-        let l:lines = readfile(l:full, '', a:max_lines)
-    catch
-        call wplus#log#log('debug', 'ai', 'project context read failed: ' . v:exception)
-        return []
-    endtry
-    if wplus#ai#security#is_sensitive_source(l:full, join(l:lines, "\n"))
-        return []
-    endif
-    return l:lines
-endfunction
-
-function! s:extract_declarations(lines, ft, max_lines) abort
-    let l:out = []
-    let l:in_block = 0
-    for l:line in a:lines
-        if len(l:out) >= a:max_lines
-            break
-        endif
-        let l:t = trim(l:line)
-        if empty(l:t)
-            continue
-        endif
-        if l:in_block > 0
-            call add(l:out, l:line)
-            let l:in_block -= 1
-            if l:t =~# '\m^\s*[)}];\=' || l:t =~# '\m[)}];\=\s*$'
-                let l:in_block = 0
-            endif
-            continue
-        endif
-        let l:matched = 0
-        if a:ft ==# 'python'
-            let l:matched = l:t =~# '\v^%(async\s+)?%(def|class)\s+\w+'
-        elseif a:ft ==# 'go'
-            let l:matched = l:t =~# '\v^%(func|type|const|var)\s+'
-        elseif a:ft =~# '\v^(c|cpp)$'
-            let l:matched = l:t =~# '\v^%(class|struct|enum|namespace|template)\s+'
-                \ || l:t =~# '\v^%(\w+%(::\w+)*[*&\s]+)+\w+\s*\([^)]*\)\s*%(\s*%(const|noexcept|override|final))*\s*%(;|\{)?\s*$'
-        elseif a:ft =~# '\v^(typescript|javascript|typescriptreact|javascriptreact)$'
-            let l:matched = l:t =~# '\v^%(export\s+)?%(async\s+)?%(function|class|interface|type|enum)\s+\w+'
-                \ || l:t =~# '\v^%(export\s+)?const\s+\w+\s*\='
-        elseif a:ft ==# 'rust'
-            let l:matched = l:t =~# '\v^%(pub\s+)?%(async\s+)?%(fn|struct|enum|trait|impl|type)\s+\w+'
-        elseif a:ft ==# 'vim'
-            let l:matched = l:t =~# '\v^fu%[nction]!=\s+'
-        else
-            let l:matched = l:t =~# '\v^%(public|private|protected|export|pub)?\s*%(class|struct|interface|enum|def|func|function|fn)\s+\w+'
-        endif
-        if l:matched
-            call add(l:out, l:line)
-            if l:t =~# '\m{\s*$' && l:t !~# '\m}'
-                let l:in_block = 4
-            endif
-        endif
-    endfor
-    return join(l:out, "\n")
-endfunction
-
 function! s:cached_signatures(path, ft, max_lines) abort
     if empty(a:path) || wplus#ai#security#is_sensitive_file(a:path)
         return ''
@@ -119,11 +36,11 @@ function! s:cached_signatures(path, ft, max_lines) abort
             return l:entry.sig
         endif
     endif
-    let l:lines = s:read_safe_lines(l:full, 200)
+    let l:lines = wplus#ai#project_context#imports#read_lines(l:full, 200)
     if empty(l:lines)
         return ''
     endif
-    let l:sig = s:extract_declarations(l:lines, a:ft, a:max_lines)
+    let l:sig = wplus#ai#project_context#symbols#extract_declarations(l:lines, a:ft, a:max_lines)
     if wplus#ai#security#is_sensitive_source(l:full, l:sig)
         let l:sig = ''
     endif
@@ -234,7 +151,7 @@ endfunction
 
 " ── Alternate file & local imports ────────────────────────────────────────────
 
-function! s:collect_cross_file_signatures(max_chars) abort
+function! s:collect_cross_file_signatures(max_chars, ...) abort
     if a:max_chars <= 0
         return ''
     endif
@@ -253,6 +170,29 @@ function! s:collect_cross_file_signatures(max_chars) abort
         call add(l:targets, l:alt)
     endif
     call extend(l:targets, wplus#ai#project_context#imports#resolve_import_paths())
+
+    let l:index = a:0 >= 1 ? a:1 : {}
+    let l:root = a:0 >= 2 ? a:2 : ''
+    if !empty(l:index) && !empty(l:root)
+        let l:ctx = wplus#ai#project_context#repo#build_ctx(l:root, l:index, l:cur_full)
+        let l:graph = []
+        for l:rel in keys(l:ctx.imports) + sort(keys(l:ctx.transitive)) + sort(keys(l:ctx.reverse))
+            if index(l:graph, l:rel) < 0
+                call add(l:graph, l:rel)
+            endif
+        endfor
+        let l:added = 0
+        for l:rel in l:graph
+            if l:added >= 4
+                break
+            endif
+            let l:full = simplify(l:root . '/' . l:rel)
+            if filereadable(l:full)
+                call add(l:targets, l:full)
+                let l:added += 1
+            endif
+        endfor
+    endif
 
     for l:path in l:targets
         if l:remaining < 40
@@ -298,6 +238,7 @@ function! wplus#ai#project_context#build_bundle(prefix, suffix, line_nr) abort
             \ 'diagnostics': '',
             \ 'recent_edits': '',
             \ 'snippets': '',
+            \ 'repo_map': '',
             \ }
     endif
 
@@ -305,6 +246,15 @@ function! wplus#ai#project_context#build_bundle(prefix, suffix, line_nr) abort
     let l:prefix_lines = len(split(a:prefix, "\\m\n", 1))
     let l:prefix_start = max([1, a:line_nr - (l:prefix_lines - 1)])
     let l:remaining = l:budget
+    let l:root = wplus#root#find_root()
+    let l:index = wplus#ai#project_context#index#get(l:root)
+
+    " Priority: project map (small) > file header > diagnostics > recent
+    " edits > cross-file signatures > ranked repository snippets >
+    " loaded-buffer similarity.
+    let l:raw_map = wplus#ai#project_context#repo#build_map(l:index, 10)
+    let l:repo_map = wplus#ai#project_context#similarity#fit_budget(l:raw_map, min([l:remaining, max([1, l:budget * 8 / 100])]))
+    let l:remaining -= strlen(l:repo_map)
 
     let l:raw_header = wplus#ai#context#get_file_header(l:prefix_start, 30)
     let l:header = wplus#ai#project_context#similarity#fit_budget(l:raw_header, min([l:remaining, max([1, l:budget * 25 / 100])]))
@@ -314,17 +264,23 @@ function! wplus#ai#project_context#build_bundle(prefix, suffix, line_nr) abort
     let l:diagnostics = wplus#ai#project_context#similarity#fit_budget(join(l:diag_list, "\n"), min([l:remaining, max([1, l:budget * 12 / 100])]))
     let l:remaining -= strlen(l:diagnostics)
 
-    let l:recent = wplus#ai#project_context#recent#get_recent_edits(bufnr('%'), a:line_nr, min([l:remaining, max([1, l:budget * 18 / 100])]))
+    let l:recent = wplus#ai#project_context#recent#get_recent_edits(bufnr('%'), a:line_nr, min([l:remaining, max([1, l:budget * 15 / 100])]))
     let l:remaining -= strlen(l:recent)
 
     let l:cross_budget = min([l:remaining, max([1, l:budget * 30 / 100])])
-    let l:cross = s:collect_cross_file_signatures(l:cross_budget)
+    let l:cross = s:collect_cross_file_signatures(l:cross_budget, l:index, l:root)
     let l:remaining -= strlen(l:cross)
 
+    let l:repo_related = ''
+    if !empty(l:index) && l:remaining >= 40
+        let l:repo_related = wplus#ai#project_context#repo#collect_snippets(
+            \ l:root, l:index, expand('%:p'), a:prefix, a:suffix, l:remaining)
+        let l:remaining -= strlen(l:repo_related)
+    endif
     let l:query = a:prefix . "\n" . a:suffix
     let l:related = wplus#ai#project_context#collect_related_snippets(l:query, l:remaining)
-    let l:snippets_parts = filter([l:cross, l:related], '!empty(v:val)')
-    let l:snippets = wplus#ai#project_context#similarity#fit_budget(join(l:snippets_parts, "\n\n"), strlen(l:cross) + l:remaining)
+    let l:snippets_parts = filter([l:cross, l:repo_related, l:related], '!empty(v:val)')
+    let l:snippets = wplus#ai#project_context#similarity#fit_budget(join(l:snippets_parts, "\n\n"), strlen(l:cross) + l:remaining + strlen(l:repo_related))
 
     return {
         \ 'path': l:rel_path,
@@ -334,6 +290,7 @@ function! wplus#ai#project_context#build_bundle(prefix, suffix, line_nr) abort
         \ 'diagnostics': l:diagnostics,
         \ 'recent_edits': l:recent,
         \ 'snippets': l:snippets,
+        \ 'repo_map': l:repo_map,
         \ }
 endfunction
 
@@ -359,7 +316,7 @@ endfunction
 function! wplus#ai#project_context#format_fim_prefix(prefix, bundle, ft) abort
     let l:has_extra = !empty(a:bundle.path) || !empty(a:bundle.header)
         \ || !empty(a:bundle.diagnostics) || !empty(a:bundle.recent_edits)
-        \ || !empty(a:bundle.snippets)
+        \ || !empty(a:bundle.snippets) || !empty(a:bundle.repo_map)
     if !l:has_extra
         return a:prefix
     endif
@@ -367,6 +324,9 @@ function! wplus#ai#project_context#format_fim_prefix(prefix, bundle, ft) abort
     let l:sections = []
     if !empty(a:bundle.path)
         call add(l:sections, l:cpre . 'Path: ' . a:bundle.path)
+    endif
+    if !empty(get(a:bundle, 'repo_map', ''))
+        call add(l:sections, s:comment_block(l:cpre, "Project map:\n" . a:bundle.repo_map))
     endif
     if !empty(a:bundle.header)
         call add(l:sections, s:comment_block(l:cpre, a:bundle.header))

@@ -162,7 +162,7 @@ Vim 안에서는 `:help wplus`로 전체 목차를, `:help wplus-keymaps`로 기
 
 | 모듈 | 기능 | 핵심 키 |
 |------|------|---------|
-| `ai` | Ghost Text · AI 채팅 · 인라인 편집 · 커밋 메시지 | `<leader>at`, `:WaiChat`, `:WaiEdit`, `<leader>ac` |
+| `ai` | Ghost Text · 인라인 편집 · 커밋 메시지 | `:WaiEdit`, `<leader>am`, `<leader>ai`, `<leader>ac` |
 
 > AI 상세 설정 → **[docs/ai.md](docs/ai.md)**
 

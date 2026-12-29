@@ -327,9 +327,6 @@ function! Test_actions_and_keys_include_new_vscode_features() abort
     let l:modules = wplus#keys#entries('modules')
 
     for [l:cmd, l:group, l:key] in [
-        \ ['WaiChat', 'ai', ''],
-        \ ['WaiChatToggle', 'ai', '<leader>at'],
-        \ ['WaiChatClear', 'ai', ''],
         \ ['WstickyScrollToggle', 'ui', ''],
         \ ['WgrepReplace', 'edit', '<leader>xR'],
         \ ['WtestNearest', 'run', '<leader>rT'],

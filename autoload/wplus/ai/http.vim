@@ -194,36 +194,6 @@ function! wplus#ai#http#send_request(prompt, OnContent, ...) abort
     return s:dispatch_command_request(l:payload, a:OnContent, l:purpose, v:null)
 endfunction
 
-function! wplus#ai#http#send_chat_request(messages, system, OnContent, ...) abort
-    if !executable('curl')
-        call wplus#util#error_msg('ai', 'curl is required but not found in PATH')
-        return ''
-    endif
-    if g:wplus_ai_provider !=# 'ollama' && empty(g:wplus_ai_api_key)
-        call wplus#util#error_msg('ai', 'API key not configured (g:wplus_ai_api_key)')
-        return ''
-    endif
-    if empty(g:wplus_ai_model)
-        call wplus#util#error_msg('ai', 'model not configured (g:wplus_ai_model)')
-        return ''
-    endif
-
-    let l:texts = [a:system]
-    for l:m in a:messages
-        call add(l:texts, get(l:m, 'content', ''))
-    endfor
-    if wplus#ai#security#is_sensitive_content(join(l:texts, "\n"))
-        call wplus#util#warn_msg('ai', 'request blocked: sensitive file or credential-like content detected')
-        return ''
-    endif
-
-    let l:max_tokens = a:0 >= 1 && a:1 > 0 ? a:1 : get(g:, 'wplus_ai_max_tokens', 2048)
-    let l:temperature = a:0 >= 2 ? a:2 : get(g:, 'wplus_ai_temperature', 0.7)
-    let l:on_error = a:0 >= 3 ? a:3 : v:null
-    let l:payload = wplus#ai#provider#build_chat_payload(a:messages, a:system, l:max_tokens, l:temperature)
-    return s:dispatch_command_request(l:payload, a:OnContent, 'command', l:on_error)
-endfunction
-
 function! s:on_response(request_id, channel, msg) abort
     if !has_key(s:command_requests, a:request_id)
         return
