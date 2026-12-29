@@ -57,13 +57,20 @@ function! s:list_files(root) abort
     return l:out
 endfunction
 
+function! s:norm_root(root) abort
+    if empty(a:root)
+        return ''
+    endif
+    return substitute(resolve(fnamemodify(a:root, ':p')), '\m/\+$', '', '')
+endfunction
+
 function! s:cache_dir() abort
     let l:base = !empty($XDG_CACHE_HOME) ? $XDG_CACHE_HOME : expand('~/.cache')
     return l:base . '/wplus'
 endfunction
 
 function! s:cache_path(root) abort
-    return s:cache_dir() . '/ai_index_' . sha256(fnamemodify(a:root, ':p')) . '.json'
+    return s:cache_dir() . '/ai_index_' . sha256(s:norm_root(a:root)) . '.json'
 endfunction
 
 function! wplus#ai#project_context#index#cache_path(root) abort
@@ -304,66 +311,73 @@ endfunction
 " Schedule a background refresh when missing or stale. Never blocks the
 " insert-mode request path: file listing and scanning happen on timers.
 function! wplus#ai#project_context#index#maybe_refresh(root) abort
-    if empty(a:root) || !get(g:, 'wplus_ai_suggest_repo_index', 1)
+    if !get(g:, 'wplus_ai_suggest_repo_index', 1)
         return
     endif
-    if has_key(s:builds, a:root) || has_key(s:pending, a:root)
+    let l:root = s:norm_root(a:root)
+    if empty(l:root)
+        return
+    endif
+    if has_key(s:builds, l:root) || has_key(s:pending, l:root)
         return
     endif
     " Only the in-memory index is consulted here; disk cache loading and
     " repository scanning happen in the background timer.
-    let l:idx = has_key(s:memory, a:root) ? s:memory[a:root].index : {}
+    let l:idx = has_key(s:memory, l:root) ? s:memory[l:root].index : {}
     let l:ttl = get(g:, 'wplus_ai_suggest_index_ttl', 60)
     if !empty(l:idx) && (localtime() - get(l:idx, 'built_at', 0)) < l:ttl
         return
     endif
-    let s:pending[a:root] = timer_start(0, function('s:on_start_timer', [a:root]))
+    let s:pending[l:root] = timer_start(0, function('s:on_start_timer', [l:root]))
 endfunction
 
 " Read-only in-memory lookup. Returns {} when no index has been built yet;
 " never reads the disk cache so the insert-mode request path stays fast.
 function! wplus#ai#project_context#index#get(root) abort
-    if empty(a:root) || !get(g:, 'wplus_ai_suggest_repo_index', 1)
+    if !get(g:, 'wplus_ai_suggest_repo_index', 1)
         return {}
     endif
-    if !has_key(s:memory, a:root)
+    let l:root = s:norm_root(a:root)
+    if empty(l:root) || !has_key(s:memory, l:root)
         return {}
     endif
-    let s:memory[a:root].ts = localtime()
-    return s:memory[a:root].index
+    let s:memory[l:root].ts = localtime()
+    return s:memory[l:root].index
 endfunction
 
 " Synchronous build for tests and explicit refresh callers.
 function! wplus#ai#project_context#index#refresh_now(root) abort
-    if empty(a:root)
+    let l:root = s:norm_root(a:root)
+    if empty(l:root)
         return {}
     endif
-    if has_key(s:builds, a:root)
-        let l:existing = s:builds[a:root]
+    if has_key(s:builds, l:root)
+        let l:existing = s:builds[l:root]
         let l:timer = get(l:existing, 'timer', -1)
         if type(l:timer) == v:t_number && l:timer >= 0
             call timer_stop(l:timer)
         endif
-        call remove(s:builds, a:root)
+        call remove(s:builds, l:root)
     endif
-    if has_key(s:pending, a:root)
-        let l:ptimer = s:pending[a:root]
+    if has_key(s:pending, l:root)
+        let l:ptimer = s:pending[l:root]
         if type(l:ptimer) == v:t_number && l:ptimer >= 0
             call timer_stop(l:ptimer)
         endif
-        call remove(s:pending, a:root)
+        call remove(s:pending, l:root)
     endif
-    let l:state = s:begin_build(a:root)
+    let l:state = s:begin_build(l:root)
     call s:process_queue(l:state, len(l:state.queue))
     return s:finalize(l:state)
 endfunction
 
 function! wplus#ai#project_context#index#is_building(root) abort
-    return has_key(s:builds, a:root) || has_key(s:pending, a:root)
+    let l:root = s:norm_root(a:root)
+    return !empty(l:root) && (has_key(s:builds, l:root) || has_key(s:pending, l:root))
 endfunction
 
 function! wplus#ai#project_context#index#invalidate(...) abort
-    let l:root = a:0 >= 1 ? a:1 : ''
+    let l:root = s:norm_root(a:0 >= 1 ? a:1 : '')
     let l:path = a:0 >= 2 ? a:2 : ''
     for l:entry in values(s:memory)
         let l:entry.index.built_at = 0
