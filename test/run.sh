@@ -145,7 +145,8 @@ case "$TIMEOUT" in
 esac
 
 # Run a command with a wall-clock timeout using the first available portable
-# mechanism. Newer macOS has no GNU timeout; perl is available there.
+# mechanism. Newer macOS has no GNU timeout, and perl's alarm() is reset by
+# exec(), so fall back to a background watchdog that kills the child.
 run_with_timeout() {
     local secs="$1"
     shift
@@ -161,11 +162,27 @@ run_with_timeout() {
         gtimeout "$secs" "$@"
         return $?
     fi
-    if command -v perl >/dev/null 2>&1; then
-        perl -e 'alarm shift; exec @ARGV' "$secs" "$@"
-        return $?
+    "$@" &
+    local pid=$!
+    local waited=0
+    while [ "$waited" -lt "$secs" ]; do
+        if ! kill -0 "$pid" 2>/dev/null; then
+            wait "$pid"
+            return $?
+        fi
+        sleep 1
+        waited=$((waited + 1))
+    done
+    if kill -0 "$pid" 2>/dev/null; then
+        kill "$pid" 2>/dev/null
+        sleep 1
+        if kill -0 "$pid" 2>/dev/null; then
+            kill -9 "$pid" 2>/dev/null
+        fi
+        wait "$pid" 2>/dev/null
+        return 124
     fi
-    "$@"
+    wait "$pid"
 }
 
 is_timeout_status() {
