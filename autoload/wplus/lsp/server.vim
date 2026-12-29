@@ -15,6 +15,10 @@ function! wplus#lsp#server#did_open(ft, ...) abort
     call setbufvar(l:buf, 'wplus_lsp_server_key', l:key)
     call setbufvar(l:buf, 'wplus_lsp_uri', l:uri)
     if has_key(get(l:server, 'opened_uris', {}), l:uri) | return | endif
+    " The initialize handshake must finish first; servers like gopls create
+    " their workspace view on `initialized` and report bogus diagnostics if
+    " didOpen arrives earlier. handle_request_result opens pending buffers.
+    if !get(l:server, 'initialized', 0) | return | endif
 
     let l:lines = getbufline(l:buf, 1, '$')
     if empty(l:lines) | let l:lines = [''] | endif
@@ -87,7 +91,7 @@ function! wplus#lsp#server#do_did_change(ft, buf) abort
         \ }
     let l:params = {'textDocument': {'uri': l:uri, 'version': l:ver}, 'contentChanges': [l:content_change]}
     let l:key = getbufvar(a:buf, 'wplus_lsp_server_key', '')
-    if has_key(l:__st_root_servers, l:key)
+    if has_key(l:__st_root_servers, l:key) && get(l:__st_root_servers[l:key], 'initialized', 0)
         call wplus#lsp#rpc#send_on_server(l:key, a:ft, 'textDocument/didChange', l:params, 1)
     endif
 endfunction
@@ -109,6 +113,7 @@ endfunction
 function! wplus#lsp#server#did_save(ft) abort
     let l:__st_servers = wplus#lsp#state#get('servers')
     if !has_key(l:__st_servers, a:ft) | return | endif
+    if !get(l:__st_servers[a:ft], 'initialized', 0) | return | endif
     let l:uri = wplus#lsp#protocol#get_buf_uri(bufnr('%'))
     if empty(l:uri) | return | endif
     call wplus#lsp#rpc#send(a:ft, 'textDocument/didSave', {'textDocument': {'uri': l:uri}}, 1)

@@ -441,6 +441,16 @@ function! wplus#lsp#_test_server_count() abort
     return len(l:__st_root_servers)
 endfunction
 
+function! wplus#lsp#_test_server_initialized(ft) abort
+    let l:__st_servers = wplus#lsp#state#get('servers')
+    return get(get(l:__st_servers, a:ft, {}), 'initialized', 0)
+endfunction
+
+function! wplus#lsp#_test_opened_uris(ft) abort
+    let l:__st_servers = wplus#lsp#state#get('servers')
+    return copy(get(get(l:__st_servers, a:ft, {}), 'opened_uris', {}))
+endfunction
+
 function! wplus#lsp#_test_set_caps(ft, caps) abort
     let l:__st_servers = wplus#lsp#state#get('servers')
     if !has_key(l:__st_servers, a:ft)

@@ -83,6 +83,16 @@ function! wplus#lsp#rpc#send(ft, method, params, ...) abort
     let l:s = l:__st_servers[a:ft]
     if !wplus#lsp#config#job_running(l:s.job) | return 0 | endif
 
+    " LSP forbids any message except the initialize handshake (and teardown)
+    " before the initialize response. Servers such as gopls create their
+    " workspace view on `initialized`; early didOpen or requests produce bogus
+    " diagnostics or dropped requests.
+    if !get(l:s, 'initialized', 0)
+                \ && index(['initialize', 'initialized', 'shutdown', 'exit'], a:method) < 0
+        call wplus#lsp#rpc#log(a:ft, 'PRE_INIT_DROP', a:method)
+        return 0
+    endif
+
     let l:req = {'jsonrpc': '2.0', 'method': a:method, 'params': a:params}
     if !l:is_notify
         let l:s.last_id += 1
