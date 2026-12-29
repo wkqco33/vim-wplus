@@ -388,6 +388,6 @@ function! wplus#lsp#completion#show_signature_help(result, ...) abort
             call extend(l:lines, split(l:doc, "\\m\n"))
         endif
     endif
-    call wplus#lsp#hover#close_popup(wplus#lsp#state#get('sig_winid'))
+    call wplus#lsp#popup#close(wplus#lsp#state#get('sig_winid'))
     call wplus#lsp#state#set('sig_winid', popup_create(l:lines, wplus#util#popup_options({'line': 'cursor+1', 'col': 'cursor', 'moved': 'any'})))
 endfunction

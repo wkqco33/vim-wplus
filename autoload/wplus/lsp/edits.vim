@@ -88,6 +88,9 @@ function! wplus#lsp#edits#rename() abort
     if empty(l:uri) | return | endif
     let l:pos = getcurpos()
     if wplus#lsp#rpc#supports(l:ft, 'textDocument/prepareRename')
+        if wplus#lsp#rpc#request_pending(l:ft, 'textDocument/prepareRename', bufnr('%'), '')
+            return
+        endif
         " Validate the symbol is renameable before prompting.
         call wplus#lsp#rpc#send(l:ft, 'textDocument/prepareRename', {'textDocument': {'uri': l:uri}, 'position': wplus#lsp#protocol#cursor_lsp_position(l:pos)}, 0, 1)
     else
@@ -124,10 +127,11 @@ function! wplus#lsp#edits#preview_rename(edit) abort
         return
     endif
     let l:options = ['Apply'] + l:lines + ['Cancel']
-    call popup_menu(l:options, {
+    call wplus#lsp#popup#close(wplus#lsp#state#get('menu_winid'))
+    call wplus#lsp#state#set('menu_winid', popup_menu(l:options, {
         \ 'callback': {id, idx -> idx == 1 ? wplus#lsp#edits#apply_workspace_edit(a:edit) : 0},
         \ 'title': ' Rename Preview ',
-        \ })
+        \ }))
 endfunction
 
 function! wplus#lsp#edits#code_action() abort
@@ -137,6 +141,9 @@ function! wplus#lsp#edits#code_action() abort
     if !has_key(l:__st_servers, l:ft) | return | endif
     let l:uri = wplus#lsp#protocol#get_buf_uri(bufnr('%'))
     if empty(l:uri) | return | endif
+    if wplus#lsp#rpc#request_pending(l:ft, 'textDocument/codeAction', bufnr('%'), '')
+        return
+    endif
     let l:pos = getcurpos()
     let l:diags = get(b:, 'wplus_lsp_diags', {})
     let l:line_diags = get(l:diags, l:pos[1], [])
@@ -155,6 +162,9 @@ function! wplus#lsp#edits#organize_imports() abort
         \ 'range': {'start': {'line': 0, 'character': 0}, 'end': {'line': line('$'), 'character': 0}},
         \ 'context': {'diagnostics': [], 'only': ['source.organizeImports']},
         \ }
+    if wplus#lsp#rpc#request_pending(l:ft, 'textDocument/codeAction', bufnr('%'), 'organize_imports')
+        return
+    endif
     call wplus#lsp#rpc#send(l:ft, 'textDocument/codeAction', l:params, 0, 1, 'organize_imports')
 endfunction
 
@@ -172,10 +182,11 @@ function! wplus#lsp#edits#show_code_actions(ft, result) abort
     for l:a in l:actions
         call add(l:options, type(l:a) == v:t_string ? l:a : get(l:a, 'title', ''))
     endfor
-    call popup_menu(l:options, {
+    call wplus#lsp#popup#close(wplus#lsp#state#get('menu_winid'))
+    call wplus#lsp#state#set('menu_winid', popup_menu(l:options, {
         \ 'callback': {id, idx -> idx > 0 ? wplus#lsp#edits#execute_code_action(a:ft, l:actions[idx - 1]) : 0},
         \ 'title': ' Code Actions ',
-        \ })
+        \ }))
 endfunction
 
 function! wplus#lsp#edits#execute_code_action(ft, action) abort

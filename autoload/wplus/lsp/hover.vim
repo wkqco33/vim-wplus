@@ -433,7 +433,5 @@ function! wplus#lsp#hover#show_hover(result, is_auto, server) abort
 endfunction
 
 function! wplus#lsp#hover#close_popup(winid) abort
-    if a:winid != -1 && popup_getoptions(a:winid) != {}
-        call popup_close(a:winid)
-    endif
+    call wplus#lsp#popup#close(a:winid)
 endfunction

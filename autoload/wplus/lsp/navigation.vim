@@ -167,12 +167,13 @@ function! wplus#lsp#navigation#peek_definition(result) abort
         let l:marker = l:i >= l:sl && l:i <= l:el ? '▸ ' : '  '
         call add(l:content, printf('%s%4d %s', l:marker, l:i, l:lines[l:i - 1]))
     endfor
-    call popup_create(l:content, wplus#util#popup_options({
+    call wplus#lsp#popup#close(wplus#lsp#state#get('peek_winid'))
+    call wplus#lsp#state#set('peek_winid', popup_create(l:content, wplus#util#popup_options({
         \ 'line': 'cursor-1',
         \ 'col': 'cursor',
         \ 'moved': 'any',
         \ 'title': ' ' . fnamemodify(l:path, ':t') . ':' . l:sl . ' ',
-        \ }))
+        \ })))
 endfunction
 
 function! wplus#lsp#navigation#definition() abort

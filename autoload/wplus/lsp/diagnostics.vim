@@ -346,12 +346,13 @@ function! wplus#lsp#diagnostics#diag_popup() abort
     endif
     let l:msgs = map(copy(l:diags[l:lnum]), 'v:val.msg')
     let l:style = wplus#lsp#diagnostics#diag_style(l:diags[l:lnum][0].sev)
-    call popup_create(l:msgs, wplus#util#popup_options({
+    call wplus#lsp#popup#close(wplus#lsp#state#get('diag_popup_winid'))
+    call wplus#lsp#state#set('diag_popup_winid', popup_create(l:msgs, wplus#util#popup_options({
         \ 'line':     'cursor+1',
         \ 'col':      'cursor',
         \ 'moved':    'any',
         \ 'borderhighlight': [l:style.hl],
-        \ }))
+        \ })))
 endfunction
 
 function! wplus#lsp#diagnostics#problems() abort

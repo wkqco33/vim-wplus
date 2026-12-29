@@ -451,6 +451,16 @@ function! wplus#lsp#_test_opened_uris(ft) abort
     return copy(get(get(l:__st_servers, a:ft, {}), 'opened_uris', {}))
 endfunction
 
+function! wplus#lsp#_test_pending_request_count(ft, ...) abort
+    let l:__st_servers = wplus#lsp#state#get('servers')
+    let l:reqs = get(get(l:__st_servers, a:ft, {}), 'requests', {})
+    if a:0 < 1 | return len(l:reqs) | endif
+    let l:method = a:1
+    let l:tag = a:0 > 1 ? a:2 : ''
+    return len(filter(values(l:reqs),
+        \ 'type(v:val) == v:t_dict && get(v:val, "method", "") ==# l:method && get(v:val, "tag", "") ==# l:tag'))
+endfunction
+
 function! wplus#lsp#_test_set_caps(ft, caps) abort
     let l:__st_servers = wplus#lsp#state#get('servers')
     if !has_key(l:__st_servers, a:ft)

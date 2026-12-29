@@ -66,6 +66,20 @@ function! wplus#lsp#rpc#supports(ft, method, ...) abort
     return 1
 endfunction
 
+" True when a request for this buffer/method/tag is still awaiting a response.
+function! wplus#lsp#rpc#request_pending(ft, method, bufnr, tag) abort
+    let l:s = get(wplus#lsp#state#get('servers'), a:ft, {})
+    for l:req in values(get(l:s, 'requests', {}))
+        if type(l:req) == v:t_dict
+                    \ && get(l:req, 'method', '') ==# a:method
+                    \ && get(l:req, 'bufnr', -1) == a:bufnr
+                    \ && get(l:req, 'tag', '') ==# a:tag
+            return 1
+        endif
+    endfor
+    return 0
+endfunction
+
 function! wplus#lsp#rpc#send(ft, method, params, ...) abort
     let l:__st_servers = wplus#lsp#state#get('servers')
     if wplus#lsp#state#get('callback_server_ft') !=# a:ft
