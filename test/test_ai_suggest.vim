@@ -193,7 +193,8 @@ function! Test_ai_suggest_accept_inserts_without_reindent() abort
     call cursor(3, 14)
     call wplus#ai#suggest#set_test_content("ok:\n            return u")
     let l:keys = wplus#ai#suggest#accept()
-    call assert_match("^\<Cmd>", l:keys, 'Accept must apply text directly instead of replaying <CR> keys')
+    " Compare bytes: regexpengine=1 cannot match "\<Cmd>" under UTF-8.
+    call assert_equal("\<Cmd>", strpart(l:keys, 0, len("\<Cmd>")), 'Accept must apply text directly instead of replaying <CR> keys')
     call wplus#ai#suggest#apply_pending()
     call assert_equal(['def f(users):', '    for u in users:', '        if u.ok:', '            return u)'], getline(1, '$'))
     call assert_equal([4, 21], [line('.'), col('.')], 'Cursor must stop at the end of the inserted text, before the suffix')
