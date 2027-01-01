@@ -1,5 +1,41 @@
 " Tests for indent guide scoping and Vim-native tabline rendering
 
+" E28 only occurs while the groups are unregistered, and test/vimrc already
+" registers them at startup, so the check needs a clean child Vim.
+function! Test_indent_clear_leaves_no_errmsg() abort
+    let l:script = tempname()
+    let l:report = tempname()
+    call writefile([
+        \ 'set shiftwidth=4',
+        \ 'let g:out = [hlexists("WplusIndentLead")]',
+        \ 'let v:errmsg = ""',
+        \ 'call wplus#indent#disable()',
+        \ 'call add(g:out, v:errmsg)',
+        \ 'let v:errmsg = ""',
+        \ 'call wplus#indent#enable()',
+        \ 'call add(g:out, v:errmsg)',
+        \ 'call add(g:out, execute("syntax list") =~# "WplusIndentLead")',
+        \ 'call wplus#indent#disable()',
+        \ 'call add(g:out, v:errmsg)',
+        \ 'call add(g:out, execute("syntax list") =~# "WplusIndentLead")',
+        \ 'call writefile([json_encode(g:out)], ' . string(l:report) . ')',
+        \ 'qa!',
+        \ ], l:script)
+    try
+        call system(join(map([v:progpath, '-Nu', 'NONE', '-i', 'NONE', '-n', '-es',
+            \ '--cmd', 'let &runtimepath = ' . string(&runtimepath),
+            \ '-S', l:script], 'shellescape(v:val)'), ' ') . ' </dev/null')
+        call assert_true(filereadable(l:report), 'Child Vim must write its report')
+        if filereadable(l:report)
+            call assert_equal([0, '', '', 1, '', 0], json_decode(readfile(l:report)[0]),
+                \ '[registered, disable, enable, items, disable again, items]')
+        endif
+    finally
+        call delete(l:script)
+        call delete(l:report)
+    endtry
+endfunction
+
 function! Test_indent_matches_only_leading_spaces() abort
     enew!
     setlocal buftype=nofile bufhidden=wipe noswapfile

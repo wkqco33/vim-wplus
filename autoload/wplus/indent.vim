@@ -13,6 +13,16 @@ let g:wplus_indent_ft_exclude    = get(g:, 'wplus_indent_ft_exclude',
 " We replace leading spaces at each tab stop with the guide character via
 " syntax match + conceal.
 
+" `syntax clear` raises E28 for a never-registered group, and `silent!` would
+" still record it in v:errmsg.
+function! s:clear_syntax() abort
+    for l:group in ['WplusIndentLead', 'WplusIndentGuide']
+        if hlexists(l:group)
+            execute 'syntax clear' l:group
+        endif
+    endfor
+endfunction
+
 function! wplus#indent#enable() abort
     if get(b:, 'wplus_largefile', 0) | return | endif
     if !&modifiable || index(['quickfix', 'terminal', 'help', 'prompt', 'popup'], &buftype) >= 0
@@ -27,8 +37,7 @@ function! wplus#indent#enable() abort
     " Build a pattern that matches a guide-column space.
     " e.g. shiftwidth=4: match a space at columns 1,5,9,... (1-indexed)
     " We use \%1v, \%5v, … up to 80 columns.
-    silent! syntax clear WplusIndentLead
-    silent! syntax clear WplusIndentGuide
+    call s:clear_syntax()
     let l:cols = []
     let l:col = l:sw  " first guide is at column sw+1 (0-indexed: sw)
     while l:col <= 80
@@ -44,8 +53,7 @@ function! wplus#indent#enable() abort
 endfunction
 
 function! wplus#indent#disable() abort
-    silent! syntax clear WplusIndentLead
-    silent! syntax clear WplusIndentGuide
+    call s:clear_syntax()
 endfunction
 
 function! wplus#indent#setup() abort
